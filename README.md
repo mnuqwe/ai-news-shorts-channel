@@ -3,8 +3,8 @@
 Personal pipeline for an AI-news short-form content channel (IG Reels + YT Shorts).
 Manual posting, fully cost-optimized, 6 layers.
 
-> Architecture and design docs live separately at `~/Desktop/workspace-hub/personal/ai-news-shorts/`.
-> This repo is the **executable channel**: code, configs, drafts, posts.
+> Architecture and design docs live in `docs/` within this repo.
+> This repo is **everything**: code, configs, drafts, posts, AND the design docs that informed them.
 
 ## Architecture in 5 bullets
 
@@ -73,7 +73,10 @@ Or in Claude Code: `/ingest-today` (runs the script + summarizes top candidates)
 
 ## Reference
 
-- Architecture: `../ai-news-shorts/architecture/architecture.md`
-- Per-layer specs: `../ai-news-shorts/layers/`
-- Build plan: `../ai-news-shorts/operations/build-plan-by-layer.md`
-- Cost analysis: `../ai-news-shorts/operations/cost-optimization.md`
+- Architecture: [`docs/architecture/architecture.md`](docs/architecture/architecture.md)
+- Per-layer specs: [`docs/layers/`](docs/layers/)
+- Build plan: [`docs/operations/build-plan-by-layer.md`](docs/operations/build-plan-by-layer.md)
+- Cost analysis: [`docs/operations/cost-optimization.md`](docs/operations/cost-optimization.md)
+- Tool decision matrix: [`docs/operations/tool-decision-matrix.md`](docs/operations/tool-decision-matrix.md)
+- Legal/policy hardening: [`docs/operations/legal-policy-hardening.md`](docs/operations/legal-policy-hardening.md)
+- Original docs README (with reading order): [`docs/architecture-and-layers-README.md`](docs/architecture-and-layers-README.md)
