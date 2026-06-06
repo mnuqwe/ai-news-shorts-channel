@@ -1,60 +1,80 @@
 {
   "@AnthropicAI": {
-    "last_attempt_ts": "2026-06-06T18:34:12.388830+00:00",
-    "last_failure_ts": "2026-06-06T18:34:12.388830+00:00"
+    "last_attempt_ts": "2026-06-06T18:37:16.438631+00:00",
+    "last_failure_ts": "2026-06-06T18:34:12.388830+00:00",
+    "last_success_count": 9,
+    "last_success_ts": "2026-06-06T18:37:16.438631+00:00"
   },
   "@GoogleDeepMind": {
-    "last_attempt_ts": "2026-06-06T18:34:14.415622+00:00",
-    "last_failure_ts": "2026-06-06T18:34:14.415622+00:00"
+    "last_attempt_ts": "2026-06-06T18:37:20.192776+00:00",
+    "last_failure_ts": "2026-06-06T18:34:14.415622+00:00",
+    "last_success_count": 7,
+    "last_success_ts": "2026-06-06T18:37:20.192776+00:00"
   },
   "@MistralAI": {
-    "last_attempt_ts": "2026-06-06T18:34:16.460164+00:00",
-    "last_failure_ts": "2026-06-06T18:34:16.460164+00:00"
+    "last_attempt_ts": "2026-06-06T18:37:23.892650+00:00",
+    "last_failure_ts": "2026-06-06T18:34:16.460164+00:00",
+    "last_success_count": 88,
+    "last_success_ts": "2026-06-06T18:37:23.892650+00:00"
   },
   "@OpenAI": {
-    "last_attempt_ts": "2026-06-06T18:34:10.347364+00:00",
-    "last_failure_ts": "2026-06-06T18:34:10.347364+00:00"
+    "last_attempt_ts": "2026-06-06T18:37:11.513849+00:00",
+    "last_failure_ts": "2026-06-06T18:37:11.513849+00:00"
   },
   "@demishassabis": {
-    "last_attempt_ts": "2026-06-06T18:34:28.665002+00:00",
-    "last_failure_ts": "2026-06-06T18:34:28.665002+00:00"
+    "last_attempt_ts": "2026-06-06T18:37:48.967576+00:00",
+    "last_failure_ts": "2026-06-06T18:34:28.665002+00:00",
+    "last_success_count": 100,
+    "last_success_ts": "2026-06-06T18:37:48.967576+00:00"
   },
   "@huggingface": {
-    "last_attempt_ts": "2026-06-06T18:34:20.511426+00:00",
-    "last_failure_ts": "2026-06-06T18:34:20.511426+00:00"
+    "last_attempt_ts": "2026-06-06T18:37:31.871214+00:00",
+    "last_failure_ts": "2026-06-06T18:34:20.511426+00:00",
+    "last_success_count": 100,
+    "last_success_ts": "2026-06-06T18:37:31.871214+00:00"
   },
   "@karpathy": {
-    "last_attempt_ts": "2026-06-06T18:34:24.578753+00:00",
-    "last_failure_ts": "2026-06-06T18:34:24.578753+00:00"
+    "last_attempt_ts": "2026-06-06T18:37:40.471779+00:00",
+    "last_failure_ts": "2026-06-06T18:34:24.578753+00:00",
+    "last_success_count": 99,
+    "last_success_ts": "2026-06-06T18:37:40.471779+00:00"
   },
   "@sama": {
-    "last_attempt_ts": "2026-06-06T18:34:22.556786+00:00",
-    "last_failure_ts": "2026-06-06T18:34:22.556786+00:00"
+    "last_attempt_ts": "2026-06-06T18:37:36.007641+00:00",
+    "last_failure_ts": "2026-06-06T18:34:22.556786+00:00",
+    "last_success_count": 100,
+    "last_success_ts": "2026-06-06T18:37:36.007641+00:00"
   },
   "@xai": {
-    "last_attempt_ts": "2026-06-06T18:34:18.486979+00:00",
-    "last_failure_ts": "2026-06-06T18:34:18.486979+00:00"
+    "last_attempt_ts": "2026-06-06T18:37:27.676760+00:00",
+    "last_failure_ts": "2026-06-06T18:34:18.486979+00:00",
+    "last_success_count": 13,
+    "last_success_ts": "2026-06-06T18:37:27.676760+00:00"
   },
   "@ylecun": {
-    "last_attempt_ts": "2026-06-06T18:34:26.621860+00:00",
-    "last_failure_ts": "2026-06-06T18:34:26.621860+00:00"
+    "last_attempt_ts": "2026-06-06T18:37:44.682601+00:00",
+    "last_failure_ts": "2026-06-06T18:34:26.621860+00:00",
+    "last_success_count": 100,
+    "last_success_ts": "2026-06-06T18:37:44.682601+00:00"
   },
   "cs.AI": {
-    "last_attempt_ts": "2026-06-06T18:34:31.024669+00:00",
+    "last_attempt_ts": "2026-06-06T18:37:51.298976+00:00",
     "last_success_count": 418,
-    "last_success_ts": "2026-06-06T18:34:31.024669+00:00"
+    "last_success_ts": "2026-06-06T18:37:51.298976+00:00"
   },
   "cs.CL": {
-    "last_attempt_ts": "2026-06-06T18:34:33.131602+00:00",
-    "last_failure_ts": "2026-06-06T18:34:33.131602+00:00"
+    "last_attempt_ts": "2026-06-06T18:37:53.375824+00:00",
+    "last_failure_ts": "2026-06-06T18:37:53.375824+00:00"
   },
   "daily-papers": {
-    "last_attempt_ts": "2026-06-06T18:34:38.969927+00:00",
-    "last_failure_ts": "2026-06-06T18:34:38.969927+00:00"
+    "last_attempt_ts": "2026-06-06T18:37:59.290825+00:00",
+    "last_failure_ts": "2026-06-06T18:34:38.969927+00:00",
+    "last_success_count": 37,
+    "last_success_ts": "2026-06-06T18:37:59.290825+00:00"
   },
   "r/LocalLLaMA": {
-    "last_attempt_ts": "2026-06-06T18:34:36.931765+00:00",
+    "last_attempt_ts": "2026-06-06T18:37:57.188506+00:00",
     "last_success_count": 25,
-    "last_success_ts": "2026-06-06T18:34:36.931765+00:00"
+    "last_success_ts": "2026-06-06T18:37:57.188506+00:00"
   }
 }
