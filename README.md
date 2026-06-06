@@ -1,0 +1,79 @@
+# ai-news-shorts-channel
+
+Personal pipeline for an AI-news short-form content channel (IG Reels + YT Shorts).
+Manual posting, fully cost-optimized, 6 layers.
+
+> Architecture and design docs live separately at `~/Desktop/workspace-hub/personal/ai-news-shorts/`.
+> This repo is the **executable channel**: code, configs, drafts, posts.
+
+## Architecture in 5 bullets
+
+1. **Ingest** ~30 AI-news sources (X handles via RSSHub, arXiv RSS, Reddit `.rss`, HF Daily Papers, newsletters, YouTube channels) into `data/raw/<date>.jsonl`.
+2. **Filter & Rank** the firehose down to 1–3 publish-worthy items/day via Claude Code (your subscription, $0 marginal).
+3. **Draft** voiceover script + commentary + caption + hashtags via Claude Code.
+4. **Assemble** the video locally with Remotion + Kokoro TTS + faster-whisper captions + ffmpeg music mix.
+5. **Post manually** to IG Reels + YT Shorts. Track analytics weekly. Feedback loop into voice doc + ranker prompt.
+
+## How to run today's ingest
+
+```bash
+./scripts/ingest.sh --tier=all
+```
+
+Or in Claude Code: `/ingest-today` (runs the script + summarizes top candidates).
+
+## Project tree
+
+```
+.
+├── .gitignore
+├── README.md                 # this file
+├── decisions.md              # locked-in choices (handle, voice, cadence)
+├── infra/
+│   ├── docker-compose.yml    # RSSHub + Redis (Docker via OrbStack)
+│   ├── .env                  # TWITTER_AUTH_TOKEN (gitignored)
+│   └── .env.example          # template
+├── sources.yaml              # declarative source catalog
+├── scripts/
+│   ├── ingest.py             # the pull script (Layer 1)
+│   └── ingest.sh             # venv + run wrapper
+├── data/
+│   ├── raw/                  # daily JSONL archives (committed)
+│   └── source_health.json    # per-source last-success timestamps
+├── voice/                    # Layer 3 — brand voice + few-shot examples
+│   ├── voice.md
+│   └── examples/
+├── posts/                    # Layers 4-6 — drafts, MP4s, captions per post
+└── docs/
+    └── claude-commands/      # mirror of slash commands from ~/.claude/commands/
+```
+
+## Cost
+
+**$0/month recurring.** Stack:
+
+- Docker engine: OrbStack (free for personal)
+- LLM ranking + drafting: Claude Code (your existing subscription, $0 marginal)
+- TTS: Kokoro-82M (Apache 2.0, local)
+- Captions: faster-whisper (local)
+- Video: Remotion (free for personal)
+- Music: Pixabay (free, commercial use OK)
+- Posting: manual
+
+## Status
+
+| Layer | Status |
+|---|---|
+| Ingestion | 🚧 building (Step 0–5 in progress) |
+| Filter & Rank | ⏸️ next |
+| Drafting | ⏸️ next |
+| Asset Assembly | ⏸️ later |
+| Music & Audio | ⏸️ later |
+| Manual Posting & Feedback | ⏸️ later |
+
+## Reference
+
+- Architecture: `../ai-news-shorts/architecture/architecture.md`
+- Per-layer specs: `../ai-news-shorts/layers/`
+- Build plan: `../ai-news-shorts/operations/build-plan-by-layer.md`
+- Cost analysis: `../ai-news-shorts/operations/cost-optimization.md`

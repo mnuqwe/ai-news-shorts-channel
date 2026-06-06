@@ -1,0 +1,114 @@
+# AI News Sources Catalog
+#
+# Tiers:
+#   hot   = poll on every manual ingest run (top 15)
+#   warm  = poll every few hours; lower priority (~30)
+#   cold  = poll daily; long-tail (~10)
+#
+# Each entry has:
+#   source        — type (x | rss | reddit | arxiv | hf | yt | gh | hn | ph | newsletter)
+#   handle        — display name (for logs and source_health.json)
+#   url           — ingest URL (RSSHub route or native RSS endpoint)
+#
+# Reference: ../ai-news-shorts/layers/01-ingestion.md §"Specific source list"
+# UNVERIFIED entries are marked — re-check before relying on them.
+
+# =============================================================================
+# HOT TIER — top 15, poll on every manual run
+# =============================================================================
+hot:
+  # X (Twitter) — top accounts. Routes via local RSSHub.
+  # Confirm RSSHub Twitter route works: curl http://localhost:1200/twitter/user/openai
+  - { source: x,      handle: "@OpenAI",         url: "http://localhost:1200/twitter/user/openai" }
+  - { source: x,      handle: "@AnthropicAI",    url: "http://localhost:1200/twitter/user/AnthropicAI" }
+  - { source: x,      handle: "@GoogleDeepMind", url: "http://localhost:1200/twitter/user/GoogleDeepMind" }
+  - { source: x,      handle: "@MistralAI",      url: "http://localhost:1200/twitter/user/MistralAI" }
+  - { source: x,      handle: "@xai",            url: "http://localhost:1200/twitter/user/xai" }
+  - { source: x,      handle: "@huggingface",    url: "http://localhost:1200/twitter/user/huggingface" }
+  - { source: x,      handle: "@sama",           url: "http://localhost:1200/twitter/user/sama" }
+  - { source: x,      handle: "@karpathy",       url: "http://localhost:1200/twitter/user/karpathy" }
+  - { source: x,      handle: "@ylecun",         url: "http://localhost:1200/twitter/user/ylecun" }
+  - { source: x,      handle: "@demishassabis",  url: "http://localhost:1200/twitter/user/demishassabis" }
+
+  # arXiv — native RSS, no auth, very stable
+  - { source: arxiv,  handle: "cs.AI",           url: "https://rss.arxiv.org/rss/cs.AI" }
+  - { source: arxiv,  handle: "cs.CL",           url: "https://rss.arxiv.org/rss/cs.CL" }
+
+  # Reddit — native .rss, no auth (use a custom User-Agent in ingest.py)
+  - { source: reddit, handle: "r/LocalLLaMA",    url: "https://www.reddit.com/r/LocalLLaMA/.rss" }
+
+  # HuggingFace Daily Papers (curated by AK)
+  # UNVERIFIED route: confirm it exists at https://docs.rsshub.app/routes/programming#hugging-face
+  # Fallback: scrape https://huggingface.co/papers
+  - { source: hf,     handle: "daily-papers",    url: "http://localhost:1200/huggingface/daily-papers" }
+
+
+# =============================================================================
+# WARM TIER — ~30 sources, poll less frequently
+# =============================================================================
+warm:
+  # Remaining notable X handles
+  - { source: x,      handle: "@MetaAI",          url: "http://localhost:1200/twitter/user/MetaAI" }
+  - { source: x,      handle: "@StabilityAI",     url: "http://localhost:1200/twitter/user/StabilityAI" }
+  - { source: x,      handle: "@cohere",          url: "http://localhost:1200/twitter/user/cohere" }
+  - { source: x,      handle: "@perplexity_ai",   url: "http://localhost:1200/twitter/user/perplexity_ai" }
+  - { source: x,      handle: "@gdb",             url: "http://localhost:1200/twitter/user/gdb" }
+  - { source: x,      handle: "@AndrewYNg",       url: "http://localhost:1200/twitter/user/AndrewYNg" }
+  - { source: x,      handle: "@EthanMollick",    url: "http://localhost:1200/twitter/user/EthanMollick" }
+  - { source: x,      handle: "@DrJimFan",        url: "http://localhost:1200/twitter/user/DrJimFan" }
+  - { source: x,      handle: "@_akhaliq",        url: "http://localhost:1200/twitter/user/_akhaliq" }
+  - { source: x,      handle: "@rohanpaul_ai",    url: "http://localhost:1200/twitter/user/rohanpaul_ai" }
+  - { source: x,      handle: "@minchoi",         url: "http://localhost:1200/twitter/user/minchoi" }
+  - { source: x,      handle: "@rowancheung",     url: "http://localhost:1200/twitter/user/rowancheung" }
+  - { source: x,      handle: "@swyx",            url: "http://localhost:1200/twitter/user/swyx" }
+
+  # Official company blogs — UNVERIFIED RSS URLs, confirm each before relying
+  # If a feed 404s, fall back to RSSHub's blog route or scrape
+  - { source: rss,    handle: "OpenAI blog",      url: "https://openai.com/blog/rss.xml" }
+  - { source: rss,    handle: "Anthropic news",   url: "https://www.anthropic.com/news/rss.xml" }
+  - { source: rss,    handle: "Google AI blog",   url: "https://blog.google/technology/ai/rss/" }
+  - { source: rss,    handle: "DeepMind blog",    url: "https://deepmind.google/blog/rss.xml" }
+  - { source: rss,    handle: "Meta AI blog",     url: "https://ai.meta.com/blog/rss/" }
+  - { source: rss,    handle: "Mistral news",     url: "https://mistral.ai/news/feed.xml" }
+  - { source: rss,    handle: "HuggingFace blog", url: "https://huggingface.co/blog/feed.xml" }
+
+  # arXiv — additional channels
+  - { source: arxiv,  handle: "cs.LG",            url: "https://rss.arxiv.org/rss/cs.LG" }
+  - { source: arxiv,  handle: "cs.CV",            url: "https://rss.arxiv.org/rss/cs.CV" }
+
+  # Reddit — additional subs
+  - { source: reddit, handle: "r/MachineLearning", url: "https://www.reddit.com/r/MachineLearning/.rss" }
+  - { source: reddit, handle: "r/singularity",     url: "https://www.reddit.com/r/singularity/.rss" }
+  - { source: reddit, handle: "r/OpenAI",          url: "https://www.reddit.com/r/OpenAI/.rss" }
+  - { source: reddit, handle: "r/ClaudeAI",        url: "https://www.reddit.com/r/ClaudeAI/.rss" }
+
+  # YouTube channels — UC IDs require manual lookup (manual action M5).
+  # Until you fill these in, ingest.py will skip them and log a warning.
+  # To get the UC ID: open the channel page → View Source → search "channel_id="
+  # Or use https://commentpicker.com/youtube-channel-id.php
+  - { source: yt,     handle: "AI Explained",     url: "https://www.youtube.com/feeds/videos.xml?channel_id=REPLACE_WITH_UC_ID" }
+  - { source: yt,     handle: "Two Minute Papers", url: "https://www.youtube.com/feeds/videos.xml?channel_id=UCbfYPyITQ-7l4upoX8nvctg" }
+  - { source: yt,     handle: "Matt Wolfe",       url: "https://www.youtube.com/feeds/videos.xml?channel_id=REPLACE_WITH_UC_ID" }
+  - { source: yt,     handle: "Wes Roth",         url: "https://www.youtube.com/feeds/videos.xml?channel_id=REPLACE_WITH_UC_ID" }
+  - { source: yt,     handle: "Yannic Kilcher",   url: "https://www.youtube.com/feeds/videos.xml?channel_id=UCZHmQk67mSJgfCCTn7xBfew" }
+
+
+# =============================================================================
+# COLD TIER — ~10, poll daily
+# =============================================================================
+cold:
+  # Newsletters via Substack/Beehiiv RSS (UNVERIFIED — confirm each)
+  - { source: newsletter, handle: "Import AI",          url: "https://importai.substack.com/feed" }
+  - { source: newsletter, handle: "Last Week in AI",    url: "https://lastweekin.ai/feed" }
+  - { source: newsletter, handle: "The Batch",          url: "https://www.deeplearning.ai/the-batch/feed/" }
+  - { source: newsletter, handle: "Ahead of AI",        url: "https://magazine.sebastianraschka.com/feed" }
+
+  # Hacker News — Algolia API (free, public)
+  - { source: hn,         handle: "HN front-page AI",   url: "https://hnrss.org/frontpage?q=AI" }
+
+  # GitHub trending — UNVERIFIED community proxy
+  # Fallback: write a 30-line scraper of github.com/trending/python?since=daily
+  - { source: gh,         handle: "trending Python AI", url: "http://localhost:1200/github/trending/daily/python" }
+
+  # Product Hunt — UNVERIFIED — confirm RSSHub route exists
+  - { source: ph,         handle: "PH AI category",     url: "http://localhost:1200/producthunt/today" }

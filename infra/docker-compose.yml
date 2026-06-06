@@ -1,0 +1,53 @@
+# RSSHub + Redis stack for the ingestion layer.
+# Runs locally via OrbStack on Mac.
+#
+# Usage:
+#   cp .env.example .env
+#   # edit .env with your TWITTER_AUTH_TOKEN
+#   docker compose --env-file .env up -d
+#
+# Smoke tests:
+#   curl -fsS http://localhost:1200/github/trending/daily/javascript | head -c 200
+#   curl -fsS http://localhost:1200/twitter/user/openai | grep -c "<item>"
+#
+# Reference: https://docs.rsshub.app/install/
+
+services:
+  rsshub:
+    image: diygod/rsshub:latest
+    restart: unless-stopped
+    ports:
+      # Bind to localhost only — no external exposure needed.
+      # Cron / ingest.py runs on the same Mac.
+      - "127.0.0.1:1200:1200"
+    environment:
+      NODE_ENV: production
+      CACHE_TYPE: redis
+      REDIS_URL: redis://redis:6379/
+      CACHE_EXPIRE: "600"          # 10 min — duplicate suppression at the RSSHub layer
+      REQUEST_RETRY: "2"
+      # Twitter auth — env-var name UNVERIFIED in 2026.
+      # Verify at: https://docs.rsshub.app/routes/social-media#twitter
+      # If the variable name has changed, rename here and in .env.
+      TWITTER_AUTH_TOKEN: "${TWITTER_AUTH_TOKEN:-}"
+    depends_on:
+      - redis
+    healthcheck:
+      test: ["CMD", "wget", "--spider", "-q", "http://localhost:1200/healthz"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+  redis:
+    image: redis:alpine
+    restart: unless-stopped
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+
+volumes:
+  redis-data:

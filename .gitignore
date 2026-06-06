@@ -1,0 +1,35 @@
+# Python
+.venv/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+
+# Secrets
+.env
+infra/.env
+*.secret
+*.pem
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*~
+
+# Logs
+*.log
+logs/
+
+# Build artifacts (Layer 4+, future)
+posts/**/*.mp4
+posts/**/*.mov
+posts/**/voiceover.mp3
+posts/**/captions.srt
+
+# Note: data/raw/*.jsonl is INTENTIONALLY NOT ignored.
+# We commit it as a forensic archive — small (~MB/year), useful, free GitHub storage.
