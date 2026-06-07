@@ -24,6 +24,23 @@
 - **Storage:** Local JSON-Lines (`data/raw/`) committed to git. Notion DB sync deferred to v2.
 - **Schedule:** Manual `/ingest-today` slash command at start of morning ritual. `launchd` plist deferred.
 
+## Layer 4 tool — UNDECIDED (deliberate)
+
+Layer 4 (asset assembly) tool selection is intentionally deferred. Candidates:
+
+- **Remotion + Kokoro TTS + faster-whisper + ffmpeg** — fully local, $0 marginal, max control. Default mental model for cost reasoning.
+- **HeyGen Hyperframes** — paid SaaS avatar pipeline. Lower friction, higher per-video cost.
+- **Bannerbear** — paid templated image/video API. Image-first, may not need TTS.
+- **Mix** — e.g., Remotion for talking-head, Bannerbear for chart_callout.
+
+To preserve this optionality, the [`schemas/script.schema.json`](schemas/script.schema.json) contract is **tool-agnostic**:
+
+- No file paths in script.json (the one URL field, `screenshot_subject`, is a *subject* — Layer 4 resolves it to a real asset).
+- No vendor-specific track ids, voice ids, composition props, or template ids.
+- `music_mood`, `suggested_format`, and `b_roll_suggestions[]` are *abstract hints* — every backend can either consume or ignore them.
+
+When Layer 4 is picked, that decision lands here with the rationale.
+
 ## Last updated
 
-2026-06-06 — initial scaffold.
+2026-06-07 — Layer 3 schemas + scaffolding (script.schema.json, source-meta.schema.json, ranking-meta.schema.json, posts/_TEMPLATE/, scripts/post_helpers.py). Layer 4 tool intentionally deferred.

@@ -1,0 +1,51 @@
+{
+  "draft_id": "draft_YYYY-MM-DD_xxxxxxxx",
+  "item_id": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx",
+  "source_url": "https://example.com/source-post",
+  "source_handle": "@ExampleHandle",
+  "headline": "",
+  "commentary_line": "",
+  "voiceover_script": "",
+  "voiceover_duration_sec": 30,
+  "body": [
+    "",
+    "",
+    ""
+  ],
+  "hook": "",
+  "cta": "",
+  "on_screen_text": [
+    "",
+    "Source: @ExampleHandle"
+  ],
+  "caption_ig": "",
+  "caption_yt": "",
+  "hashtags": [
+    "#AI",
+    "#MachineLearning",
+    "#TechNews",
+    "#ArtificialIntelligence",
+    "#Reels",
+    "#Shorts",
+    "#LLM",
+    "#GenerativeAI",
+    "#Anthropic",
+    "#ModelRelease"
+  ],
+  "suggested_format": "single_screenshot",
+  "b_roll_suggestions": [
+    "",
+    ""
+  ],
+  "music_mood": "neutral",
+  "screenshot_subject": "https://example.com/source-post",
+  "platform_targets": [
+    "instagram_reels",
+    "youtube_shorts"
+  ],
+  "inauthentic_content_risk": "low",
+  "quality_gate_status": "passed",
+  "quality_gate_reasons": [],
+  "drafted_at": "YYYY-MM-DDTHH:MM:SSZ",
+  "model_used": "claude-sonnet-4-5-via-claude-code"
+}

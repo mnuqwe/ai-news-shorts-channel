@@ -1,0 +1,7 @@
+{
+  "url": "https://example.com/source-post",
+  "source_handle": "@ExampleHandle",
+  "posted_at": "YYYY-MM-DDTHH:MM:SS+00:00",
+  "captured_at": "YYYY-MM-DDTHH:MM:SSZ",
+  "alive_at_capture": true
+}

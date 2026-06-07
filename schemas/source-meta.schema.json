@@ -1,0 +1,40 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/mnuqwe/ai-news-shorts-channel/schemas/source-meta.schema.json",
+  "title": "source-meta",
+  "description": "Companion file to script.json — written to posts/<YYYY-MM-DD>/<slug>/source_meta.json by the /draft-top-3 slash command. Captures provenance about the original source post at draft time so Layer 4 can render attribution and verify the source URL is still alive before rendering. Reference schema only — not enforced at runtime.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "url",
+    "source_handle",
+    "posted_at",
+    "captured_at",
+    "alive_at_capture"
+  ],
+  "properties": {
+    "url": {
+      "type": "string",
+      "format": "uri",
+      "description": "The source URL the draft is built from. Mirrors script.json::source_url for self-containment of this sidecar; both are written from the same ranked-item.url and MUST match."
+    },
+    "source_handle": {
+      "type": "string",
+      "description": "The source's handle as carried through from the ranked item (e.g., '@AnthropicAI', 'r/MachineLearning', 'simonw'). Mirrors script.json::source_handle."
+    },
+    "posted_at": {
+      "type": ["string", "null"],
+      "format": "date-time",
+      "description": "Original publish timestamp of the source post, ISO-8601. Carried through from ranked-item.posted_at. Nullable because some sources (arXiv abstracts, GitHub READMEs) don't expose a precise post timestamp."
+    },
+    "captured_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO-8601 UTC timestamp (Z suffix) of when /draft-top-3 captured this provenance sidecar. Equals or near-equals script.json::drafted_at."
+    },
+    "alive_at_capture": {
+      "type": "boolean",
+      "description": "Result of an HTTP HEAD/GET on the URL at draft time. true = 2xx response. false = 4xx/5xx or network error. Layer 4 SHOULD re-check before render; if a tweet was deleted between draft and render, the operator must decide whether to publish without a working source link."
+    }
+  }
+}

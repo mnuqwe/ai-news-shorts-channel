@@ -1,0 +1,58 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/mnuqwe/ai-news-shorts-channel/schemas/ranking-meta.schema.json",
+  "title": "ranking-meta",
+  "description": "Companion file to script.json — written to posts/<YYYY-MM-DD>/<slug>/ranking_meta.json by the /draft-top-3 slash command. Carries forward the Layer 2 (/rank-today) editorial signals that motivated drafting this item, so Layer 4, analytics, and post-mortem reviews can audit why a particular draft existed. Reference schema only — not enforced at runtime.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "ranked_score",
+    "ranked_reason",
+    "originality_angle",
+    "prefilter_score",
+    "tier",
+    "freshness_hours",
+    "ranked_at"
+  ],
+  "properties": {
+    "ranked_score": {
+      "type": "number",
+      "description": "The 1-10 editorial score from /rank-today (ranked-item.score). Half-points allowed. Use to back-test which scores actually correlate with view-through later.",
+      "minimum": 1,
+      "maximum": 10
+    },
+    "ranked_reason": {
+      "type": "string",
+      "description": "The <=30-word ranking justification from /rank-today (ranked-item.reason). MUST reference text actually present in the source title or body — anti-hallucination guardrail.",
+      "minLength": 4,
+      "maxLength": 400
+    },
+    "originality_angle": {
+      "type": "string",
+      "description": "The single-sentence operator's-take wedge from /rank-today (ranked-item.originality_angle). Drives commentary_line and the voiceover thesis. NOT a paraphrase of the source.",
+      "minLength": 4,
+      "maxLength": 400
+    },
+    "prefilter_score": {
+      "type": "number",
+      "description": "Carried through from filtered-item.prefilter_score. The deterministic Python prefilter score from scripts/prefilter.py before any LLM scoring.",
+      "minimum": 0
+    },
+    "tier": {
+      "type": "integer",
+      "description": "Source tier from sources.yaml. 1 = lab/top-researcher, 2 = aggregator/curator, 3 = community (Reddit/HN), 4 = arXiv-raw.",
+      "minimum": 1,
+      "maximum": 4
+    },
+    "freshness_hours": {
+      "type": "number",
+      "description": "Hours since the source was originally posted, at the time of ranking. Lower is better.",
+      "minimum": 0
+    },
+    "ranked_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO-8601 UTC timestamp (Z suffix) of when /rank-today produced the ranked-item this draft was built from. Lets analytics correlate rank-time vs draft-time vs publish-time."
+    }
+  }
+}

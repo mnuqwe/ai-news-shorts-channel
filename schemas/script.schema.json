@@ -1,0 +1,201 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/mnuqwe/ai-news-shorts-channel/schemas/script.schema.json",
+  "title": "script",
+  "description": "Layer 3 (drafting) PRIMARY output — one file per ranked item, written to posts/<YYYY-MM-DD>/<slug>/script.json. Tool-agnostic data input to Layer 4 (asset assembly). Pure data — no file paths (except screenshot_subject which is a URL), no tool-specific fields. Schema MUST work whether Layer 4 uses Remotion+Kokoro, HeyGen Hyperframes, Bannerbear, Creatomate, or a custom ffmpeg pipeline. Reference schema only — not enforced at runtime; the /draft-top-3 slash-command prompt is the authoritative source of truth.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "draft_id",
+    "item_id",
+    "source_url",
+    "source_handle",
+    "headline",
+    "commentary_line",
+    "voiceover_script",
+    "voiceover_duration_sec",
+    "body",
+    "hook",
+    "cta",
+    "on_screen_text",
+    "caption_ig",
+    "caption_yt",
+    "hashtags",
+    "suggested_format",
+    "b_roll_suggestions",
+    "music_mood",
+    "screenshot_subject",
+    "platform_targets",
+    "inauthentic_content_risk",
+    "quality_gate_status",
+    "quality_gate_reasons",
+    "drafted_at",
+    "model_used"
+  ],
+  "properties": {
+    "draft_id": {
+      "type": "string",
+      "description": "Stable identifier: draft_<YYYY-MM-DD>_<8-hex-prefix-of-item_id>. Unique per draft.",
+      "pattern": "^draft_[0-9]{4}-[0-9]{2}-[0-9]{2}_[0-9a-f]{8}$"
+    },
+    "item_id": {
+      "type": "string",
+      "description": "Carries through ranked-item.id (32-char hex). Provenance link from Layer 2 ranked output.",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "source_url": {
+      "type": "string",
+      "format": "uri",
+      "description": "Carries through ranked-item.url. Layer 4 puts this in caption.md and HEAD-checks before render. The single source of attribution truth for the draft."
+    },
+    "source_handle": {
+      "type": "string",
+      "description": "Carries through ranked-item.source_handle. Layer 4 prints it as on-screen 'Source: @x' overlay; voice rule Always-#4 also requires it spoken in voiceover."
+    },
+    "headline": {
+      "type": "string",
+      "description": "2-5 words. YT title basis. Voice rule: no hype words. Often (but not always) equals hook.",
+      "minLength": 4,
+      "maxLength": 60
+    },
+    "commentary_line": {
+      "type": "string",
+      "description": "<=25 words and >=10 words. Contains a stake — stance/tradeoff/contrarian frame/comparison. NOT a paraphrase of headline or source first sentence. The YT Inauthentic Content compliance gate. Judge gate's originality_pass enforces non-paraphrase via cosine sim < 0.85 vs source first sentence.",
+      "minLength": 30,
+      "maxLength": 220
+    },
+    "voiceover_script": {
+      "type": "string",
+      "description": "TTS input. 60-160 words inclusive (universal range across IG and YT). Tighter platform-specific clamps applied via voiceover_duration_sec. Must contain exactly one hard number (voice rule Always-#3). Must include source_handle by name. Closing line equals or paraphrases cta. Char bounds 250-1200 are a JSON-corruption backstop; the slash command + judge gate enforce the 60-160 word floor.",
+      "minLength": 250,
+      "maxLength": 1200
+    },
+    "voiceover_duration_sec": {
+      "type": "integer",
+      "description": "Target duration in seconds at ~150 wpm. Hard-clamped to platform window: IG-only [15,45], YT-only [30,60], both [30,45]. JSON Schema draft-07 cannot express the conditional bound across fields, so the slash command enforces it. Layer 4 uses this for composition durationInFrames; if Layer 4 measures actual TTS output longer, it MUST trim or fail-loud, not silently overrun.",
+      "minimum": 15,
+      "maximum": 60
+    },
+    "body": {
+      "type": "array",
+      "description": "On-screen 'Why this matters' bullets. REQUIRED non-empty for YT Inauthentic Content compliance. Each bullet <=7 words so it fits on a 9:16 card. 3-5 items. Each item must be a distinct commentary point, not a paraphrase of the headline (judge gate enforces).",
+      "minItems": 3,
+      "maxItems": 5,
+      "items": {
+        "type": "string",
+        "minLength": 4,
+        "maxLength": 60
+      }
+    },
+    "hook": {
+      "type": "string",
+      "description": "First-2-second card text. <=12 words. Statement, not question. No clickbait shapes (banned: 'You won't believe...', 'Nobody is talking about...', '[Lab] just BROKE...'). Often shares words with headline but may differ. Judge gate's brand_safety_pass includes a hook-is-statement check.",
+      "minLength": 8,
+      "maxLength": 100
+    },
+    "cta": {
+      "type": "string",
+      "description": "<=15 words. Pulled from the CTA library in voice.md (5 strings). Same string SHOULD also appear as the final line of voiceover_script. Different cta picked across the day's three drafts to avoid template stamping.",
+      "minLength": 10,
+      "maxLength": 110
+    },
+    "on_screen_text": {
+      "type": "array",
+      "description": "Burned-in overlays Layer 4 renders. 2-5 items, each <=7 words. MUST include one 'Source: <source_handle>' style item (voice rule Always-#4). Order is suggestive, not prescriptive — Layer 4 places by composition.",
+      "minItems": 2,
+      "maxItems": 5,
+      "items": {
+        "type": "string",
+        "minLength": 3,
+        "maxLength": 60
+      }
+    },
+    "caption_ig": {
+      "type": "string",
+      "description": "Instagram caption + hashtags inline. Hard cap 2,200 chars (IG truncation point — also schema-enforced). Voice doc tightens to 1,500 chars for readability (warn-not-fail in judge gate). Emojis allowed sparingly (<=3 total) but NEVER replacing words. Hashtags count toward the 2,200 limit; the inline-combined cap handles this correctly.",
+      "maxLength": 2200
+    },
+    "caption_yt": {
+      "type": "string",
+      "description": "YouTube Shorts description. Hard cap 5,000 chars (YT description limit — also schema-enforced). Voice doc tightens to 1,000 chars (Shorts viewers don't read past) — warn-not-fail in judge gate. Source URL MUST appear here as a literal https:// link.",
+      "maxLength": 5000
+    },
+    "hashtags": {
+      "type": "array",
+      "description": "10-15 hashtags. Mix from voice.md hashtag bank: >=4 General AI, >=1 Format (#Shorts or #Reels), 4-10 from topical groups (model launch / research / community). Each item begins with # and contains no spaces / no emoji.",
+      "minItems": 10,
+      "maxItems": 15,
+      "items": {
+        "type": "string",
+        "pattern": "^#[A-Za-z0-9_]+$",
+        "minLength": 2,
+        "maxLength": 40
+      }
+    },
+    "suggested_format": {
+      "type": "string",
+      "description": "Carries through ranked-item.suggested_format. Hint to Layer 4 component selection. Layer 4 MAY override based on its tooling (e.g., a Bannerbear path may collapse all formats to a single image template; a HeyGen path may force talking_head).",
+      "enum": ["single_screenshot", "carousel_3", "talking_head", "chart_callout"]
+    },
+    "b_roll_suggestions": {
+      "type": "array",
+      "description": "2-5 free-text descriptors (e.g., 'NMR spectrum chart with peaks', 'benchmark comparison bar chart'). Layer 4 maps to Pexels/Pixabay search OR a stock library OR ignores entirely (e.g., HeyGen Hyperframes generates b-roll from text; Bannerbear image-first templates may have no b-roll slots). NEVER a file path. NEVER a brand-trademarked image request. Items <6 chars are blocked because one-word descriptors like 'AI' or 'chart' are useless for Pexels search.",
+      "minItems": 2,
+      "maxItems": 5,
+      "items": {
+        "type": "string",
+        "minLength": 6,
+        "maxLength": 100
+      }
+    },
+    "music_mood": {
+      "type": "string",
+      "description": "Hint to Layer 4 music selection. Layer 4 maps to a real path from its own library (assets/music/ folder, HeyGen track id, Bannerbear audio asset). Abstract enum, not a file or vendor track id. Note: 'hype' is technically legal but the channel's voice doc avoids it — drafts SHOULD prefer 'chill' / 'serious' / 'neutral'.",
+      "enum": ["chill", "hype", "serious", "neutral"]
+    },
+    "screenshot_subject": {
+      "type": "string",
+      "format": "uri",
+      "description": "URL to screenshot or render as the source visual. Tool-agnostic — Playwright can scrape it OR a <TweetCard> React component can synthesize it from source_meta.json OR a Bannerbear template can pull og:image. Layer 4 owns the path resolution and the eventual screenshot file. Often equals source_url but may differ (e.g., screenshot the linked benchmark chart, not the announcement tweet)."
+    },
+    "platform_targets": {
+      "type": "array",
+      "description": "Which platforms this draft is intended for. Layer 4 may render one variant per platform target. At least one required. Drives the voiceover_duration_sec clamp in the slash command (IG-only [15,45], YT-only [30,60], both [30,45]).",
+      "minItems": 1,
+      "maxItems": 2,
+      "uniqueItems": true,
+      "items": {
+        "type": "string",
+        "enum": ["instagram_reels", "youtube_shorts"]
+      }
+    },
+    "inauthentic_content_risk": {
+      "type": "string",
+      "description": "Carries through ranked-item.inauthentic_content_risk. Layer 3 SHOULD refuse to draft an item with risk='high' unless the operator manually overrode in /rank-today; if drafted anyway (--force-high-risk), quality_gate_status MUST be 'manual_review' and quality_gate_reasons[0] MUST note the override.",
+      "enum": ["low", "medium", "high"]
+    },
+    "quality_gate_status": {
+      "type": "string",
+      "description": "Set by judge step (5 binary checks: entailment, originality, length, brand_safety, yt_inauthentic). 'passed' = all 5 pass; 'failed' = retry exhausted; 'manual_review' = operator must triage before publish (also forced when inauthentic_content_risk=high was overridden).",
+      "enum": ["passed", "failed", "manual_review"]
+    },
+    "quality_gate_reasons": {
+      "type": "array",
+      "description": "Empty array on quality_gate_status='passed'. On fail/manual_review, contains the failed check names and short reasons (<=15 words each). Audit trail for why a draft was flagged.",
+      "items": {
+        "type": "string",
+        "minLength": 4,
+        "maxLength": 200
+      }
+    },
+    "drafted_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO-8601 UTC timestamp (Z suffix) of when /draft-top-3 emitted this file. UTC is mandatory — local-time clocks (e.g., a Mac in PT) would produce wrong-day folder names."
+    },
+    "model_used": {
+      "type": "string",
+      "description": "Identifier for the model that drafted this. Default 'claude-sonnet-4-5-via-claude-code' (subscription path). API fallback: 'claude-sonnet-4-5-20250929' or similar. NO token/cost fields — N/A under subscription and noisy under API; if forensic detail is ever needed, add a usage.json sidecar."
+    }
+  }
+}

@@ -10,7 +10,7 @@ Manual posting, fully cost-optimized, 6 layers.
 
 1. **Ingest** ~30 AI-news sources (X handles via RSSHub, arXiv RSS, Reddit `.rss`, HF Daily Papers, newsletters, YouTube channels) into `data/raw/<date>.jsonl`.
 2. **Filter & Rank** the firehose down to 1–3 publish-worthy items/day: `scripts/prefilter.py` does deterministic hard filters + dedup → `data/filtered/<date>.json`, then the `/rank-today` Claude Code slash command scores survivors → `data/ranked/<date>.json` (your subscription, $0 marginal).
-3. **Draft** voiceover script + commentary + caption + hashtags via Claude Code.
+3. **Draft** voiceover, commentary, on-screen text, captions, and hashtags via the `/draft-top-3` Claude Code slash command, which reads `data/ranked/<date>.json`, applies [`voice/voice.md`](voice/voice.md) + few-shot examples, runs a 5-check judge gate, and writes one `script.json` per item to `posts/<date>/<slug>/`.
 4. **Assemble** the video locally with Remotion + Kokoro TTS + faster-whisper captions + ffmpeg music mix.
 5. **Post manually** to IG Reels + YT Shorts. Track analytics weekly. Feedback loop into voice doc + ranker prompt.
 
@@ -66,7 +66,7 @@ Or in Claude Code: `/ingest-today` (runs the script + summarizes top candidates)
 |---|---|
 | Ingestion | 🚧 building (Step 0–5 in progress) |
 | Filter & Rank | 🚧 building |
-| Drafting | ⏸️ next |
+| Drafting | 🚧 building |
 | Asset Assembly | ⏸️ later |
 | Music & Audio | ⏸️ later |
 | Manual Posting & Feedback | ⏸️ later |
@@ -74,6 +74,7 @@ Or in Claude Code: `/ingest-today` (runs the script + summarizes top candidates)
 ## Reference
 
 - Architecture: [`docs/architecture/architecture.md`](docs/architecture/architecture.md)
+- Brand voice (Layer 3 source of truth): [`voice/voice.md`](voice/voice.md)
 - Per-layer specs: [`docs/layers/`](docs/layers/)
 - Build plan: [`docs/operations/build-plan-by-layer.md`](docs/operations/build-plan-by-layer.md)
 - Cost analysis: [`docs/operations/cost-optimization.md`](docs/operations/cost-optimization.md)
