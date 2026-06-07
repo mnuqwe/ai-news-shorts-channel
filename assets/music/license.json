@@ -1,0 +1,14 @@
+{
+  "tracks": [
+    {
+      "filename": "neutral/PLACEHOLDER-track-001.mp3",
+      "title": "Title from Pixabay (delete this row when you add real tracks)",
+      "artist": "Artist name",
+      "source_url": "https://pixabay.com/music/...",
+      "license": "Pixabay Content License",
+      "commercial_use_ok": true,
+      "attribution_required": false,
+      "downloaded_at": "2026-06-07"
+    }
+  ]
+}

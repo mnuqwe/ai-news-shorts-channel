@@ -1,0 +1,67 @@
+{
+  "draft_id": "draft_2026-06-06_31353487",
+  "item_id": "31353487398b55dcfc00addba90563dc",
+  "source_url": "https://x.com/perplexity_ai/status/2062556000394379710",
+  "source_handle": "@perplexity_ai",
+  "headline": "Perplexity buys SMB distribution",
+  "commentary_line": "A 25-million-dollar credit drop to 100,000 small businesses isn't charity — it's Perplexity racing to default-tool status before OpenAI's enterprise arm shows up.",
+  "voiceover_script": "Perplexity, with the U.S. Small Business Administration, is committing 25 million dollars in Computer credits — 250 dollars each, for up to 100,000 eligible small businesses. The framing is the 250th anniversary of America. The mechanic is something else. This is distribution, bought wholesale. 250 dollars of agent credits is enough for a small business to wire Perplexity into its actual workflow. Once it's there, a 20-dollar-a-month plan is a much easier sell than a cold OpenAI pitch six months later. The model isn't the moat anymore. The default tool inside 100,000 SMB stacks is. Saving this for when someone says SMB AI is solved.",
+  "voiceover_duration_sec": 45,
+  "body": [
+    "$25M in Computer credits committed",
+    "$250 each, up to 100k SMBs",
+    "Distribution, bought wholesale",
+    "Default-tool status is the moat",
+    "Beats OpenAI's enterprise arm there"
+  ],
+  "hook": "Perplexity is buying SMB defaults at scale.",
+  "cta": "Saving this for when someone says SMB AI is solved.",
+  "on_screen_text": [
+    "Perplexity buys SMB distribution",
+    "Source: @perplexity_ai",
+    "$25M in Computer credits",
+    "Default-tool land grab"
+  ],
+  "caption_ig": "Perplexity, with the U.S. Small Business Administration, is committing $25M in Computer credits — $250 each for up to 100,000 eligible small businesses, framed around America's 250th anniversary. The framing is patriotic. The mechanic is distribution. $250 of agent credits is enough for a small business to wire Perplexity into a real workflow. Once it's in, a $20-a-month plan is a much easier sell than a cold OpenAI pitch six months later. The model isn't the moat. Being the default tool inside 100,000 SMB stacks is. Source linked. #AI #AINews #LLM #GenerativeAI #TechNews #ArtificialIntelligence #AIbuilders #DevTools #AIcommunity #Reels",
+  "caption_yt": "Perplexity announced the Main Street AI Accelerator with the U.S. Small Business Administration — $25M in Computer credits, $250 each for up to 100,000 eligible companies, tied to America's 250th anniversary. The patriotic framing is the wrapper. The mechanic underneath is a distribution land-grab. $250 of agent credits is enough for a small business to wire Perplexity into a real workflow — invoicing, research, customer support, whatever sticks. Once it's embedded, a $20-a-month subscription is a much easier sell than a cold OpenAI Enterprise pitch six months later. The competitive surface for AI labs in 2026 isn't model quality. It's whoever owns the default-tool slot in tens of thousands of SMB stacks before the incumbents arrive. Source: https://x.com/perplexity_ai/status/2062556000394379710 #AI #AINews #LLM #GenerativeAI #TechNews #ArtificialIntelligence #AIbuilders #DevTools #AIcommunity #Shorts",
+  "hashtags": [
+    "#AI",
+    "#AINews",
+    "#LLM",
+    "#GenerativeAI",
+    "#TechNews",
+    "#ArtificialIntelligence",
+    "#AIbuilders",
+    "#DevTools",
+    "#AIcommunity",
+    "#Shorts"
+  ],
+  "suggested_format": "single_screenshot",
+  "b_roll_suggestions": [
+    "Small business storefront exterior shot",
+    "Subscription pricing comparison chart",
+    "SBA logo on government document"
+  ],
+  "music_mood": "serious",
+  "screenshot_subject": "https://x.com/perplexity_ai/status/2062556000394379710",
+  "platform_targets": [
+    "instagram_reels",
+    "youtube_shorts"
+  ],
+  "inauthentic_content_risk": "low",
+  "estimated_duration_sec": {
+    "ig_reel": 45,
+    "yt_short": 45
+  },
+  "quality_gate_status": "passed",
+  "quality_gate_reasons": [],
+  "judge_findings": {
+    "entailment": "passed",
+    "originality": "passed",
+    "voice_match": "passed",
+    "length": "passed",
+    "inauthentic_content_compliance": "passed"
+  },
+  "drafted_at": "2026-06-05T12:00:00Z",
+  "model_used": "claude-sonnet-via-claude-code"
+}

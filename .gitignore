@@ -34,5 +34,20 @@ posts/**/*.mov
 posts/**/voiceover.mp3
 posts/**/captions.srt
 
+# Layer 4 renderer (npm subproject — Hyperframes + deps)
+renderer/node_modules/
+renderer/.hyperframes/
+renderer/out/
+
+# Layer 4/5 final assembly output (per-day staging dirs)
+queue/*
+# Exception: partial 2026-06-06 forensic snapshot (first verify run — incomplete; kept for debugging)
+!queue/2026-06-06/
+
+# Music sources (license restrictions — operator adds locally)
+assets/music/**/*.mp3
+assets/music/**/*.wav
+assets/music/**/*.ogg
+
 # Note: data/raw/*.jsonl is INTENTIONALLY NOT ignored.
 # We commit it as a forensic archive — small (~MB/year), useful, free GitHub storage.

@@ -1,0 +1,9 @@
+{
+  "ranked_score": 7.0,
+  "ranked_reason": "Concrete KLD-benchmark claim that 'KVarN 6-bit matches q8_0' on Qwen 3.6 27B at 64k context — a real, screenshot-able local-inference unlock.",
+  "originality_angle": "Frame as 'the consumer-GPU long-context era is being unlocked by KV-cache quant tricks, not bigger cards' — quant innovation is now where the marginal VRAM gain lives.",
+  "recommended_commentary_seed": "Memory bandwidth, not parameters, is the local-LLM bottleneck — and KV-cache quants like KVarN are pulling the next 50% of usable context out of the same 24GB.",
+  "suggested_format": "chart_callout",
+  "inauthentic_content_risk": "low",
+  "ranked_at": "2026-06-07T08:24:16Z"
+}

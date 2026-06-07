@@ -1,0 +1,737 @@
+<!doctype html>
+<!--
+  ============================================================================
+  ai-news-shorts-channel  —  Layer 4 Hyperframes composition
+  Template: news-reel
+  ----------------------------------------------------------------------------
+  This file is the root Hyperframes composition for a single AI-news Reel.
+  It renders a 1080x1920, 30fps, ~25-50s vertical video composed of:
+
+      Card 1  Hook            0%   - 1.5s
+      Card 2  Source/Screen   1.5s - 60% of duration
+      Card 3  Commentary      60%  - 85%
+      Card 4  Outro CTA       85%  - 95%
+      Card 5  End frame       95%  - 100%
+
+  PLUS, layered on top for the full duration:
+    - Word-by-word burned-in captions (lower-third)
+    - Channel handle watermark (upper-right)
+
+  HOW IT GETS RENDERED
+  --------------------
+  Hyperframes' renderer (npx hyperframes render) loads this file in a headless
+  Chrome, plays back the GSAP timeline frame-by-frame at the requested FPS,
+  captures each frame, and feeds the sequence through ffmpeg. The composition
+  duration is the union of all (data-start + data-duration) ranges on
+  class="clip" elements — *not* a flag — so we set every clip's duration to
+  cover the full voiceover_duration_sec.
+
+  HOW IT GETS PARAMETERIZED
+  -------------------------
+  The Python orchestrator (scripts/build_post.py, Phase 4) substitutes the
+  `<script id="post-data" type="application/json">` block at build time with
+  the real script.json + words.json + branding.json + screenshot path. There
+  is NO server-side template engine — we just string-replace the block.
+  All DOM construction below reads from window.POST_DATA, which is hydrated
+  from that JSON block in the boot script at the bottom.
+
+  LICENSING / ATTRIBUTION
+  -----------------------
+  GSAP and Tailwind v4 are loaded via CDN. Both are free for our use:
+    - GSAP 3 (standard, no Club bonus plugins) — Standard "No Charge" license.
+    - Tailwind CSS — MIT.
+  No other external deps. Hyperframes itself is Apache 2.0.
+  ============================================================================
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>AI News Shorts — Reel</title>
+
+  <!-- Tailwind v4 (Play CDN). Note: Play CDN is JIT, fine for headless render. -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- GSAP 3 — animation engine. We use the core only (Tween, Timeline). -->
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3/dist/gsap.min.js"></script>
+
+  <!--
+    Inter via Google Fonts. Heading + body share the same family by default
+    (branding.json can override). We don't load alt fonts to keep the render
+    deterministic — non-cached font fetches make Hyperframes' first frame
+    flicker.
+  -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&display=swap" rel="stylesheet" />
+
+  <style>
+    /*
+      Reset + canvas. Hyperframes captures the viewport at data-width x
+      data-height, so we lock body to 1080x1920 with no margin/scroll.
+    */
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 1080px;
+      height: 1920px;
+      overflow: hidden;
+      background: #000;
+      color: #fff;
+      font-family: var(--font-body, "Inter"), system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: geometricPrecision;
+    }
+
+    /*
+      Every card sits absolutely positioned. We start them with opacity:0 so
+      the first frame doesn't flash all five cards stacked. GSAP fades each in
+      on its data-start cue.
+    */
+    .card {
+      position: absolute;
+      inset: 0;
+      width: 1080px;
+      height: 1920px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      will-change: transform, opacity;
+    }
+
+    /* Card 1 - Hook: brand-colored full bleed, huge headline. */
+    .card--hook {
+      flex-direction: column;
+      padding: 120px 80px;
+      text-align: center;
+    }
+
+    .card--hook .hook-text {
+      font-family: var(--font-heading, "Inter"), system-ui, sans-serif;
+      font-weight: 900;
+      font-size: 132px;
+      line-height: 0.95;
+      letter-spacing: -0.04em;
+      color: #fff;
+      text-wrap: balance;
+    }
+
+    /*
+      Card 2 - Source: full-bleed screenshot with Ken Burns pan-zoom.
+      We wrap in a clipping container so the scaled image doesn't bleed past
+      the 1080-wide stage.
+    */
+    .card--source { padding: 0; }
+
+    .card--source .screenshot-wrap {
+      position: absolute;
+      inset: 0;
+      overflow: hidden;
+      background: #0b0f1a;
+    }
+
+    .card--source .screenshot {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 110%;        /* slight oversize so Ken Burns has room to pan  */
+      height: 110%;
+      object-fit: cover;
+      transform: translate(-50%, -50%) scale(1.0);
+      transform-origin: center center;
+    }
+
+    /* Bottom attribution overlay on the source card. */
+    .card--source .attribution {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      padding: 56px 64px 96px;
+      background: linear-gradient(
+        to top,
+        rgba(0,0,0,0.92) 0%,
+        rgba(0,0,0,0.65) 50%,
+        rgba(0,0,0,0)    100%
+      );
+      font-size: 36px;
+      font-weight: 600;
+      letter-spacing: -0.01em;
+      color: #f8fafc;
+    }
+
+    .card--source .attribution .small {
+      display: block;
+      font-size: 28px;
+      font-weight: 500;
+      opacity: 0.78;
+      margin-top: 8px;
+    }
+
+    /* Card 3 - Commentary: dark bg, kerned white text. */
+    .card--commentary {
+      background: #0a0a0c;
+      flex-direction: column;
+      padding: 160px 90px;
+      text-align: left;
+      align-items: flex-start;
+      justify-content: center;
+    }
+
+    .card--commentary .commentary-text {
+      font-family: var(--font-heading, "Inter"), system-ui, sans-serif;
+      font-weight: 700;
+      font-size: 76px;
+      line-height: 1.10;
+      letter-spacing: -0.025em;
+      color: #fff;
+      text-wrap: pretty;
+    }
+
+    /* Accent rule above the commentary text. */
+    .card--commentary .rule {
+      width: 96px;
+      height: 8px;
+      border-radius: 4px;
+      background: var(--accent-color, #22D3EE);
+      margin-bottom: 56px;
+    }
+
+    /* Card 4 - Outro CTA. */
+    .card--cta {
+      flex-direction: column;
+      padding: 160px 90px;
+      text-align: center;
+      gap: 64px;
+    }
+
+    .card--cta .cta-text {
+      font-family: var(--font-heading, "Inter"), system-ui, sans-serif;
+      font-weight: 800;
+      font-size: 88px;
+      line-height: 1.05;
+      letter-spacing: -0.03em;
+      color: #fff;
+      text-wrap: balance;
+    }
+
+    .card--cta .handle-pill {
+      display: inline-block;
+      padding: 24px 48px;
+      border-radius: 9999px;
+      border: 4px solid var(--accent-color, #22D3EE);
+      font-size: 48px;
+      font-weight: 700;
+      color: var(--accent-color, #22D3EE);
+      letter-spacing: -0.01em;
+    }
+
+    /* Card 5 - End frame: just the handle, slow logo motion. */
+    .card--end {
+      flex-direction: column;
+      padding: 0;
+      text-align: center;
+      gap: 32px;
+    }
+
+    .card--end .end-handle {
+      font-family: var(--font-heading, "Inter"), system-ui, sans-serif;
+      font-weight: 900;
+      font-size: 96px;
+      letter-spacing: -0.03em;
+      color: #fff;
+    }
+
+    .card--end .end-tag {
+      font-size: 36px;
+      font-weight: 500;
+      opacity: 0.65;
+      letter-spacing: 0.04em;
+      text-transform: uppercase;
+    }
+
+    /*
+      Watermark - tiny channel handle, top-right, semi-transparent.
+      Always on (full duration). Track index 8 in caption layer logic.
+    */
+    .watermark {
+      position: absolute;
+      top: 56px;
+      right: 56px;
+      font-size: 28px;
+      font-weight: 600;
+      letter-spacing: -0.005em;
+      color: #fff;
+      opacity: 0.78;
+      mix-blend-mode: screen;
+      z-index: 50;
+      padding: 10px 18px;
+      border-radius: 12px;
+      background: rgba(0,0,0,0.32);
+      backdrop-filter: blur(6px);
+    }
+
+    /*
+      Captions - lower-third strip. Positioned at ~72% from top so they sit
+      just above Reels' UI chrome (which lives in the bottom ~18% of screen).
+    */
+    .captions {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 360px;        /* ~19% from bottom -- safe of IG/YT UI chrome */
+      padding: 0 80px;
+      text-align: center;
+      z-index: 40;
+      pointer-events: none;
+    }
+
+    .captions .caption-line {
+      display: inline-block;
+      padding: 16px 32px;
+      border-radius: 18px;
+      background: rgba(0,0,0,0.78);
+      backdrop-filter: blur(4px);
+      max-width: 920px;
+      font-family: var(--font-heading, "Inter"), system-ui, sans-serif;
+      font-weight: 800;
+      font-size: 56px;
+      line-height: 1.18;
+      letter-spacing: -0.02em;
+      color: #fff;
+      text-shadow: 0 2px 0 rgba(0,0,0,0.3);
+    }
+
+    /* Each word starts dim; the GSAP timeline lifts opacity to 1 on cue. */
+    .captions .word {
+      display: inline-block;
+      margin: 0 6px;
+      opacity: 0.45;
+      transform: translateY(0);
+      will-change: opacity, color, transform;
+    }
+
+    .captions .word.is-active {
+      color: var(--accent-color, #22D3EE);
+    }
+  </style>
+</head>
+
+<body>
+  <!--
+    ROOT STAGE
+    The data-composition-id, data-width, data-height attrs are the three
+    Hyperframes-required attributes (per quickstart). data-fps and
+    data-duration are accepted as hints; Hyperframes ignores them at render
+    time (it derives duration from clips and fps from the --fps flag).
+  -->
+  <div
+    id="stage"
+    data-composition-id="news-reel"
+    data-width="1080"
+    data-height="1920"
+    data-fps="30"
+    data-duration="45"
+  >
+    <!--
+      All five cards. We set class="clip" on each so Hyperframes treats them
+      as timed elements and includes them in the duration union. Track-index
+      0 is the visual stack. The GSAP timeline below animates opacity/scale.
+
+      Note: data-start/data-duration here are TEMPLATED by the orchestrator
+      from voiceover_duration_sec. Defaults filled in below match the
+      45-second canonical example (claude-does-nmr).
+    -->
+
+    <!-- Card 1 - Hook (0 to 1.5s) -->
+    <section
+      id="card-hook"
+      class="card card--hook clip"
+      data-start="0"
+      data-duration="1.8"
+      data-track-index="0"
+    >
+      <div class="hook-text" id="hook-text">
+        <!-- POPULATED FROM script.hook AT BOOT -->
+      </div>
+    </section>
+
+    <!-- Card 2 - Source screenshot (1.5s to 60% of duration) -->
+    <section
+      id="card-source"
+      class="card card--source clip"
+      data-start="1.5"
+      data-duration="25.5"
+      data-track-index="0"
+    >
+      <div class="screenshot-wrap">
+        <img
+          id="screenshot-img"
+          class="screenshot"
+          alt="Source post screenshot"
+          src=""
+        />
+      </div>
+      <div class="attribution">
+        <span id="attribution-handle">@source</span>
+        <span class="small" id="attribution-meta">posted -</span>
+      </div>
+    </section>
+
+    <!-- Card 3 - Commentary (60% to 85%) -->
+    <section
+      id="card-commentary"
+      class="card card--commentary clip"
+      data-start="27.0"
+      data-duration="11.25"
+      data-track-index="0"
+    >
+      <div class="rule"></div>
+      <div class="commentary-text" id="commentary-text">
+        <!-- POPULATED FROM script.commentary_line AT BOOT -->
+      </div>
+    </section>
+
+    <!-- Card 4 - Outro CTA (85% to 95%) -->
+    <section
+      id="card-cta"
+      class="card card--cta clip"
+      data-start="38.25"
+      data-duration="4.5"
+      data-track-index="0"
+    >
+      <div class="cta-text" id="cta-text">
+        <!-- POPULATED FROM script.cta AT BOOT -->
+      </div>
+      <div class="handle-pill" id="cta-handle">@ainewsshorts</div>
+    </section>
+
+    <!-- Card 5 - End frame (95% to 100%) -->
+    <section
+      id="card-end"
+      class="card card--end clip"
+      data-start="42.75"
+      data-duration="2.25"
+      data-track-index="0"
+    >
+      <div class="end-handle" id="end-handle">@ainewsshorts</div>
+      <div class="end-tag">DAILY AI NEWS</div>
+    </section>
+
+    <!--
+      OVERLAYS — these are also class="clip" so Hyperframes picks them up
+      in the duration union. They sit on higher track indices so their
+      animations don't fight with the card stack.
+    -->
+
+    <!-- Watermark - whole-duration overlay, track 8. -->
+    <div
+      id="watermark"
+      class="watermark clip"
+      data-start="0"
+      data-duration="45"
+      data-track-index="8"
+    >
+      <span id="watermark-handle">@ainewsshorts</span>
+    </div>
+
+    <!--
+      Captions - whole-duration overlay, track 9. The inner DOM is built at
+      boot from window.POST_DATA.words. Each word becomes a <span class="word">
+      and the GSAP timeline below schedules its is-active highlight.
+    -->
+    <div
+      id="captions"
+      class="captions clip"
+      data-start="0"
+      data-duration="45"
+      data-track-index="9"
+    >
+      <div class="caption-line" id="caption-line"></div>
+    </div>
+
+    <!--
+      POST DATA INJECTION
+      The orchestrator string-replaces the contents of this block at build
+      time. The inline JSON below is a placeholder that lets you preview
+      the file directly in a browser via `npx hyperframes preview`.
+    -->
+    <script id="post-data" type="application/json">
+{
+  "script": {
+    "headline": "Claude does NMR",
+    "hook": "A general LLM is matching dedicated NMR software.",
+    "commentary_line": "When a general LLM matches dedicated NMR software, vertical scientific SaaS stops selling chemistry expertise and starts selling proprietary data pipelines.",
+    "cta": "If you ship with this, what would change in your stack?",
+    "source_handle": "@AnthropicAI",
+    "source_url": "https://x.com/AnthropicAI/status/2062979607448682731",
+    "voiceover_duration_sec": 45,
+    "drafted_at": "2026-06-05T08:24:30Z"
+  },
+  "words": [
+    { "word": "A",        "start_sec": 0.20, "end_sec": 0.32 },
+    { "word": "general",  "start_sec": 0.32, "end_sec": 0.70 },
+    { "word": "LLM",      "start_sec": 0.70, "end_sec": 1.10 },
+    { "word": "is",       "start_sec": 1.10, "end_sec": 1.25 },
+    { "word": "matching", "start_sec": 1.25, "end_sec": 1.70 }
+  ],
+  "screenshot_path": "assets/screenshot.png",
+  "branding": {
+    "channel_handle": "@ainewsshorts",
+    "primary_color": "#0F172A",
+    "accent_color": "#22D3EE",
+    "font_heading": "Inter",
+    "font_body": "Inter",
+    "logo_path": null
+  }
+}
+    </script>
+  </div>
+
+  <!--
+    BOOT SCRIPT
+    1. Read post-data, populate DOM, apply branding CSS vars.
+    2. Build the per-word caption spans.
+    3. Build the master GSAP timeline:
+       - Card transitions (fades + scale)
+       - Ken Burns on screenshot
+       - Word-by-word caption highlight
+       - Watermark and end-card subtle motion
+    4. Register the timeline on window.__timelines.<id> as Hyperframes
+       requires (paused: true; the renderer scrubs it manually).
+  -->
+  <script type="module">
+    // ========================================================================
+    // 1. HYDRATE POST DATA INTO THE DOM
+    // ========================================================================
+    const dataEl = document.getElementById("post-data");
+    /** @type {{script: any, words: any[], screenshot_path: string, branding: any}} */
+    const POST = JSON.parse(dataEl.textContent);
+    window.POST_DATA = POST;
+
+    const script = POST.script || {};
+    const words = Array.isArray(POST.words) ? POST.words : [];
+    const branding = POST.branding || {};
+
+    // Sensible defaults if branding.json is missing keys.
+    const HANDLE  = branding.channel_handle || "@ainewsshorts";
+    const PRIMARY = branding.primary_color  || "#0F172A";
+    const ACCENT  = branding.accent_color   || "#22D3EE";
+    const FH      = branding.font_heading   || "Inter";
+    const FB      = branding.font_body      || "Inter";
+
+    // Apply brand vars at the root so all CSS rules see them.
+    const root = document.documentElement;
+    root.style.setProperty("--primary-color", PRIMARY);
+    root.style.setProperty("--accent-color", ACCENT);
+    root.style.setProperty("--font-heading", `"${FH}"`);
+    root.style.setProperty("--font-body", `"${FB}"`);
+
+    // Card 1 background = primary brand color.
+    document.getElementById("card-hook").style.background = PRIMARY;
+
+    // Card text content.
+    document.getElementById("hook-text").textContent       = script.hook || script.headline || "";
+    document.getElementById("commentary-text").textContent = script.commentary_line || "";
+    document.getElementById("cta-text").textContent        = script.cta || "";
+
+    // Handles (CTA pill + end card + watermark).
+    document.getElementById("cta-handle").textContent       = HANDLE;
+    document.getElementById("end-handle").textContent       = HANDLE;
+    document.getElementById("watermark-handle").textContent = HANDLE;
+
+    // Source card attribution.
+    document.getElementById("attribution-handle").textContent = `Source: ${script.source_handle || ""}`;
+    const drafted = (script.drafted_at || "").slice(0, 10);
+    document.getElementById("attribution-meta").textContent = drafted
+      ? `posted - ${drafted}`
+      : "";
+
+    // Screenshot src - relative path under assets/ at render time.
+    const ssEl = document.getElementById("screenshot-img");
+    ssEl.src = POST.screenshot_path || "assets/screenshot.png";
+
+    // ========================================================================
+    // 2. BUILD WORD-BY-WORD CAPTION SPANS
+    // ========================================================================
+    const captionLine = document.getElementById("caption-line");
+    const wordEls = words.map((w, i) => {
+      const span = document.createElement("span");
+      span.className = "word";
+      span.dataset.idx = String(i);
+      span.dataset.start = String(w.start_sec);
+      span.dataset.end = String(w.end_sec);
+      span.textContent = w.word;
+      captionLine.appendChild(span);
+      return span;
+    });
+
+    // ========================================================================
+    // 3. BUILD THE GSAP MASTER TIMELINE
+    // ========================================================================
+    // Read the actual duration from the script (canonical) so the
+    // percentage-based card cues stay correct even if the orchestrator
+    // shifted the data-duration attrs.
+    const D = Number(script.voiceover_duration_sec) || 45;
+
+    // Card timing model. Keep these constants in sync with the data-start /
+    // data-duration attrs above; the orchestrator overrides both.
+    const CUE = {
+      hookIn:        0.0,
+      hookOut:       1.5,
+      sourceIn:      1.5,
+      sourceOut:     D * 0.60,   // 60% boundary
+      commentaryIn:  D * 0.60,
+      commentaryOut: D * 0.85,
+      ctaIn:         D * 0.85,
+      ctaOut:        D * 0.95,
+      endIn:         D * 0.95,
+      endOut:        D,
+    };
+
+    const tl = gsap.timeline({ paused: true });
+
+    // -- Card 1: Hook --------------------------------------------------------
+    // Fast in, slight scale-up, then drop to 0 just before card 2 enters.
+    tl.fromTo("#card-hook",
+      { opacity: 0, scale: 1.04 },
+      { opacity: 1, scale: 1.00, duration: 0.30, ease: "power2.out" },
+      CUE.hookIn);
+    tl.to("#card-hook",
+      { opacity: 0, scale: 1.02, duration: 0.40, ease: "power2.in" },
+      CUE.hookOut - 0.40);
+
+    // -- Card 2: Source + Ken Burns ------------------------------------------
+    tl.fromTo("#card-source",
+      { opacity: 0 },
+      { opacity: 1, duration: 0.40, ease: "power2.out" },
+      CUE.sourceIn);
+
+    // Ken Burns: slow zoom + horizontal drift across the visible window.
+    const sourceDur = CUE.sourceOut - CUE.sourceIn;
+    tl.fromTo("#screenshot-img",
+      {
+        scale: 1.00,
+        x: "-50%",
+        y: "-50%",
+        xPercent: 0,
+        yPercent: 0,
+      },
+      {
+        scale: 1.12,
+        xPercent: -3,
+        yPercent: -2,
+        duration: sourceDur,
+        ease: "none",
+      },
+      CUE.sourceIn);
+
+    // Card 2 fade-out as commentary takes over.
+    tl.to("#card-source",
+      { opacity: 0, duration: 0.40, ease: "power2.in" },
+      CUE.sourceOut - 0.40);
+
+    // -- Card 3: Commentary --------------------------------------------------
+    tl.fromTo("#card-commentary",
+      { opacity: 0, scale: 1.03 },
+      { opacity: 1, scale: 1.00, duration: 0.40, ease: "power2.out" },
+      CUE.commentaryIn);
+
+    // Animate the rule from 0 width up.
+    tl.fromTo("#card-commentary .rule",
+      { width: 0,  opacity: 0 },
+      { width: 96, opacity: 1, duration: 0.55, ease: "power3.out" },
+      CUE.commentaryIn + 0.10);
+
+    // Slight upward drift on the commentary text for kinetic feel.
+    tl.fromTo("#commentary-text",
+      { y: 24, opacity: 0 },
+      { y:  0, opacity: 1, duration: 0.55, ease: "power2.out" },
+      CUE.commentaryIn + 0.15);
+
+    tl.to("#card-commentary",
+      { opacity: 0, scale: 0.99, duration: 0.40, ease: "power2.in" },
+      CUE.commentaryOut - 0.40);
+
+    // -- Card 4: CTA ---------------------------------------------------------
+    tl.fromTo("#card-cta",
+      { opacity: 0, scale: 1.04 },
+      { opacity: 1, scale: 1.00, duration: 0.40, ease: "power2.out" },
+      CUE.ctaIn);
+
+    // Pill bobs in once.
+    tl.fromTo("#card-cta .handle-pill",
+      { y: 28, opacity: 0 },
+      { y: 0,  opacity: 1, duration: 0.55, ease: "back.out(1.6)" },
+      CUE.ctaIn + 0.20);
+
+    tl.to("#card-cta",
+      { opacity: 0, duration: 0.35, ease: "power2.in" },
+      CUE.ctaOut - 0.35);
+
+    // -- Card 5: End frame ---------------------------------------------------
+    tl.fromTo("#card-end",
+      { opacity: 0, scale: 1.05 },
+      { opacity: 1, scale: 1.00, duration: 0.50, ease: "power2.out" },
+      CUE.endIn);
+
+    // Subtle continuous motion on the end card so the final frames don't
+    // feel frozen. Slow drift + breathing scale.
+    tl.to("#card-end .end-handle",
+      { y: -10, scale: 1.02, duration: CUE.endOut - CUE.endIn,
+        ease: "sine.inOut" },
+      CUE.endIn);
+
+    // -- Watermark: gentle pulse over full duration --------------------------
+    // Fade in fast, then breathe.
+    tl.fromTo("#watermark",
+      { opacity: 0 },
+      { opacity: 0.78, duration: 0.40, ease: "power2.out" },
+      0);
+
+    // -- Captions: word-by-word highlight ------------------------------------
+    // For each word, schedule:
+    //   start_sec  -> opacity 1 + is-active class
+    //   end_sec    -> opacity 0.45 (fade back) + remove is-active
+    // We use add() callbacks for the class toggle (GSAP can't toggle classes
+    // declaratively on plain DOM in v3 core).
+    wordEls.forEach((el, i) => {
+      const w = words[i];
+      if (!w) return;
+
+      // Fade up + activate.
+      tl.to(el,
+        { opacity: 1, duration: 0.08, ease: "power1.out" },
+        w.start_sec);
+      tl.add(() => el.classList.add("is-active"), w.start_sec);
+
+      // Fade back + deactivate.
+      tl.to(el,
+        { opacity: 0.45, duration: 0.18, ease: "power1.in" },
+        w.end_sec);
+      tl.add(() => el.classList.remove("is-active"), w.end_sec);
+    });
+
+    // Final caption fade-out shortly before the end of the video so the
+    // closing logo card is clean.
+    tl.to("#captions",
+      { opacity: 0, duration: 0.40, ease: "power2.in" },
+      CUE.ctaOut - 0.10);
+
+    // ========================================================================
+    // 4. REGISTER WITH HYPERFRAMES
+    // ========================================================================
+    // Hyperframes requires `window.__timelines.<composition-id>` to be a
+    // paused GSAP timeline. The renderer scrubs it via tl.seek(t) for each
+    // captured frame, so we must NEVER call tl.play().
+    window.__timelines = window.__timelines || {};
+    window.__timelines["news-reel"] = tl;
+
+    // Optional: when run directly in `npx hyperframes preview`, auto-play
+    // for visual debugging. The renderer doesn't trigger this path.
+    if (window.location.search.includes("preview=1")) {
+      tl.play();
+    }
+  </script>
+</body>
+</html>

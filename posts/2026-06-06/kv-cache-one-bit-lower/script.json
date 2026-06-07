@@ -1,0 +1,68 @@
+{
+  "draft_id": "draft_2026-06-06_3aed2c98",
+  "item_id": "3aed2c980fa475fb20116933bd02cc70",
+  "source_url": "https://www.reddit.com/r/LocalLLaMA/comments/1tyockn/kv_cache_quant_benchmarks_kvarn_6bit_matches_q8_0/",
+  "source_handle": "r/LocalLLaMA",
+  "headline": "KV cache, one bit lower",
+  "commentary_line": "If KVarN replicates outside the author's fork, memory bandwidth — not parameters — is officially the local-LLM bottleneck worth optimizing.",
+  "voiceover_script": "A user on r/LocalLLaMA posted long-context KLD benchmarks for a new KV-cache quant called KVarN. The headline claim: at every size, KVarN matches the precision of standard llama dot cpp quants one bit higher. Six-bit roughly matches q8_0. Four-bit roughly matches q5_0. Tested on Qwen 3.6 27B at 64k context, in the author's own fork. Two things matter. One, this is a single-author benchmark in their own fork, not validated yet. Two, if it replicates, the next gain in local long-context isn't bigger cards. It's better quants. The author also flags prompt processing is slower for now. Saving this for when someone says local long-context is solved.",
+  "voiceover_duration_sec": 45,
+  "body": [
+    "Community KV-cache benchmark",
+    "6-bit claims to match q8_0",
+    "Tested on Qwen 3.6 27B",
+    "Single-author fork, not validated",
+    "Prompt processing slower for now"
+  ],
+  "hook": "A community KV-cache claim worth testing.",
+  "cta": "Saving this for when someone says local long-context is solved.",
+  "on_screen_text": [
+    "KV cache, one bit lower",
+    "Source: r/LocalLLaMA",
+    "6-bit matches q8_0",
+    "Not validated yet"
+  ],
+  "caption_ig": "A user on r/LocalLLaMA posted long-context KLD benchmarks claiming a new KV-cache quant called KVarN matches the precision of standard llama.cpp quants one bit higher. 6-bit roughly matches q8_0. 4-bit roughly matches q5_0. Tested on Qwen 3.6 27B at 64k context, in the author's own fork. Two things matter. One — single-author benchmark, not validated yet. Two — if it replicates, the next gain in local long-context isn't bigger cards. It's better quants. Author flags prompt processing slower for now. Source linked. #AI #AINews #LLM #LocalLLM #LLMbenchmark #DeepLearning #AIresearch #OpenSource #AIcommunity #AIbuilders #Reels",
+  "caption_yt": "A user on r/LocalLLaMA posted long-context KLD benchmarks for a new KV-cache quantization scheme called KVarN, claiming it matches the precision of standard llama.cpp KV-cache quants one bit higher. 6-bit roughly matches q8_0. 4-bit roughly matches q5_0. Benchmark was run on Qwen 3.6 27B Q5_K_S at 64k context in the author's own fork of llama.cpp (BeeLlama v0.3.2 Preview). Two things matter for builders. First — single-author benchmark in the author's own fork, not validated externally. Second — if it replicates in independent runs, the next gain in local long-context inference isn't bigger cards. It's better quants. The author also flags prompt processing is slower for now and the implementation is raw. Worth testing. Source: https://www.reddit.com/r/LocalLLaMA/comments/1tyockn/kv_cache_quant_benchmarks_kvarn_6bit_matches_q8_0/ #AI #AINews #LLM #LocalLLM #LLMbenchmark #DeepLearning #AIresearch #OpenSource #AIcommunity #AIbuilders #Shorts",
+  "hashtags": [
+    "#AI",
+    "#AINews",
+    "#LLM",
+    "#LocalLLM",
+    "#LLMbenchmark",
+    "#DeepLearning",
+    "#AIresearch",
+    "#OpenSource",
+    "#AIcommunity",
+    "#AIbuilders",
+    "#Shorts"
+  ],
+  "suggested_format": "chart_callout",
+  "b_roll_suggestions": [
+    "KV-cache quant comparison table",
+    "VRAM usage bar chart",
+    "llama.cpp terminal benchmark output"
+  ],
+  "music_mood": "neutral",
+  "screenshot_subject": "https://www.reddit.com/r/LocalLLaMA/comments/1tyockn/kv_cache_quant_benchmarks_kvarn_6bit_matches_q8_0/",
+  "platform_targets": [
+    "instagram_reels",
+    "youtube_shorts"
+  ],
+  "estimated_duration_sec": {
+    "ig_reel": 42,
+    "yt_short": 45
+  },
+  "inauthentic_content_risk": "low",
+  "quality_gate_status": "passed",
+  "quality_gate_reasons": [],
+  "judge_findings": {
+    "entailment": "passed",
+    "originality": "passed",
+    "voice_match": "passed",
+    "length": "passed",
+    "inauthentic_content_compliance": "passed"
+  },
+  "drafted_at": "2026-06-05T00:00:00Z",
+  "model_used": "claude-sonnet-via-claude-code"
+}

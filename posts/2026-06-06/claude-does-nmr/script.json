@@ -1,0 +1,64 @@
+{
+  "draft_id": "draft_2026-06-06_8b460878",
+  "item_id": "8b460878f8ae3a1ac7aa11efb8051d16",
+  "source_url": "https://x.com/AnthropicAI/status/2062979607448682731",
+  "source_handle": "@AnthropicAI",
+  "headline": "Claude does NMR",
+  "commentary_line": "When a general LLM matches dedicated NMR software, vertical scientific SaaS stops selling chemistry expertise and starts selling proprietary data pipelines.",
+  "voiceover_script": "Anthropic put Opus 4.7 on a real chemist's job: reading NMR spectra to figure out a molecule's structure. They say it matches, and on some tasks beats, the dedicated NMR software chemists already use. The interesting part isn't that the model can do chemistry. It's that a general-purpose LLM is now competitive with a specialized scientific tool that took years to build. If that pattern holds, every vertical SaaS pricing on we know chemistry just lost its moat. The defensible asset stops being the algorithm. It becomes whoever owns the chemistry data and the lab pipeline that feeds it. Anthropic's writeup is linked. If you ship with this, what would change in your stack?",
+  "voiceover_duration_sec": 45,
+  "body": [
+    "Opus 4.7 reads NMR spectra",
+    "Matches dedicated NMR software",
+    "Beats it on some tasks",
+    "Vertical SaaS moat erodes",
+    "Data pipeline becomes the asset"
+  ],
+  "hook": "A general LLM is matching dedicated NMR software.",
+  "cta": "If you ship with this, what would change in your stack?",
+  "on_screen_text": [
+    "Claude does NMR",
+    "Source: @AnthropicAI",
+    "Matches specialist software",
+    "Moat shifts to data"
+  ],
+  "caption_ig": "Anthropic put Opus 4.7 on a real chemist task — reading NMR spectra to identify molecular structure — and say it matches, sometimes beats, the dedicated software chemists already use. The headline isn't 'Claude is smart'. It's that a general-purpose LLM is now competitive with a specialized scientific tool that took years to build. If that pattern holds across vertical scientific software, the moat for those vendors stops being the model architecture. It becomes whoever owns the proprietary data and the lab pipeline that feeds it. Source linked. Worth the read. #AI #AINews #LLM #Anthropic #Claude #FrontierAI #AIresearch #DeepLearning #PaperOfTheDay #AIbuilders #Reels",
+  "caption_yt": "Anthropic published a science blog showing Opus 4.7 reading NMR spectra to identify molecular structure — matching, and on some tasks beating, the dedicated NMR software chemists already use. The interesting part isn't that the model can do chemistry. It's that a general-purpose LLM is now competitive with a specialized scientific tool that took years to build. If that pattern holds across other vertical scientific software, the moat for those vendors stops being the model architecture. It becomes whoever owns the proprietary data and the lab pipeline that feeds it. Source: https://x.com/AnthropicAI/status/2062979607448682731 #AI #AINews #LLM #Anthropic #Claude #FrontierAI #AIresearch #DeepLearning #PaperOfTheDay #AIbuilders #Shorts",
+  "hashtags": [
+    "#AI",
+    "#AINews",
+    "#LLM",
+    "#Anthropic",
+    "#Claude",
+    "#FrontierAI",
+    "#AIresearch",
+    "#DeepLearning",
+    "#PaperOfTheDay",
+    "#AIbuilders",
+    "#Reels"
+  ],
+  "suggested_format": "single_screenshot",
+  "b_roll_suggestions": [
+    "NMR spectrum chart with labeled peaks",
+    "Molecular structure 3D render rotating",
+    "Anthropic research blog hero image"
+  ],
+  "music_mood": "neutral",
+  "screenshot_subject": "https://www.anthropic.com/research/making-claude-a-chemist",
+  "platform_targets": [
+    "instagram_reels",
+    "youtube_shorts"
+  ],
+  "inauthentic_content_risk": "low",
+  "quality_gate_status": "passed",
+  "quality_gate_reasons": [],
+  "judge_findings": {
+    "entailment": "passed",
+    "originality": "passed",
+    "voice_match": "passed",
+    "length": "passed",
+    "inauthentic_content_compliance": "passed"
+  },
+  "drafted_at": "2026-06-05T08:24:30Z",
+  "model_used": "claude-sonnet-via-claude-code"
+}

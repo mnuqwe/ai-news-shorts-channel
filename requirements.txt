@@ -1,3 +1,13 @@
+# Layer 1-3 (ingest, prefilter, draft)
 feedparser>=6.0.10
 pyyaml>=6.0
 python-dateutil>=2.8.2
+
+# Layer 4 (render)
+# TTS — Kokoro-82M local, real-time on M-series Mac
+kokoro>=0.9.4
+soundfile>=0.14.0
+# Word-level captions
+faster-whisper>=1.2.1
+# Source-page screenshot capture (requires `playwright install chromium` after pip install)
+playwright>=1.60.0
