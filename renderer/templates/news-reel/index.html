@@ -547,9 +547,14 @@
       ? `posted - ${drafted}`
       : "";
 
-    // Screenshot src - relative path under assets/ at render time.
+    // Screenshot src - the orchestrator stages the PNG flat in the same dir as index.html
+    // and exposes its filename via POST.assets.screenshot. Older payloads used POST.screenshot_path
+    // ("assets/<file>"), so we honor both as a fallback.
     const ssEl = document.getElementById("screenshot-img");
-    ssEl.src = POST.screenshot_path || "assets/screenshot.png";
+    ssEl.src =
+      (POST.assets && POST.assets.screenshot) ||
+      POST.screenshot_path ||
+      "source_screenshot.png";
 
     // ========================================================================
     // 2. BUILD WORD-BY-WORD CAPTION SPANS

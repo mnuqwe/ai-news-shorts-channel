@@ -1,11 +1,14 @@
 {
+  "_doc": "Schema: each entry's `file` is the path relative to assets/music/. The orchestrator (scripts/render_post.py) reads `file` as the lookup key. `commercial_use_ok` MUST be true or the track is rejected at render time.",
   "tracks": [
     {
-      "filename": "neutral/PLACEHOLDER-track-001.mp3",
-      "title": "Title from Pixabay (delete this row when you add real tracks)",
+      "file": "neutral/PLACEHOLDER-track-001.mp3",
+      "title": "PLACEHOLDER (delete this row + drop a real Pixabay MP3 + add a real entry)",
       "artist": "Artist name",
       "source_url": "https://pixabay.com/music/...",
       "license": "Pixabay Content License",
+      "license_url": "https://pixabay.com/service/license-summary/",
+      "attribution_text": "Music from Pixabay (no attribution required for Pixabay-licensed tracks).",
       "commercial_use_ok": true,
       "attribution_required": false,
       "downloaded_at": "2026-06-07"
