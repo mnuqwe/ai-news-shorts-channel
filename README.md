@@ -9,7 +9,7 @@ Manual posting, fully cost-optimized, 6 layers.
 ## Architecture in 5 bullets
 
 1. **Ingest** ~30 AI-news sources (X handles via RSSHub, arXiv RSS, Reddit `.rss`, HF Daily Papers, newsletters, YouTube channels) into `data/raw/<date>.jsonl`.
-2. **Filter & Rank** the firehose down to 1–3 publish-worthy items/day via Claude Code (your subscription, $0 marginal).
+2. **Filter & Rank** the firehose down to 1–3 publish-worthy items/day: `scripts/prefilter.py` does deterministic hard filters + dedup → `data/filtered/<date>.json`, then the `/rank-today` Claude Code slash command scores survivors → `data/ranked/<date>.json` (your subscription, $0 marginal).
 3. **Draft** voiceover script + commentary + caption + hashtags via Claude Code.
 4. **Assemble** the video locally with Remotion + Kokoro TTS + faster-whisper captions + ffmpeg music mix.
 5. **Post manually** to IG Reels + YT Shorts. Track analytics weekly. Feedback loop into voice doc + ranker prompt.
@@ -65,7 +65,7 @@ Or in Claude Code: `/ingest-today` (runs the script + summarizes top candidates)
 | Layer | Status |
 |---|---|
 | Ingestion | 🚧 building (Step 0–5 in progress) |
-| Filter & Rank | ⏸️ next |
+| Filter & Rank | 🚧 building |
 | Drafting | ⏸️ next |
 | Asset Assembly | ⏸️ later |
 | Music & Audio | ⏸️ later |

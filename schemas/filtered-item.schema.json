@@ -1,0 +1,91 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/mnuqwe/ai-news-shorts-channel/schemas/filtered-item.schema.json",
+  "title": "filtered-item",
+  "description": "One element of data/filtered/<YYYY-MM-DD>.json. Output of scripts/prefilter.py and input to the /rank-today slash command. Reference schema only — not enforced at runtime.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "source",
+    "source_handle",
+    "url",
+    "title",
+    "posted_at",
+    "ingested_at",
+    "tier",
+    "freshness_hours",
+    "prefilter_score",
+    "has_visual_signal",
+    "near_duplicate_top_jaccard"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Stable 32-char hex id from Layer 1 (sha256(canonical_url || source||title)[:32]).",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "source": {
+      "type": "string",
+      "description": "Source family from Layer 1. Mirrors sources.yaml::sources[].type.",
+      "enum": ["x", "arxiv", "reddit", "hf", "newsletter", "youtube", "blog", "hn", "ph"]
+    },
+    "source_handle": {
+      "type": "string",
+      "description": "Specific handle / feed identifier (e.g. '@AnthropicAI', 'cs.AI', 'r/LocalLLaMA'). Used as tier-map key after stripping leading '@' and lower-casing."
+    },
+    "url": {
+      "type": "string",
+      "format": "uri",
+      "description": "Canonical URL of the item."
+    },
+    "title": {
+      "type": "string",
+      "description": "Item title (or first line of body for tweet-like sources)."
+    },
+    "body": {
+      "type": ["string", "null"],
+      "description": "Optional body text. HTML-cleaned (br stripped, whitespace collapsed) and truncated to 1500 chars. Full body remains in data/raw/."
+    },
+    "author": {
+      "type": ["string", "null"],
+      "description": "Optional author / display name carried from Layer 1."
+    },
+    "posted_at": {
+      "type": ["string", "null"],
+      "format": "date-time",
+      "description": "ISO-8601 publish timestamp from the source feed. May be null; prefilter falls back to ingested_at for the freshness check."
+    },
+    "ingested_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "ISO-8601 timestamp of when Layer 1 captured the item."
+    },
+    "tier": {
+      "type": "integer",
+      "description": "Source-authority tier from keywords.yml::source_authority_tier. Lower is more authoritative.",
+      "minimum": 1,
+      "maximum": 4
+    },
+    "freshness_hours": {
+      "type": "number",
+      "description": "(now_utc - posted_at) in hours, computed at prefilter time. Used as ranking signal and tiebreaker.",
+      "minimum": 0
+    },
+    "prefilter_score": {
+      "type": "number",
+      "description": "Deterministic ranking score used to sort survivors before the top-30 cap. Formula: (5-tier)*1.0 + max(0, 1 - freshness_hours/48)*2 + (1 if has_visual_signal else 0) + (0.5 if 80<=len(title)<=280 else 0).",
+      "minimum": 0
+    },
+    "has_visual_signal": {
+      "type": "boolean",
+      "description": "True if title or body contains a known benchmark name (MMLU, GSM8K, HumanEval), a percent value (\\d+%), a model-size token (\\d+B), or an upstream media URL."
+    },
+    "near_duplicate_top_jaccard": {
+      "type": "number",
+      "description": "Highest title-Jaccard similarity vs the 7-day window of data/posted/posted.jsonl. 0.0 if posted history is empty. Items with > 0.85 are dropped before this field is written.",
+      "minimum": 0,
+      "maximum": 1
+    }
+  }
+}

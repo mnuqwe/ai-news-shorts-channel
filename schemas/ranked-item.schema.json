@@ -1,0 +1,122 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "$id": "https://github.com/mnuqwe/ai-news-shorts-channel/schemas/ranked-item.schema.json",
+  "title": "ranked-item",
+  "description": "One element of data/ranked/<YYYY-MM-DD>.json. Output of the /rank-today slash command and input to Layer 3 (drafting). Carries every filtered-item field through and adds LLM annotations. Reference schema only — not enforced at runtime; the slash-command prompt is the authoritative source of truth.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "id",
+    "source",
+    "source_handle",
+    "url",
+    "title",
+    "posted_at",
+    "tier",
+    "freshness_hours",
+    "prefilter_score",
+    "score",
+    "reason",
+    "originality_angle",
+    "recommended_commentary_seed",
+    "suggested_format",
+    "inauthentic_content_risk"
+  ],
+  "properties": {
+    "id": {
+      "type": "string",
+      "description": "Carried through from filtered-item. 32-char hex.",
+      "pattern": "^[0-9a-f]{32}$"
+    },
+    "source": {
+      "type": "string",
+      "description": "Carried through from filtered-item.",
+      "enum": ["x", "arxiv", "reddit", "hf", "newsletter", "youtube", "blog", "hn", "ph"]
+    },
+    "source_handle": {
+      "type": "string",
+      "description": "Carried through from filtered-item."
+    },
+    "url": {
+      "type": "string",
+      "format": "uri",
+      "description": "Carried through from filtered-item."
+    },
+    "title": {
+      "type": "string",
+      "description": "Carried through from filtered-item."
+    },
+    "body": {
+      "type": ["string", "null"],
+      "description": "Carried through from filtered-item (HTML-cleaned, truncated)."
+    },
+    "author": {
+      "type": ["string", "null"],
+      "description": "Carried through from filtered-item."
+    },
+    "posted_at": {
+      "type": ["string", "null"],
+      "format": "date-time",
+      "description": "Carried through from filtered-item."
+    },
+    "ingested_at": {
+      "type": "string",
+      "format": "date-time",
+      "description": "Carried through from filtered-item."
+    },
+    "tier": {
+      "type": "integer",
+      "description": "Carried through from filtered-item.",
+      "minimum": 1,
+      "maximum": 4
+    },
+    "freshness_hours": {
+      "type": "number",
+      "description": "Carried through from filtered-item.",
+      "minimum": 0
+    },
+    "prefilter_score": {
+      "type": "number",
+      "description": "Carried through from filtered-item.",
+      "minimum": 0
+    },
+    "has_visual_signal": {
+      "type": "boolean",
+      "description": "Carried through from filtered-item."
+    },
+    "near_duplicate_top_jaccard": {
+      "type": "number",
+      "description": "Carried through from filtered-item.",
+      "minimum": 0,
+      "maximum": 1
+    },
+    "score": {
+      "type": "number",
+      "description": "LLM editorial score per the rubric in /rank-today. Integer or 0.5-step float. 9-10 = major-lab/novel-benchmark/clean-visual; 7-8 = strong drop; 5-6 = commodity; 1-4 = weak signal.",
+      "minimum": 1,
+      "maximum": 10
+    },
+    "reason": {
+      "type": "string",
+      "description": "<= 30 words, single sentence, MUST reference text actually present in the item's title or body (anti-hallucination guardrail enforced in slash-command prompt)."
+    },
+    "originality_angle": {
+      "type": "string",
+      "description": "Single sentence — the operator's-take wedge for commentary. MUST NOT be a paraphrase of the source. If a distinct take is impossible, the slash command sets inauthentic_content_risk to 'high'."
+    },
+    "recommended_commentary_seed": {
+      "type": "string",
+      "description": "10-25 words of voiceover seed for the operator. Reduces blank-page friction; operator will rewrite."
+    },
+    "suggested_format": {
+      "type": "string",
+      "description": "Recommended short-form format for this item.",
+      "enum": ["single_screenshot", "carousel_3", "talking_head", "chart_callout"]
+    },
+    "inauthentic_content_risk": {
+      "type": "string",
+      "description": "Heuristic flag for YPP 'meaningful original commentary' bar. Operator down-ranks 'high' items.",
+      "enum": ["low", "medium", "high"]
+    }
+  }
+}

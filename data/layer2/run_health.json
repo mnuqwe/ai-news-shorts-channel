@@ -1,0 +1,22 @@
+{
+  "counters": {
+    "drops_by_reason": {
+      "no_ai_ml_keyword": 23,
+      "too_old": 83,
+      "way_too_old_gt_7d": 3517
+    },
+    "final_count": 30,
+    "passed_dedup_title": 520,
+    "passed_dedup_url": 520,
+    "passed_excluded": 520,
+    "passed_freshness": 543,
+    "passed_internal_dedup": 520,
+    "passed_keyword": 520,
+    "passed_tier": 4143,
+    "pre_cap_count": 520,
+    "raw_count": 4143,
+    "unknown_handles": {}
+  },
+  "last_run_at": "2026-06-07T07:12:48.415107+00:00",
+  "last_run_date": "2026-06-06"
+}

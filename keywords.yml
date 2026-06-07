@@ -1,0 +1,144 @@
+# keywords.yml — Layer 2 prefilter rules + source-tier map.
+#
+# Three sections:
+#   ai_ml_required_any  — ≥1 substring must match (title + body, lower-cased)
+#                         to pass the keyword gate. arXiv items skip this gate.
+#   excluded_any        — any match → drop (crypto/finance noise).
+#   source_authority_tier — handle (case-insensitive, leading @ stripped) → tier (1-4).
+#
+# Reference: docs/layers/02-filter-rank.md §"Lexicon" + §"Source authority tiering"
+
+ai_ml_required_any:
+  # Architectures
+  - model
+  - models
+  - llm
+  - transformer
+  - diffusion
+  - mixture-of-experts
+  - moe
+  - mamba
+  # Tasks / capabilities
+  - benchmark
+  - mmlu
+  - gsm8k
+  - humaneval
+  - mt-bench
+  - inference
+  - reasoning
+  - fine-tune
+  - fine-tuning
+  - finetune
+  - rag
+  - agent
+  - agents
+  - multimodal
+  # Releases / weights
+  - release
+  - released
+  - launch
+  - launched
+  - weights
+  - open-source
+  - open source
+  - open-weight
+  - checkpoint
+  # Lab / vendor names (so a title "OpenAI ships X" passes even without a verb)
+  - openai
+  - anthropic
+  - claude
+  - gpt
+  - gemini
+  - deepmind
+  - mistral
+  - llama
+  - meta ai
+  - hugging face
+  - huggingface
+  - cohere
+  - perplexity
+  - xai
+  - grok
+  # Generic
+  - artificial intelligence
+  - machine learning
+  - neural network
+  - deep learning
+
+excluded_any:
+  - $aixbt
+  - buy the dip
+  - token launch
+  - rugpull
+  - rug pull
+  - presale
+  - moon shot
+  - $btc
+  - $eth
+  - airdrop
+  - shitcoin
+  - meme coin
+
+# Tier map: lower number = higher authority. Default for unknown handle = drop.
+source_authority_tier:
+  # Tier 1 — labs / top researchers / first-party blogs
+  "openai": 1
+  "anthropicai": 1
+  "googledeepmind": 1
+  "metaai": 1
+  "mistralai": 1
+  "xai": 1
+  "huggingface": 1
+  "stabilityai": 1
+  "cohere": 1
+  "perplexity_ai": 1
+  "sama": 1
+  "karpathy": 1
+  "ylecun": 1
+  "demishassabis": 1
+  "gdb": 1
+  "ilyasut": 1
+  "andrewyng": 1
+  "openai blog": 1
+  "anthropic news": 1
+  "google ai blog": 1
+  "deepmind blog": 1
+  "meta ai blog": 1
+  "mistral news": 1
+  "huggingface blog": 1
+
+  # Tier 2 — aggregators / curators / trusted voices
+  "_akhaliq": 2
+  "rowancheung": 2
+  "minchoi": 2
+  "nickadetc": 2
+  "rohanpaul_ai": 2
+  "swyx": 2
+  "ethanmollick": 2
+  "drjimfan": 2
+  "daily-papers": 2
+  "import ai": 2
+  "last week in ai": 2
+  "the batch": 2
+  "ahead of ai": 2
+  "ai explained": 2
+  "two minute papers": 2
+  "matt wolfe": 2
+  "wes roth": 2
+  "yannic kilcher": 2
+
+  # Tier 3 — community
+  "r/localllama": 3
+  "r/machinelearning": 3
+  "r/openai": 3
+  "r/claudeai": 3
+  "r/singularity": 3
+  "hn front-page ai": 3
+  "ph ai category": 3
+  "trending python ai": 3
+
+  # Tier 4 — arxiv-raw
+  "cs.ai": 4
+  "cs.cl": 4
+  "cs.lg": 4
+  "cs.cv": 4

@@ -25,6 +25,9 @@ Thumbs.db
 *.log
 logs/
 
+# Per-phase scratch notes from build workflows (never committed)
+.workflow-scratch/
+
 # Build artifacts (Layer 4+, future)
 posts/**/*.mp4
 posts/**/*.mov
