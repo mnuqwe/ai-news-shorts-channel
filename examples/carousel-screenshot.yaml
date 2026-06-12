@@ -1,0 +1,18 @@
+# Instagram carousel SCREENSHOT slide — present a tweet / article as-is.
+# Usage: .venv/bin/python scripts/make_carousel.py --config examples/carousel-screenshot.yaml --screenshot
+#
+# The screenshot (01.*) carries all the content; the template frames + brands it.
+# Image media → still cover.png; video media → cover.mp4 (clip plays in the card).
+# Paths resolve relative to THIS config file's directory.
+
+kind: screenshot                  # alternative to the --screenshot CLI flag
+slides_dir: ./screenshot-media    # holds 01.png/.jpg (a tweet/article screenshot) or 01.mp4/.mov
+# music: ./track.mp3              # OPTIONAL, only used when media is a video
+duration: 5                       # for video media; ignored for a still image
+
+brand:
+  name: "Evolving AI"             # display name in the top-right lockup
+  handle: "@evolving.ai"          # @handle under the name
+  verified: true                  # show the blue verified seal
+  accent_color: "#2e7d5b"
+  # logo: ./logo.png              # optional circular badge; omitted → wordmark

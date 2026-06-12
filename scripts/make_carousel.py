@@ -2,14 +2,16 @@
 """
 make_carousel.py — Build Instagram carousel media (1080x1080 square).
 
-Two kinds, selected by --slide / `kind: slide` (default is the cover):
+Three kinds, selected by flag / `kind:` in YAML (default is the cover):
 
   COVER (carousel-cover / carousel-static) — the scroll-stopping first slide.
     media-above-headline. Animated by default; --static freezes it.
   SLIDE (carousel-slide) — an inner swipeable content page.
     text-above-media. Text is always frozen.
+  SCREENSHOT (carousel-screenshot) — present a provided screenshot as-is
+    (a tweet/article), framed + branded. Frozen; no content block needed.
 
-Media routing (both kinds): an image cover → still cover.png; a video cover, or
+Media routing (all kinds): an image cover → still cover.png; a video cover, or
 an animated cover, → cover.mp4 with a music bed.
 
 Usage:
@@ -19,6 +21,8 @@ Usage:
     python scripts/make_carousel.py --config examples/carousel.yaml --static
     # inner slide
     python scripts/make_carousel.py --config examples/carousel-slide.yaml --slide
+    # screenshot as-is
+    python scripts/make_carousel.py --config examples/carousel-screenshot.yaml --screenshot
 
 Cover config YAML:
     slides_dir: ./carousel-slides   # folder containing 01.png/.jpg/.mp4
@@ -48,6 +52,19 @@ Slide config YAML:
       body:                         # array of paragraphs, or one string
         - "First paragraph..."
         - "Second paragraph..."
+
+Screenshot config YAML:
+    kind: screenshot                # same as --screenshot
+    slides_dir: ./screenshot-media  # 01.png/.jpg -> still; 01.mp4/.mov -> video
+    music: ./track.mp3              # optional; only used for video media
+    duration: 5
+    brand:
+      name: "Evolving AI"
+      handle: "@evolving.ai"
+      verified: true
+      accent_color: "#2e7d5b"
+      logo: ./logo.png              # optional circular badge (else wordmark)
+    # no content block — the screenshot itself carries all the content
 
 Paths resolve relative to the config file's directory.
 """
@@ -82,6 +99,7 @@ TEMPLATES_DIR = RENDERER_DIR / "templates"
 TEMPLATE_ANIMATED = "carousel-cover"
 TEMPLATE_STATIC = "carousel-static"
 TEMPLATE_SLIDE = "carousel-slide"
+TEMPLATE_SCREENSHOT = "carousel-screenshot"
 IMG_EXTS = (".png", ".jpg", ".jpeg", ".webp")
 VIDEO_EXTS = (".mp4", ".mov", ".webm", ".m4v")
 
@@ -234,6 +252,9 @@ def main() -> int:
     ap.add_argument("--slide", action="store_true",
                     help="Inner carousel slide (text-above-media). Text is always frozen; "
                          "image media → PNG, video media → MP4. Reads 'slide.body'.")
+    ap.add_argument("--screenshot", action="store_true",
+                    help="Present a provided screenshot AS-IS, framed + branded. Frozen; "
+                         "image media → PNG, video media → MP4. No content block needed.")
     ap.add_argument("--verbose", action="store_true")
     args = ap.parse_args()
     if args.verbose:
@@ -249,12 +270,20 @@ def main() -> int:
         return 2
     base = config_path.parent
 
-    # Kind: cover (default) | slide. Selected via --slide flag or `kind: slide`.
-    kind = "slide" if (args.slide or str(cfg.get("kind", "")).lower() == "slide") else "cover"
+    # Kind: cover (default) | slide | screenshot. Set via flag or `kind:` in YAML.
+    kind_yaml = str(cfg.get("kind", "")).lower()
+    if args.screenshot or kind_yaml == "screenshot":
+        kind = "screenshot"
+    elif args.slide or kind_yaml == "slide":
+        kind = "slide"
+    else:
+        kind = "cover"
 
-    # Mode: --static flag OR `mode: static` in YAML. Slides are always text-frozen,
-    # so they follow the same image→PNG / video→MP4 routing as static covers.
-    static_mode = (kind == "slide") or args.static or str(cfg.get("mode", "")).lower() == "static"
+    # Mode: --static flag OR `mode: static` in YAML. Slides and screenshots are
+    # always frozen, so they follow the same image→PNG / video→MP4 routing as
+    # static covers.
+    static_mode = (kind in ("slide", "screenshot")) or args.static \
+        or kind_yaml == "static" or str(cfg.get("mode", "")).lower() == "static"
 
     # slides dir + cover media
     slides_dir = resolve_path(cfg.get("slides_dir", "./carousel-slides"), base)
@@ -288,8 +317,12 @@ def main() -> int:
 
     brand = cfg.get("brand") or {}
 
-    # Content block differs by kind: covers read cover.headline; slides read slide.body.
-    if kind == "slide":
+    # Content block differs by kind: covers read cover.headline; slides read
+    # slide.body; screenshots carry all content in the image itself (no block).
+    if kind == "screenshot":
+        content_key = "screenshot"
+        content = cfg.get("screenshot") if isinstance(cfg.get("screenshot"), dict) else {}
+    elif kind == "slide":
         content_key = "slide"
         content = cfg.get("slide") or {}
         body = content.get("body")
@@ -318,7 +351,9 @@ def main() -> int:
     output_dir = (args.output or REPO_ROOT / "output" / "carousel").resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    if kind == "slide":
+    if kind == "screenshot":
+        template_name = TEMPLATE_SCREENSHOT
+    elif kind == "slide":
         template_name = TEMPLATE_SLIDE
     elif static_mode:
         template_name = TEMPLATE_STATIC

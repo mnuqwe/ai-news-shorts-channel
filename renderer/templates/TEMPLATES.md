@@ -130,6 +130,47 @@ slide:
 
 ---
 
+## `carousel-screenshot`
+
+Instagram carousel slide that presents a **provided screenshot as-is** — a tweet, an article, a post — framed and branded (the Evolving AI screenshot-slide style). Same branded canvas + top-right lockup as `carousel-slide`, but the entire content area is the screenshot you supply; the template draws no text of its own. Driven by `scripts/make_carousel.py` with `--screenshot` (or `kind: screenshot` in YAML).
+
+The screenshot is shown **whole** (`object-fit: contain`) — nothing is cropped. A near-square screenshot fills the canvas almost edge-to-edge; a tall tweet/article screenshot is centered with black side margins. Use this when the screenshot itself is the content (vs. `tweet-frame`, the animated single-video "gallery plinth" presentation).
+
+**The screenshot is always frozen.** Motion depends only on the media:
+
+| Input media (`slides_dir/01.*`) | Output |
+|---------------------------------|--------|
+| Image (`.png/.jpg`) | `cover.png` — a still 1080×1080 image, no audio |
+| Video (`.mp4/.mov`) | `cover.mp4` — clip plays inside the card, lockup frozen, music optional |
+
+**Layout zones:**
+- **Brand lockup** (top-right) — circular logo (or wordmark) + display name + optional verified seal + `@handle`
+- **Screenshot card** — the provided image/video, rounded corners, centered in the area below the lockup
+
+(Instagram draws its own carousel dot indicator, so the template doesn't render one.)
+
+**Usage:**
+```bash
+.venv/bin/python scripts/make_carousel.py --config examples/carousel-screenshot.yaml --screenshot
+```
+
+```yaml
+# carousel-screenshot.yaml — paths resolve relative to the config file
+kind: screenshot                 # alternative to the --screenshot CLI flag
+slides_dir: ./screenshot-media   # 01.png/.jpg → still PNG; 01.mp4/.mov → MP4
+music: ./track.mp3               # OPTIONAL (only used when the media is a video)
+duration: 5                      # for video media; ignored for a still image
+brand:
+  name: "Evolving AI"            # display name in the top-right lockup
+  handle: "@evolving.ai"         # @handle under the name (omit to hide)
+  verified: true                 # show the blue verified seal
+  accent_color: "#2e7d5b"        # wordmark tint when no logo image is given
+  logo: ./logo.png               # optional circular badge; omitted → wordmark
+# No content block — the screenshot (01.*) carries all the text/imagery itself.
+```
+
+---
+
 ## `simple-fade`
 
 Minimal video: screenshot fades in with Ken Burns drift, plays music, fades to black.
@@ -319,7 +360,7 @@ platform: both
 | `duration` / `duration_target` | all | Video length in seconds |
 | `template` | make_video, make_simple_video | Template name (CLI `--template` overrides) |
 | `mode` | make_carousel | `static` = frozen (same as `--static`) |
-| `kind` | make_carousel | `slide` = inner carousel slide (same as `--slide`); default is the cover |
+| `kind` | make_carousel | `slide` = inner carousel slide (`--slide`); `screenshot` = present a screenshot as-is (`--screenshot`); default is the cover |
 | `voice` | make_video | Kokoro TTS voice id (default `af_alloy`) |
 | `music_mood` | make_video | `chill \| hype \| serious \| neutral` |
 | `platform` | make_video | `ig \| yt \| both` |
