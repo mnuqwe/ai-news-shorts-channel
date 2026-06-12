@@ -9,19 +9,26 @@
 
 ## 1. Project status
 
-**Current phase: PLANNING.**
+**Current phase: BUILDING.** Layers 1–5 are implemented; manual posting + analytics feedback (Layer 6) is the remaining work.
 
 | Status | Marker |
 |---|---|
 | Idea | ✓ done |
 | Research | ✓ done — anchor report + 6 layer specs + 3 operations docs |
-| **Planning** | **← we are here** (architecture + execution plan complete; nothing built yet) |
-| Building | not started |
-| Shipping | not started |
+| Planning | ✓ done — architecture + execution plan complete |
+| **Building** | **← we are here** — Layers 1–5 built (ingest, filter/rank, draft, assemble, audio) |
+| Shipping | manual posting in use; analytics feedback loop deferred |
 
-The full research, architecture, and 90-day execution plan are documented and internally consistent. The next physical step is "Pre-launch (week 0)" in `operations/execution-plan.md` — the first decisions that need to be made before code lands.
+What's built (see the repo root [`README.md`](../README.md) for the live code map):
 
-No infrastructure has been provisioned, no accounts created beyond what already exists for personal use, no draft posts produced. This README is the index for the planning corpus; once execution starts, it will track build/ship status.
+- **Layer 1 — Ingestion:** `scripts/ingest.py` pulls + normalizes ~30 sources into `data/raw/<date>.jsonl`.
+- **Layer 2 — Filter & Rank:** `scripts/prefilter.py` + the `/rank-today` slash command → `data/ranked/<date>.json`.
+- **Layer 3 — Drafting:** `/draft-top-3` applies `voice/voice.md` + a 5-check judge gate → `posts/<date>/<slug>/script.json`.
+- **Layer 4+5 — Assembly & Audio:** **HyperFrames** (HTML + GSAP) + Kokoro TTS + faster-whisper captions + ffmpeg loudnorm/sidechain. `scripts/render_post.py` drives the script.json → MP4 path; standalone `make_video.py` / `make_simple_video.py` / `make_carousel.py` CLIs render 8 templates from a single YAML.
+
+> **Note:** the asset-assembly stack settled on **HyperFrames**, not Remotion (which the layer-04 spec and tool-decision-matrix originally recommended). HyperFrames keeps the composition as a plain HTML file with a GSAP timeline and renders it through headless Chrome — see [`renderer/templates/TEMPLATES.md`](../renderer/templates/TEMPLATES.md) and [`_research/heygen-hyperframes-vs-remotion-2026.md`](_research/heygen-hyperframes-vs-remotion-2026.md). The layer-04 doc below is preserved as the original design rationale.
+
+The full research, architecture, and 90-day execution plan below remain the design corpus that informed the build.
 
 ---
 
