@@ -49,5 +49,8 @@ assets/music/**/*.mp3
 assets/music/**/*.wav
 assets/music/**/*.ogg
 
+# make-video CLI output (standalone renders)
+output/
+
 # Note: data/raw/*.jsonl is INTENTIONALLY NOT ignored.
 # We commit it as a forensic archive — small (~MB/year), useful, free GitHub storage.

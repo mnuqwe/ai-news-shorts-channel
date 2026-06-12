@@ -1,0 +1,44 @@
+{
+  "anthropic": {
+    "display_name": "Anthropic",
+    "primary_color": "#D4A27F",
+    "glow_color": "#D4A27F",
+    "logo_file": "logo.svg"
+  },
+  "google": {
+    "display_name": "Google",
+    "primary_color": "#4285F4",
+    "glow_color": "#4285F4",
+    "logo_file": "logo.svg"
+  },
+  "openai": {
+    "display_name": "OpenAI",
+    "primary_color": "#10A37F",
+    "glow_color": "#10A37F",
+    "logo_file": "logo.svg"
+  },
+  "meta": {
+    "display_name": "Meta AI",
+    "primary_color": "#0668E1",
+    "glow_color": "#0668E1",
+    "logo_file": "logo.svg"
+  },
+  "mistral": {
+    "display_name": "Mistral AI",
+    "primary_color": "#FF7000",
+    "glow_color": "#FF7000",
+    "logo_file": "logo.svg"
+  },
+  "xai": {
+    "display_name": "xAI",
+    "primary_color": "#FFFFFF",
+    "glow_color": "#FFFFFF",
+    "logo_file": "logo.svg"
+  },
+  "_default": {
+    "display_name": "AI News",
+    "primary_color": "#22D3EE",
+    "glow_color": "#22D3EE",
+    "logo_file": "logo.svg"
+  }
+}

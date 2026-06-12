@@ -1,0 +1,993 @@
+<!doctype html>
+<!--
+  ============================================================================
+  ai-news-shorts-channel  —  Layer 4 Hyperframes composition
+  Template: diy-style
+  ----------------------------------------------------------------------------
+  Inspired by @DIYSmartCode's YouTube Shorts visual language.
+  Renders a 1080x1920, 30fps, ~35s vertical video composed of:
+
+      Section 1  HOOK         0s   - 20% of duration   (big headline)
+      Section 2  SOURCE       20%  - 45%               (floating screenshot card)
+      Section 3  BREAKDOWN    45%  - 70%               (bullet build-up + stat)
+      Section 4  COMMENTARY   70%  - 88%               (bold take)
+      Section 5  CTA          88%  - 100%              (call to action)
+
+  Sections are ADDITIVE — they fade in but never fade out, layering on top
+  of the dark particle background. A chaptered progress bar at the bottom
+  fills continuously across the full duration.
+
+  PLUS, layered for the full duration:
+    - Word-by-word burned-in captions (lower-third)
+    - Channel handle watermark (upper-right)
+    - Source brand logo (top-center)
+    - Chaptered progress bar (bottom)
+
+  HOW IT GETS RENDERED
+  --------------------
+  Hyperframes' renderer loads this file in headless Chrome, scrubs the GSAP
+  timeline frame-by-frame at the requested FPS, captures each frame, and
+  feeds the sequence through ffmpeg.
+
+  HOW IT GETS PARAMETERIZED
+  -------------------------
+  The orchestrator substitutes the <script id="post-data"> block at build
+  time. All DOM construction reads from window.POST_DATA.
+  ============================================================================
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>AI News Shorts — DIY Style</title>
+
+  <!-- Tailwind v4 (Play CDN) -->
+  <script src="https://cdn.tailwindcss.com"></script>
+
+  <!-- GSAP 3 — core only -->
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3/dist/gsap.min.js"></script>
+
+  <!-- Google Fonts: Inter (body/headlines) + Space Mono (section labels) -->
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet" />
+
+  <style>
+    /* ================================================================
+       RESET + CANVAS
+       ================================================================ */
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 1080px;
+      height: 1920px;
+      overflow: hidden;
+      background: #0a0f1a;
+      color: #fff;
+      font-family: "Inter", system-ui, sans-serif;
+      -webkit-font-smoothing: antialiased;
+      text-rendering: geometricPrecision;
+    }
+
+    /* ================================================================
+       DARK PARTICLE BACKGROUND
+       Deterministic CSS-only animated dots using a grid of pseudo-
+       elements with staggered animation-delay. No Math.random().
+       ================================================================ */
+    .particle-bg {
+      position: absolute;
+      inset: 0;
+      width: 1080px;
+      height: 1920px;
+      background: linear-gradient(165deg, #0a0f1a 0%, #1a0a2e 100%);
+      overflow: hidden;
+      z-index: 0;
+    }
+
+    .particle {
+      position: absolute;
+      width: 4px;
+      height: 4px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.15);
+      animation: particleDrift var(--drift-dur, 8s) ease-in-out var(--drift-delay, 0s) infinite alternate;
+    }
+
+    @keyframes particleDrift {
+      0%   { transform: translate(0, 0) scale(1); opacity: 0.12; }
+      50%  { transform: translate(var(--dx, 10px), var(--dy, -15px)) scale(1.3); opacity: 0.25; }
+      100% { transform: translate(var(--dx2, -8px), var(--dy2, 12px)) scale(0.8); opacity: 0.08; }
+    }
+
+    /* ================================================================
+       SECTIONS — absolutely positioned, additive (no fade-out)
+       ================================================================ */
+    .section {
+      position: absolute;
+      inset: 0;
+      width: 1080px;
+      height: 1920px;
+      display: flex;
+      flex-direction: column;
+      opacity: 0;
+      will-change: transform, opacity;
+      z-index: 5;
+    }
+
+    /* ---- Section 1: HOOK ---- */
+    .section--hook {
+      align-items: center;
+      justify-content: center;
+      padding: 120px 80px;
+      text-align: center;
+    }
+
+    .section-label {
+      font-family: "Space Mono", monospace;
+      font-size: 28px;
+      font-weight: 700;
+      text-transform: uppercase;
+      letter-spacing: 0.12em;
+      color: var(--accent-color, #22D3EE);
+      margin-bottom: 32px;
+    }
+
+    .hook-headline {
+      font-family: "Inter", system-ui, sans-serif;
+      font-weight: 900;
+      font-size: 108px;
+      line-height: 1.0;
+      letter-spacing: -0.04em;
+      color: #fff;
+      text-wrap: balance;
+    }
+
+    .hook-headline .emphasis {
+      color: var(--accent-color, #22D3EE);
+    }
+
+    /* ---- Section 2: SOURCE ---- */
+    .section--source {
+      align-items: center;
+      justify-content: center;
+      padding: 180px 64px;
+    }
+
+    .source-card {
+      position: relative;
+      width: 920px;
+      border-radius: 16px;
+      border-top: 3px solid var(--brand-color, #4285F4);
+      background: rgba(15, 20, 35, 0.92);
+      box-shadow:
+        0 0 40px var(--glow-color-alpha, rgba(66, 133, 244, 0.25)),
+        0 24px 80px rgba(0, 0, 0, 0.6);
+      transform: perspective(1200px) rotateX(1.5deg);
+      overflow: hidden;
+      opacity: 0;
+    }
+
+    .source-card img {
+      width: 100%;
+      display: block;
+      border-radius: 0 0 16px 16px;
+    }
+
+    /* ---- Section 3: BREAKDOWN ---- */
+    .section--breakdown {
+      align-items: flex-start;
+      justify-content: center;
+      padding: 220px 90px;
+    }
+
+    .bullet-list {
+      list-style: none;
+      padding: 0;
+      margin: 32px 0 0 0;
+    }
+
+    .bullet-item {
+      font-family: "Inter", system-ui, sans-serif;
+      font-weight: 600;
+      font-size: 52px;
+      line-height: 1.35;
+      color: #e2e8f0;
+      margin-bottom: 28px;
+      padding-left: 40px;
+      position: relative;
+      opacity: 0;
+    }
+
+    .bullet-item::before {
+      content: "";
+      position: absolute;
+      left: 0;
+      top: 18px;
+      width: 12px;
+      height: 12px;
+      border-radius: 50%;
+      background: var(--accent-color, #22D3EE);
+    }
+
+    .stat-pill {
+      display: inline-block;
+      margin-top: 40px;
+      padding: 16px 40px;
+      border-radius: 9999px;
+      border: 3px solid var(--accent-color, #22D3EE);
+      font-family: "Space Mono", monospace;
+      font-size: 44px;
+      font-weight: 700;
+      color: var(--accent-color, #22D3EE);
+      opacity: 0;
+    }
+
+    /* ---- Section 4: COMMENTARY ---- */
+    .section--commentary {
+      align-items: flex-start;
+      justify-content: center;
+      padding: 200px 90px;
+    }
+
+    .commentary-text {
+      font-family: "Inter", system-ui, sans-serif;
+      font-weight: 800;
+      font-size: 80px;
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+      color: #fff;
+      text-wrap: pretty;
+      opacity: 0;
+    }
+
+    /* ---- Section 5: CTA ---- */
+    .section--cta {
+      align-items: center;
+      justify-content: center;
+      padding: 200px 90px;
+      text-align: center;
+      gap: 48px;
+    }
+
+    .cta-text {
+      font-family: "Inter", system-ui, sans-serif;
+      font-weight: 800;
+      font-size: 84px;
+      line-height: 1.08;
+      letter-spacing: -0.03em;
+      color: #fff;
+      text-wrap: balance;
+      opacity: 0;
+    }
+
+    .cta-handle-pill {
+      display: inline-block;
+      padding: 20px 44px;
+      border-radius: 9999px;
+      border: 3px solid var(--accent-color, #22D3EE);
+      font-family: "Space Mono", monospace;
+      font-size: 44px;
+      font-weight: 700;
+      color: var(--accent-color, #22D3EE);
+      opacity: 0;
+    }
+
+    /* ================================================================
+       OVERLAYS
+       ================================================================ */
+
+    /* Brand logo — top center */
+    .brand-logo {
+      position: absolute;
+      top: 52px;
+      left: 50%;
+      transform: translateX(-50%);
+      height: 56px;
+      z-index: 50;
+      opacity: 0;
+    }
+
+    /* Watermark — top right */
+    .watermark {
+      position: absolute;
+      top: 56px;
+      right: 56px;
+      font-family: "Space Mono", monospace;
+      font-size: 26px;
+      font-weight: 700;
+      color: #fff;
+      opacity: 0;
+      z-index: 50;
+      padding: 10px 18px;
+      border-radius: 12px;
+      background: rgba(0, 0, 0, 0.4);
+      backdrop-filter: blur(6px);
+    }
+
+    /* ================================================================
+       CHAPTERED PROGRESS BAR
+       ================================================================ */
+    .progress-bar {
+      position: absolute;
+      bottom: 48px;
+      left: 64px;
+      right: 64px;
+      height: 4px;
+      background: rgba(255, 255, 255, 0.12);
+      border-radius: 2px;
+      z-index: 60;
+      display: flex;
+      align-items: center;
+    }
+
+    .progress-fill {
+      position: absolute;
+      left: 0;
+      top: 0;
+      height: 100%;
+      width: 0%;
+      background: var(--accent-color, #22D3EE);
+      border-radius: 2px;
+      transform-origin: left center;
+    }
+
+    .progress-dot {
+      position: absolute;
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      background: rgba(255, 255, 255, 0.35);
+      top: -2px;
+      transform: translateX(-50%);
+    }
+
+    .progress-label {
+      position: absolute;
+      top: -28px;
+      transform: translateX(-50%);
+      font-family: "Space Mono", monospace;
+      font-size: 16px;
+      font-weight: 400;
+      color: rgba(255, 255, 255, 0.4);
+      text-transform: uppercase;
+      letter-spacing: 0.08em;
+      white-space: nowrap;
+      opacity: 0;
+    }
+
+    /* ================================================================
+       CAPTIONS — lower third, word-by-word
+       ================================================================ */
+    .captions {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 320px;
+      padding: 0 80px;
+      text-align: center;
+      z-index: 40;
+      pointer-events: none;
+    }
+
+    .captions .caption-line {
+      display: inline-block;
+      padding: 16px 32px;
+      border-radius: 18px;
+      background: rgba(0, 0, 0, 0.78);
+      backdrop-filter: blur(4px);
+      max-width: 920px;
+      font-family: "Inter", system-ui, sans-serif;
+      font-weight: 800;
+      font-size: 54px;
+      line-height: 1.18;
+      letter-spacing: -0.02em;
+      color: #fff;
+      text-shadow: 0 2px 0 rgba(0, 0, 0, 0.3);
+    }
+
+    .captions .word {
+      display: inline-block;
+      margin: 0 6px;
+      opacity: 0.45;
+      will-change: opacity, color;
+    }
+
+    .captions .word.is-active {
+      color: var(--accent-color, #22D3EE);
+    }
+  </style>
+</head>
+
+<body>
+  <!--
+    ROOT STAGE
+    data-composition-id, data-width, data-height are Hyperframes-required.
+  -->
+  <div
+    id="stage"
+    data-composition-id="diy-style"
+    data-start="0"
+    data-width="1080"
+    data-height="1920"
+    data-fps="30"
+    data-duration="35"
+  >
+    <!-- ============================================================
+         PARTICLE BACKGROUND (CSS-only, deterministic)
+         ============================================================ -->
+    <div class="particle-bg" id="particle-bg">
+      <!-- 30 particles placed via inline style with deterministic positions -->
+    </div>
+
+    <!-- ============================================================
+         BRAND LOGO — top center
+         ============================================================ -->
+    <img
+      id="brand-logo"
+      class="brand-logo clip"
+      data-start="0"
+      data-duration="35"
+      data-track-index="7"
+      alt="Source brand logo"
+      src=""
+    />
+
+    <!-- ============================================================
+         WATERMARK — top right
+         ============================================================ -->
+    <div
+      id="watermark"
+      class="watermark clip"
+      data-start="0"
+      data-duration="35"
+      data-track-index="8"
+    >
+      <span id="watermark-handle">@ainewsshorts</span>
+    </div>
+
+    <!-- ============================================================
+         SECTION 1: HOOK
+         ============================================================ -->
+    <section
+      id="section-hook"
+      class="section section--hook clip"
+      data-start="0"
+      data-duration="35"
+      data-track-index="0"
+    >
+      <div class="section-label" id="label-hook">THE NEWS</div>
+      <div class="hook-headline" id="hook-headline"></div>
+    </section>
+
+    <!-- ============================================================
+         SECTION 2: SOURCE
+         ============================================================ -->
+    <section
+      id="section-source"
+      class="section section--source clip"
+      data-start="0"
+      data-duration="35"
+      data-track-index="1"
+    >
+      <div class="section-label" id="label-source">SOURCE</div>
+      <div class="source-card" id="source-card">
+        <img
+          id="screenshot-img"
+          alt="Source screenshot"
+          src=""
+        />
+      </div>
+    </section>
+
+    <!-- ============================================================
+         SECTION 3: BREAKDOWN
+         ============================================================ -->
+    <section
+      id="section-breakdown"
+      class="section section--breakdown clip"
+      data-start="0"
+      data-duration="35"
+      data-track-index="2"
+    >
+      <div class="section-label" id="label-breakdown">WHY IT MATTERS</div>
+      <ul class="bullet-list" id="bullet-list"></ul>
+      <div class="stat-pill" id="stat-pill"></div>
+    </section>
+
+    <!-- ============================================================
+         SECTION 4: COMMENTARY
+         ============================================================ -->
+    <section
+      id="section-commentary"
+      class="section section--commentary clip"
+      data-start="0"
+      data-duration="35"
+      data-track-index="3"
+    >
+      <div class="section-label" id="label-commentary">THE TAKE</div>
+      <div class="commentary-text" id="commentary-text"></div>
+    </section>
+
+    <!-- ============================================================
+         SECTION 5: CTA
+         ============================================================ -->
+    <section
+      id="section-cta"
+      class="section section--cta clip"
+      data-start="0"
+      data-duration="35"
+      data-track-index="4"
+    >
+      <div class="section-label" id="label-cta">CTA</div>
+      <div class="cta-text" id="cta-text"></div>
+      <div class="cta-handle-pill" id="cta-handle-pill">@ainewsshorts</div>
+    </section>
+
+    <!-- ============================================================
+         CHAPTERED PROGRESS BAR
+         ============================================================ -->
+    <div
+      id="progress-bar"
+      class="progress-bar clip"
+      data-start="0"
+      data-duration="35"
+      data-track-index="10"
+    >
+      <div class="progress-fill" id="progress-fill"></div>
+      <!-- Dots and labels injected by boot script -->
+    </div>
+
+    <!-- ============================================================
+         CAPTIONS — word-by-word
+         ============================================================ -->
+    <div
+      id="captions"
+      class="captions clip"
+      data-start="0"
+      data-duration="35"
+      data-track-index="9"
+    >
+      <div class="caption-line" id="caption-line"></div>
+    </div>
+
+    <!-- ============================================================
+         POST DATA INJECTION
+         ============================================================ -->
+    <script id="post-data" type="application/json">
+{
+  "draft": {
+    "hook": "Google just dropped Gemma 3 with native tool Skills",
+    "headline": "Gemma 3 Launches with Skills Framework",
+    "body_bullets": [
+      "Open-weight model with tool-use baked in",
+      "Skills framework lets devs plug custom tools",
+      "Outperforms GPT-4o-mini on function calling"
+    ],
+    "commentary": "When open-weight models get native tool use, the moat shifts from model access to orchestration infrastructure.",
+    "voiceover_script": "Google just dropped Gemma three with a native skills framework. This open-weight model now has tool use baked directly in. The skills framework lets developers plug in custom tools without fine-tuning. And it already outperforms GPT four oh mini on function calling benchmarks. Here is why this matters. When open-weight models get native tool use, the moat shifts from model access to orchestration infrastructure. Follow for more AI news.",
+    "cta": "Follow for daily AI drops",
+    "voiceover_duration_sec": 35,
+    "section_labels": ["THE NEWS", "SOURCE", "WHY IT MATTERS", "THE TAKE", "CTA"],
+    "key_stat": "3× faster",
+    "emphasis_words": ["Gemma", "Skills"]
+  },
+  "brand": {
+    "display_name": "Google",
+    "primary_color": "#4285F4",
+    "glow_color": "#4285F4",
+    "logo_path": "logo.svg"
+  },
+  "branding": {
+    "channel_handle": "@ainewsshorts",
+    "accent_color": "#22D3EE"
+  },
+  "words": [
+    { "word": "Google",     "start_sec": 0.20, "end_sec": 0.55 },
+    { "word": "just",       "start_sec": 0.55, "end_sec": 0.72 },
+    { "word": "dropped",    "start_sec": 0.72, "end_sec": 1.10 },
+    { "word": "Gemma",      "start_sec": 1.10, "end_sec": 1.50 },
+    { "word": "three",      "start_sec": 1.50, "end_sec": 1.80 },
+    { "word": "with",       "start_sec": 1.80, "end_sec": 2.00 },
+    { "word": "a",          "start_sec": 2.00, "end_sec": 2.10 },
+    { "word": "native",     "start_sec": 2.10, "end_sec": 2.50 },
+    { "word": "skills",     "start_sec": 2.50, "end_sec": 2.90 },
+    { "word": "framework.", "start_sec": 2.90, "end_sec": 3.40 }
+  ],
+  "assets": {
+    "screenshot": "source_screenshot.png",
+    "audio": "audio.mp3",
+    "logo": "logo.svg"
+  },
+  "render": {
+    "width": 1080,
+    "height": 1920,
+    "fps": 30,
+    "duration_sec": 35
+  }
+}
+    </script>
+  </div>
+
+  <!-- ================================================================
+       BOOT SCRIPT
+       1. Hydrate POST data into DOM
+       2. Generate deterministic particles
+       3. Build captions
+       4. Build progress bar
+       5. Build GSAP timeline (paused, additive sections)
+       6. Register on window.__timelines["diy-style"]
+       ================================================================ -->
+  <script type="module">
+    // ========================================================================
+    // 1. HYDRATE POST DATA
+    // ========================================================================
+    const dataEl = document.getElementById("post-data");
+    const POST = JSON.parse(dataEl.textContent);
+    window.POST_DATA = POST;
+
+    const draft    = POST.draft || {};
+    const brand    = POST.brand || {};
+    const branding = POST.branding || {};
+    const words    = Array.isArray(POST.words) ? POST.words : [];
+    const assets   = POST.assets || {};
+    const render   = POST.render || {};
+
+    // Branding values
+    const HANDLE       = branding.channel_handle || "@ainewsshorts";
+    const ACCENT       = branding.accent_color   || "#22D3EE";
+    const BRAND_COLOR  = brand.primary_color     || "#4285F4";
+    const GLOW_COLOR   = brand.glow_color        || BRAND_COLOR;
+
+    // Duration
+    const D = Number(draft.voiceover_duration_sec) || Number(render.duration_sec) || 35;
+
+    // Apply CSS custom properties
+    const root = document.documentElement;
+    root.style.setProperty("--accent-color", ACCENT);
+    root.style.setProperty("--brand-color", BRAND_COLOR);
+    root.style.setProperty("--glow-color-alpha", GLOW_COLOR + "40");
+
+    // Update data-duration on stage
+    document.getElementById("stage").setAttribute("data-duration", String(D));
+
+    // ========================================================================
+    // 2. GENERATE DETERMINISTIC PARTICLES
+    // ========================================================================
+    const particleBg = document.getElementById("particle-bg");
+    // Deterministic "random" using a simple seed-based approach
+    const PARTICLE_COUNT = 30;
+    for (let i = 0; i < PARTICLE_COUNT; i++) {
+      const dot = document.createElement("div");
+      dot.className = "particle";
+      // Deterministic positions spread across the canvas
+      const seedX = ((i * 137 + 29) % 100);
+      const seedY = ((i * 89 + 47) % 100);
+      const driftDur = 6 + (i % 7) * 1.5;
+      const driftDelay = (i % 5) * 1.2;
+      const dx = ((i % 3) - 1) * (8 + (i % 4) * 3);
+      const dy = ((i % 4) - 2) * (6 + (i % 3) * 4);
+      const dx2 = -dx * 0.7;
+      const dy2 = -dy * 0.6;
+      const size = 3 + (i % 3);
+      dot.style.cssText = `
+        left: ${seedX}%;
+        top: ${seedY}%;
+        width: ${size}px;
+        height: ${size}px;
+        --drift-dur: ${driftDur}s;
+        --drift-delay: ${driftDelay}s;
+        --dx: ${dx}px;
+        --dy: ${dy}px;
+        --dx2: ${dx2}px;
+        --dy2: ${dy2}px;
+      `;
+      particleBg.appendChild(dot);
+    }
+
+    // ========================================================================
+    // 3. POPULATE DOM CONTENT
+    // ========================================================================
+
+    // Brand logo
+    const logoEl = document.getElementById("brand-logo");
+    const logoSrc = assets.logo || brand.logo_path || "";
+    if (logoSrc) {
+      logoEl.src = logoSrc;
+    } else {
+      logoEl.style.display = "none";
+    }
+
+    // Watermark
+    document.getElementById("watermark-handle").textContent = HANDLE;
+
+    // Section labels
+    const labels = draft.section_labels || ["THE NEWS", "SOURCE", "WHY IT MATTERS", "THE TAKE", "CTA"];
+    document.getElementById("label-hook").textContent       = labels[0] || "THE NEWS";
+    document.getElementById("label-source").textContent     = labels[1] || "SOURCE";
+    document.getElementById("label-breakdown").textContent  = labels[2] || "WHY IT MATTERS";
+    document.getElementById("label-commentary").textContent = labels[3] || "THE TAKE";
+    document.getElementById("label-cta").textContent        = labels[4] || "CTA";
+
+    // Hook headline with emphasis words
+    const emphasisWords = draft.emphasis_words || [];
+    const hookText = draft.hook || draft.headline || "";
+    const hookEl = document.getElementById("hook-headline");
+    if (emphasisWords.length > 0) {
+      // Split hook into words and wrap emphasis words in spans
+      const hookWords = hookText.split(/\s+/);
+      hookEl.innerHTML = hookWords.map(w => {
+        const clean = w.replace(/[.,!?;:]/g, "");
+        if (emphasisWords.some(e => clean.toLowerCase() === e.toLowerCase())) {
+          return `<span class="emphasis">${w}</span>`;
+        }
+        return w;
+      }).join(" ");
+    } else {
+      hookEl.textContent = hookText;
+    }
+
+    // Source screenshot
+    const ssEl = document.getElementById("screenshot-img");
+    ssEl.src = assets.screenshot || "source_screenshot.png";
+
+    // Breakdown bullets
+    const bulletList = document.getElementById("bullet-list");
+    const bullets = draft.body_bullets || [];
+    bullets.forEach(text => {
+      const li = document.createElement("li");
+      li.className = "bullet-item";
+      li.textContent = text;
+      bulletList.appendChild(li);
+    });
+
+    // Key stat pill
+    const statPill = document.getElementById("stat-pill");
+    statPill.textContent = draft.key_stat || "";
+
+    // Commentary
+    document.getElementById("commentary-text").textContent = draft.commentary || "";
+
+    // CTA
+    document.getElementById("cta-text").textContent = draft.cta || "";
+    document.getElementById("cta-handle-pill").textContent = HANDLE;
+
+    // ========================================================================
+    // 4. BUILD CAPTIONS (word-by-word)
+    // ========================================================================
+    const captionLine = document.getElementById("caption-line");
+    const wordEls = words.map((w, i) => {
+      const span = document.createElement("span");
+      span.className = "word";
+      span.dataset.idx = String(i);
+      span.dataset.start = String(w.start_sec);
+      span.dataset.end = String(w.end_sec);
+      span.textContent = w.word;
+      captionLine.appendChild(span);
+      return span;
+    });
+
+    // ========================================================================
+    // 5. BUILD PROGRESS BAR (chaptered)
+    // ========================================================================
+    const progressBar = document.getElementById("progress-bar");
+    const sectionBoundaries = [0, 0.20, 0.45, 0.70, 0.88, 1.0];
+    for (let i = 1; i < sectionBoundaries.length - 1; i++) {
+      const pct = sectionBoundaries[i] * 100;
+      // Dot
+      const dot = document.createElement("div");
+      dot.className = "progress-dot";
+      dot.style.left = `${pct}%`;
+      progressBar.appendChild(dot);
+      // Label
+      const label = document.createElement("div");
+      label.className = "progress-label";
+      label.style.left = `${pct}%`;
+      label.textContent = labels[i] || "";
+      label.id = `progress-label-${i}`;
+      progressBar.appendChild(label);
+    }
+
+    // ========================================================================
+    // 6. BUILD GSAP MASTER TIMELINE
+    // ========================================================================
+    const CUE = {
+      hookIn:        0,
+      sourceIn:      D * 0.20,
+      breakdownIn:   D * 0.45,
+      commentaryIn:  D * 0.70,
+      ctaIn:         D * 0.88,
+    };
+
+    const tl = gsap.timeline({ paused: true });
+
+    // -- Progress bar: continuous fill from 0% to 100% over full duration --
+    tl.fromTo("#progress-fill",
+      { width: "0%" },
+      { width: "100%", duration: D, ease: "none" },
+      0);
+
+    // -- Brand logo fade in --
+    if (logoSrc) {
+      tl.fromTo("#brand-logo",
+        { opacity: 0, y: -10 },
+        { opacity: 0.9, y: 0, duration: 0.5, ease: "power2.out" },
+        0.2);
+    }
+
+    // -- Watermark fade in --
+    tl.fromTo("#watermark",
+      { opacity: 0 },
+      { opacity: 0.8, duration: 0.4, ease: "power2.out" },
+      0.1);
+
+    // -- Section 1: HOOK -------------------------------------------------------
+    tl.fromTo("#section-hook",
+      { opacity: 0 },
+      { opacity: 1, duration: 0.3, ease: "power2.out" },
+      CUE.hookIn);
+
+    // Label slides in
+    tl.fromTo("#label-hook",
+      { opacity: 0, y: 20 },
+      { opacity: 1, y: 0, duration: 0.35, ease: "power2.out" },
+      CUE.hookIn + 0.1);
+
+    // Headline scales in
+    tl.fromTo("#hook-headline",
+      { opacity: 0, scale: 0.92, y: 30 },
+      { opacity: 1, scale: 1, y: 0, duration: 0.5, ease: "power3.out" },
+      CUE.hookIn + 0.2);
+
+    // Hook fades out as source enters (additive means lower z, but we fade to
+    // avoid visual clutter). Since the spec says additive, we'll fade it out
+    // just before section 2 enters to reduce overlap.
+    tl.to("#section-hook",
+      { opacity: 0, duration: 0.4, ease: "power2.in" },
+      CUE.sourceIn - 0.4);
+
+    // -- Section 2: SOURCE -----------------------------------------------------
+    tl.fromTo("#section-source",
+      { opacity: 0 },
+      { opacity: 1, duration: 0.3, ease: "power2.out" },
+      CUE.sourceIn);
+
+    tl.fromTo("#label-source",
+      { opacity: 0, y: 20 },
+      { opacity: 1, y: 0, duration: 0.35, ease: "power2.out" },
+      CUE.sourceIn + 0.1);
+
+    // Card floats in with glow
+    tl.fromTo("#source-card",
+      { opacity: 0, y: 60, scale: 0.95 },
+      { opacity: 1, y: 0, scale: 1, duration: 0.6, ease: "power3.out" },
+      CUE.sourceIn + 0.2);
+
+    // Source fades out before breakdown
+    tl.to("#section-source",
+      { opacity: 0, duration: 0.4, ease: "power2.in" },
+      CUE.breakdownIn - 0.4);
+
+    // -- Section 3: BREAKDOWN --------------------------------------------------
+    tl.fromTo("#section-breakdown",
+      { opacity: 0 },
+      { opacity: 1, duration: 0.3, ease: "power2.out" },
+      CUE.breakdownIn);
+
+    tl.fromTo("#label-breakdown",
+      { opacity: 0, y: 20 },
+      { opacity: 1, y: 0, duration: 0.35, ease: "power2.out" },
+      CUE.breakdownIn + 0.1);
+
+    // Bullets build up one by one
+    const bulletEls = document.querySelectorAll(".bullet-item");
+    const bulletDelay = Math.min(0.8, (CUE.commentaryIn - CUE.breakdownIn - 1.5) / Math.max(bulletEls.length, 1));
+    bulletEls.forEach((el, i) => {
+      tl.fromTo(el,
+        { opacity: 0, x: -30 },
+        { opacity: 1, x: 0, duration: 0.4, ease: "power2.out" },
+        CUE.breakdownIn + 0.3 + i * bulletDelay);
+    });
+
+    // Stat pill pops in after bullets
+    const statTime = CUE.breakdownIn + 0.3 + bulletEls.length * bulletDelay + 0.3;
+    tl.fromTo("#stat-pill",
+      { opacity: 0, scale: 0.8 },
+      { opacity: 1, scale: 1, duration: 0.4, ease: "back.out(1.4)" },
+      statTime);
+
+    // Breakdown fades out before commentary
+    tl.to("#section-breakdown",
+      { opacity: 0, duration: 0.4, ease: "power2.in" },
+      CUE.commentaryIn - 0.4);
+
+    // -- Section 4: COMMENTARY -------------------------------------------------
+    tl.fromTo("#section-commentary",
+      { opacity: 0 },
+      { opacity: 1, duration: 0.3, ease: "power2.out" },
+      CUE.commentaryIn);
+
+    tl.fromTo("#label-commentary",
+      { opacity: 0, y: 20 },
+      { opacity: 1, y: 0, duration: 0.35, ease: "power2.out" },
+      CUE.commentaryIn + 0.1);
+
+    tl.fromTo("#commentary-text",
+      { opacity: 0, y: 40 },
+      { opacity: 1, y: 0, duration: 0.55, ease: "power2.out" },
+      CUE.commentaryIn + 0.2);
+
+    // Commentary fades out before CTA
+    tl.to("#section-commentary",
+      { opacity: 0, duration: 0.4, ease: "power2.in" },
+      CUE.ctaIn - 0.4);
+
+    // -- Section 5: CTA --------------------------------------------------------
+    tl.fromTo("#section-cta",
+      { opacity: 0 },
+      { opacity: 1, duration: 0.3, ease: "power2.out" },
+      CUE.ctaIn);
+
+    tl.fromTo("#label-cta",
+      { opacity: 0, y: 20 },
+      { opacity: 1, y: 0, duration: 0.35, ease: "power2.out" },
+      CUE.ctaIn + 0.1);
+
+    tl.fromTo("#cta-text",
+      { opacity: 0, scale: 0.92 },
+      { opacity: 1, scale: 1, duration: 0.5, ease: "power3.out" },
+      CUE.ctaIn + 0.2);
+
+    tl.fromTo("#cta-handle-pill",
+      { opacity: 0, y: 24 },
+      { opacity: 1, y: 0, duration: 0.5, ease: "back.out(1.4)" },
+      CUE.ctaIn + 0.5);
+
+    // -- Progress bar section labels: flash on when their section enters --
+    for (let i = 1; i < sectionBoundaries.length - 1; i++) {
+      const labelId = `#progress-label-${i}`;
+      const cueTime = D * sectionBoundaries[i];
+      tl.fromTo(labelId,
+        { opacity: 0 },
+        { opacity: 0.6, duration: 0.3, ease: "power2.out" },
+        cueTime);
+      // Fade label back out after 1.5s
+      tl.to(labelId,
+        { opacity: 0, duration: 0.4, ease: "power2.in" },
+        cueTime + 1.5);
+    }
+
+    // -- Captions: word-by-word highlight --------------------------------------
+    wordEls.forEach((el, i) => {
+      const w = words[i];
+      if (!w) return;
+
+      // Fade up + activate
+      tl.to(el,
+        { opacity: 1, duration: 0.08, ease: "power1.out" },
+        w.start_sec);
+      tl.add(() => el.classList.add("is-active"), w.start_sec);
+
+      // Fade back + deactivate
+      tl.to(el,
+        { opacity: 0.45, duration: 0.18, ease: "power1.in" },
+        w.end_sec);
+      tl.add(() => el.classList.remove("is-active"), w.end_sec);
+    });
+
+    // Fade out captions near end
+    tl.to("#captions",
+      { opacity: 0, duration: 0.4, ease: "power2.in" },
+      D - 1.5);
+
+    // ========================================================================
+    // 7. REGISTER WITH HYPERFRAMES
+    // ========================================================================
+    window.__timelines = window.__timelines || {};
+    window.__timelines["diy-style"] = tl;
+
+    // Auto-play for preview mode
+    if (window.location.search.includes("preview=1")) {
+      tl.play();
+    }
+  </script>
+</body>
+</html>

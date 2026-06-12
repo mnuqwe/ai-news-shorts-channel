@@ -1,0 +1,3 @@
+#!/usr/bin/env bash
+# Convenience wrapper for scripts/make_video.py
+exec python3 "$(dirname "$0")/scripts/make_video.py" "$@"

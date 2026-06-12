@@ -11,3 +11,5 @@ soundfile>=0.14.0
 faster-whisper>=1.2.1
 # Source-page screenshot capture (requires `playwright install chromium` after pip install)
 playwright>=1.60.0
+# Auto-draft via Claude API (make-video CLI)
+anthropic>=0.49.0

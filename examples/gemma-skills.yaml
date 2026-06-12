@@ -1,0 +1,20 @@
+# Example config for make-video CLI
+# Usage: ./make-video --config examples/gemma-skills.yaml
+
+topic: "Claude Opus 4.8 launched — improvements in coding, agentic skills, reasoning, and practical knowledge work"
+screenshot: "/Users/iamankit/Desktop/Screenshot 2026-06-07 at 7.32.03 PM.png"
+brand: "anthropic"
+
+# Optional overrides (all have defaults)
+text: |
+  Anthropic upgraded Claude Opus to a new version. Claude Opus 4.8 shows
+  improvements over Opus 4.7 in coding, agentic skills, reasoning, and
+  practical knowledge work tasks. Released May 28, 2026. Also in the same
+  week: Enterprise plans can manage connector access with custom roles,
+  and Claude now works with more security and compliance tools via
+  Claude Compliance API integrations.
+
+voice: "af_alloy"
+music_mood: "neutral"
+template: "diy-style"
+duration_target: 35

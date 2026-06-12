@@ -1,0 +1,170 @@
+<!doctype html>
+<!--
+  simple-fade — Screenshot fade-in with music and channel watermark.
+  1080x1920, 30fps. Duration configurable (default 20s).
+
+  Sections:
+    0s - 1.5s    : Black → screenshot fades in (+ subtle scale)
+    1.5s - end-2s: Screenshot visible with slow Ken Burns drift
+    end-2s - end : Fade to black
+
+  Music plays full duration with fade-in/fade-out.
+  Channel watermark sits top-right.
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Simple Fade</title>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3/dist/gsap.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@600;700&display=swap" rel="stylesheet" />
+  <style>
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 1080px;
+      height: 1920px;
+      overflow: hidden;
+      background: #000;
+      font-family: "Inter", system-ui, sans-serif;
+    }
+
+    .stage {
+      position: relative;
+      width: 1080px;
+      height: 1920px;
+      overflow: hidden;
+      background: #000;
+    }
+
+    .screenshot-wrap {
+      position: absolute;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      opacity: 0;
+      will-change: transform, opacity;
+    }
+
+    .screenshot-wrap img {
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform-origin: center center;
+    }
+
+    .watermark {
+      position: absolute;
+      top: 56px;
+      right: 56px;
+      font-size: 32px;
+      font-weight: 700;
+      color: #fff;
+      opacity: 0;
+      z-index: 50;
+      padding: 12px 24px;
+      border-radius: 14px;
+      background: rgba(0, 0, 0, 0.45);
+      backdrop-filter: blur(8px);
+      letter-spacing: -0.01em;
+    }
+
+    .fade-overlay {
+      position: absolute;
+      inset: 0;
+      background: #000;
+      opacity: 0;
+      z-index: 30;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div
+    id="stage"
+    class="stage"
+    data-composition-id="simple-fade"
+    data-start="0"
+    data-width="1080"
+    data-height="1920"
+    data-fps="30"
+    data-duration="20"
+  >
+    <!-- Screenshot -->
+    <div id="screenshot-wrap" class="screenshot-wrap clip" data-start="0" data-duration="20" data-track-index="0">
+      <img id="screenshot-img" src="source_screenshot.png" alt="Screenshot" />
+    </div>
+
+    <!-- Channel watermark -->
+    <div id="watermark" class="watermark clip" data-start="0" data-duration="20" data-track-index="8">
+      <span id="watermark-handle">@ainewsshorts</span>
+    </div>
+
+    <!-- Fade-to-black overlay (for outro) -->
+    <div id="fade-overlay" class="fade-overlay clip" data-start="0" data-duration="20" data-track-index="9"></div>
+
+    <!-- Post data (replaced by orchestrator) -->
+    <script id="post-data" type="application/json">
+{
+  "branding": { "channel_handle": "@ainewsshorts" },
+  "assets": { "screenshot": "source_screenshot.png" },
+  "render": { "width": 1080, "height": 1920, "fps": 30, "duration_sec": 20 }
+}
+    </script>
+  </div>
+
+  <script>
+    const dataEl = document.getElementById("post-data");
+    const POST = JSON.parse(dataEl.textContent);
+    const branding = POST.branding || {};
+    const assets = POST.assets || {};
+    const D = (POST.render && POST.render.duration_sec) || 20;
+
+    // Hydrate
+    const handle = branding.channel_handle || "@ainewsshorts";
+    document.getElementById("watermark-handle").textContent = handle;
+
+    const imgEl = document.getElementById("screenshot-img");
+    imgEl.src = assets.screenshot || "source_screenshot.png";
+
+    // Update clip durations to match actual duration
+    document.querySelectorAll(".clip").forEach(el => {
+      el.setAttribute("data-duration", String(D));
+    });
+    document.getElementById("stage").setAttribute("data-duration", String(D));
+
+    // Build timeline
+    const tl = gsap.timeline({ paused: true });
+
+    // Screenshot fade in + subtle scale (0 → 1.5s)
+    tl.fromTo("#screenshot-wrap",
+      { opacity: 0, scale: 1.05 },
+      { opacity: 1, scale: 1.0, duration: 1.5, ease: "power2.out" },
+      0);
+
+    // Slow Ken Burns drift across full duration
+    tl.fromTo("#screenshot-wrap img",
+      { scale: 1.0, x: 0, y: 0 },
+      { scale: 1.08, x: -15, y: -10, duration: D, ease: "none" },
+      0);
+
+    // Watermark fade in (slightly delayed)
+    tl.fromTo("#watermark",
+      { opacity: 0, y: -10 },
+      { opacity: 0.85, y: 0, duration: 0.6, ease: "power2.out" },
+      0.8);
+
+    // Fade to black at the end (last 2s)
+    tl.fromTo("#fade-overlay",
+      { opacity: 0 },
+      { opacity: 1, duration: 2.0, ease: "power2.in" },
+      D - 2.0);
+
+    // Register timeline
+    window.__timelines = window.__timelines || {};
+    window.__timelines["simple-fade"] = tl;
+  </script>
+</body>
+</html>
