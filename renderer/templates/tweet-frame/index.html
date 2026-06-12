@@ -1,0 +1,447 @@
+<!doctype html>
+<!--
+  tweet-frame — A screenshot presented like a gallery exhibit.
+
+  1080x1920, 30fps. The screenshot (tweet, post, release notes, anything) is
+  framed cleanly and lifted off the background: it rises onto an invisible
+  plinth, casts a soft accent-colored aurora bloom behind it, gets a hairline
+  frame with a single luminous top-edge accent line, and breathes gently.
+
+  Branding is fully YAML-driven via the post-data block:
+    branding.channel_handle  — @handle shown in the footer lockup + watermark
+    branding.accent_color    — the glow / accent-line / detail color
+    branding.background       — atmosphere style: aurora-dark | spotlight | grain-mesh | solid-minimal
+    branding.font            — display font for the handle lockup (Google Fonts family name)
+    branding.logo            — optional logo image shown beside the handle
+
+  No voiceover, no captions. Music is muxed externally (template renders silent).
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Tweet Frame</title>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3/dist/gsap.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,700;12..96,800&family=IBM+Plex+Mono:wght@500;600&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    :root {
+      --accent: #22d3ee;
+      --accent-soft: rgba(34, 211, 238, 0.55);
+      --font-display: "Bricolage Grotesque", system-ui, sans-serif;
+      --font-mono: "IBM Plex Mono", ui-monospace, monospace;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 1080px;
+      height: 1920px;
+      overflow: hidden;
+      background: #05070d;
+    }
+
+    .stage {
+      position: relative;
+      width: 1080px;
+      height: 1920px;
+      overflow: hidden;
+      background: #05070d;
+      /* perspective so the card's rotateX reads as a real lift */
+      perspective: 2200px;
+      perspective-origin: 50% 42%;
+    }
+
+    /* ====================================================================
+       ATMOSPHERE — switched by body[data-bg]
+       ==================================================================== */
+    .atmosphere {
+      position: absolute;
+      inset: 0;
+      z-index: 0;
+      opacity: 0;
+      will-change: opacity;
+    }
+
+    /* aurora-dark (default): deep navy well with a luminous center */
+    .stage[data-bg="aurora-dark"] .atmosphere {
+      background:
+        radial-gradient(ellipse 90% 60% at 50% 30%, #16203a 0%, #0a0e1a 46%, #05070d 100%);
+    }
+    /* spotlight: a single soft top-down cone */
+    .stage[data-bg="spotlight"] .atmosphere {
+      background:
+        radial-gradient(ellipse 70% 55% at 50% 8%, rgba(255,255,255,0.16) 0%, rgba(255,255,255,0.04) 30%, rgba(0,0,0,0) 60%),
+        radial-gradient(ellipse 120% 100% at 50% 50%, #0c1018 0%, #050608 70%, #030406 100%);
+    }
+    /* grain-mesh: warm editorial gradient mesh */
+    .stage[data-bg="grain-mesh"] .atmosphere {
+      background:
+        radial-gradient(circle at 18% 22%, var(--accent-soft) 0%, rgba(0,0,0,0) 38%),
+        radial-gradient(circle at 82% 78%, rgba(255,140,80,0.30) 0%, rgba(0,0,0,0) 42%),
+        radial-gradient(circle at 60% 40%, rgba(120,90,255,0.18) 0%, rgba(0,0,0,0) 50%),
+        linear-gradient(160deg, #12101c 0%, #0a0910 60%, #060509 100%);
+    }
+    /* solid-minimal: flat, just the card glow does the work */
+    .stage[data-bg="solid-minimal"] .atmosphere {
+      background: #0b0d12;
+    }
+
+    /* Fine grain overlay — only meaningful on grain-mesh but harmless elsewhere */
+    .grain {
+      position: absolute;
+      inset: 0;
+      z-index: 1;
+      opacity: 0;
+      mix-blend-mode: overlay;
+      pointer-events: none;
+      background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='2' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+      background-size: 160px 160px;
+    }
+    .stage[data-bg="grain-mesh"] .grain { /* stronger on grain-mesh */ }
+
+    /* Aurora drift blobs — accent-colored, soft, behind the card */
+    .aurora {
+      position: absolute;
+      z-index: 2;
+      border-radius: 50%;
+      filter: blur(90px);
+      opacity: 0;
+      will-change: transform, opacity;
+      pointer-events: none;
+    }
+    .aurora--a {
+      width: 760px; height: 760px;
+      left: 60px; top: 360px;
+      background: radial-gradient(circle, var(--accent) 0%, rgba(0,0,0,0) 70%);
+    }
+    .aurora--b {
+      width: 640px; height: 640px;
+      right: 40px; top: 820px;
+      background: radial-gradient(circle, var(--accent) 0%, rgba(0,0,0,0) 70%);
+    }
+    /* solid-minimal hides the drifting blobs for a clean look */
+    .stage[data-bg="solid-minimal"] .aurora { display: none; }
+
+    /* ====================================================================
+       THE CARD (hero)
+       ==================================================================== */
+    /* rise wrapper — entrance transform lives here */
+    .card-rise {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      transform: translate(-50%, -50%);
+      z-index: 4;
+      opacity: 0;
+      will-change: transform, opacity;
+      transform-style: preserve-3d;
+    }
+    /* float wrapper — gentle breathing lives here (never conflicts with rise) */
+    .card-float {
+      will-change: transform;
+    }
+
+    /* the bloom that sits directly behind the card */
+    .card-glow {
+      position: absolute;
+      left: 50%;
+      top: 50%;
+      width: 1040px;
+      height: 760px;
+      transform: translate(-50%, -50%);
+      border-radius: 50%;
+      background: radial-gradient(ellipse at center, var(--accent) 0%, rgba(0,0,0,0) 68%);
+      filter: blur(80px);
+      opacity: 0;
+      z-index: 3;
+      will-change: opacity, transform;
+      pointer-events: none;
+    }
+
+    .card {
+      position: relative;
+      width: 900px;
+      max-height: 1360px;
+      overflow: hidden;
+      border-radius: 30px;
+      background: #0e1220;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow:
+        0 2px 10px rgba(0, 0, 0, 0.55),
+        0 36px 90px rgba(0, 0, 0, 0.6),
+        inset 0 0 0 1px rgba(255, 255, 255, 0.04);
+    }
+
+    .card img {
+      display: block;
+      width: 100%;
+      height: auto;
+    }
+
+    /* luminous top-edge accent line — the signature detail, draws in */
+    .card-accent {
+      position: absolute;
+      top: 0;
+      left: 0;
+      right: 0;
+      height: 3px;
+      transform: scaleX(0);
+      transform-origin: left center;
+      background: linear-gradient(
+        90deg,
+        rgba(0, 0, 0, 0) 0%,
+        var(--accent) 18%,
+        var(--accent) 82%,
+        rgba(0, 0, 0, 0) 100%
+      );
+      box-shadow: 0 0 18px var(--accent-soft);
+      z-index: 5;
+      will-change: transform;
+    }
+
+    /* ====================================================================
+       FOOTER LOCKUP — logo + handle, the brand moment
+       ==================================================================== */
+    .lockup {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 286px;
+      z-index: 6;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 22px;
+      opacity: 0;
+      will-change: transform, opacity;
+    }
+    .lockup .logo {
+      height: 52px;
+      width: auto;
+      display: block;
+    }
+    .lockup .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--accent);
+      box-shadow: 0 0 12px var(--accent-soft);
+    }
+    .lockup .handle {
+      font-family: var(--font-display);
+      font-weight: 700;
+      font-size: 40px;
+      letter-spacing: -0.01em;
+      color: #f3f6fc;
+    }
+
+    /* persistent subtle credit watermark, top-right */
+    .watermark {
+      position: absolute;
+      top: 52px;
+      right: 56px;
+      z-index: 7;
+      font-family: var(--font-mono);
+      font-weight: 500;
+      font-size: 26px;
+      letter-spacing: 0.02em;
+      color: rgba(255, 255, 255, 0.55);
+      opacity: 0;
+      will-change: opacity;
+    }
+
+    /* fade-to-black outro */
+    .fade-overlay {
+      position: absolute;
+      inset: 0;
+      z-index: 9;
+      background: #000;
+      opacity: 0;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div
+    id="stage"
+    class="stage"
+    data-bg="aurora-dark"
+    data-composition-id="tweet-frame"
+    data-start="0"
+    data-width="1080"
+    data-height="1920"
+    data-fps="30"
+    data-duration="18"
+  >
+    <div id="atmosphere" class="atmosphere clip" data-start="0" data-duration="18" data-track-index="0"></div>
+    <div id="grain" class="grain clip" data-start="0" data-duration="18" data-track-index="1"></div>
+
+    <div id="aurora-a" class="aurora aurora--a clip" data-start="0" data-duration="18" data-track-index="2"></div>
+    <div id="aurora-b" class="aurora aurora--b clip" data-start="0" data-duration="18" data-track-index="3"></div>
+
+    <div id="card-glow" class="card-glow clip" data-start="0" data-duration="18" data-track-index="4"></div>
+
+    <div id="card-rise" class="card-rise clip" data-start="0" data-duration="18" data-track-index="5">
+      <div id="card-float" class="card-float">
+        <div class="card">
+          <div id="card-accent" class="card-accent"></div>
+          <img id="screenshot-img" src="source_screenshot.png" alt="Screenshot" />
+        </div>
+      </div>
+    </div>
+
+    <div id="lockup" class="lockup clip" data-start="0" data-duration="18" data-track-index="6">
+      <img id="lockup-logo" class="logo" src="logo.svg" alt="" style="display:none" />
+      <span class="dot"></span>
+      <span id="lockup-handle" class="handle">@ainewsshorts</span>
+    </div>
+
+    <div id="watermark" class="watermark clip" data-start="0" data-duration="18" data-track-index="7">
+      <span id="watermark-handle">@ainewsshorts</span>
+    </div>
+
+    <div id="fade-overlay" class="fade-overlay clip" data-start="0" data-duration="18" data-track-index="9"></div>
+
+    <script id="post-data" type="application/json">
+{
+  "branding": {
+    "channel_handle": "@ainewsshorts",
+    "accent_color": "#22d3ee",
+    "background": "aurora-dark",
+    "font": "Bricolage Grotesque",
+    "logo": null
+  },
+  "assets": { "screenshot": "source_screenshot.png", "logo": null },
+  "render": { "width": 1080, "height": 1920, "fps": 30, "duration_sec": 18 }
+}
+    </script>
+  </div>
+
+  <script>
+    // ====================================================================
+    // 1. HYDRATE
+    // ====================================================================
+    const POST = JSON.parse(document.getElementById("post-data").textContent);
+    const branding = POST.branding || {};
+    const assets = POST.assets || {};
+    const D = (POST.render && POST.render.duration_sec) || 18;
+
+    const ACCENT = branding.accent_color || "#22d3ee";
+    const HANDLE = branding.channel_handle || "@ainewsshorts";
+    const BG = branding.background || "aurora-dark";
+    const FONT = branding.font || "Bricolage Grotesque";
+
+    // accent + soft variant (parse hex → rgba for the glow)
+    function hexToRgba(hex, a) {
+      const h = (hex || "#22d3ee").replace("#", "");
+      const full = h.length === 3 ? h.split("").map(c => c + c).join("") : h;
+      const r = parseInt(full.slice(0, 2), 16) || 34;
+      const g = parseInt(full.slice(2, 4), 16) || 211;
+      const b = parseInt(full.slice(4, 6), 16) || 238;
+      return `rgba(${r}, ${g}, ${b}, ${a})`;
+    }
+    const root = document.documentElement;
+    root.style.setProperty("--accent", ACCENT);
+    root.style.setProperty("--accent-soft", hexToRgba(ACCENT, 0.55));
+    root.style.setProperty("--font-display", `"${FONT}", "Bricolage Grotesque", system-ui, sans-serif`);
+
+    // background style
+    const validBg = ["aurora-dark", "spotlight", "grain-mesh", "solid-minimal"];
+    document.getElementById("stage").setAttribute("data-bg", validBg.includes(BG) ? BG : "aurora-dark");
+
+    // If a non-default font was requested, pull it from Google Fonts.
+    if (FONT && FONT !== "Bricolage Grotesque") {
+      const link = document.createElement("link");
+      link.rel = "stylesheet";
+      link.href = "https://fonts.googleapis.com/css2?family=" +
+        encodeURIComponent(FONT).replace(/%20/g, "+") +
+        ":wght@400;600;700;800&display=swap";
+      document.head.appendChild(link);
+    }
+
+    // content
+    document.getElementById("screenshot-img").src = assets.screenshot || "source_screenshot.png";
+    document.getElementById("lockup-handle").textContent = HANDLE;
+    document.getElementById("watermark-handle").textContent = HANDLE;
+
+    const logoSrc = assets.logo || branding.logo;
+    if (logoSrc) {
+      const logoEl = document.getElementById("lockup-logo");
+      logoEl.src = logoSrc;
+      logoEl.style.display = "block";
+    }
+
+    // sync clip durations to the real duration
+    document.querySelectorAll(".clip").forEach(el => el.setAttribute("data-duration", String(D)));
+    document.getElementById("stage").setAttribute("data-duration", String(D));
+
+    // ====================================================================
+    // 2. TIMELINE — one orchestrated load, then a gentle hold, then outro
+    // ====================================================================
+    const tl = gsap.timeline({ paused: true });
+
+    // atmosphere wash-in
+    tl.fromTo("#atmosphere", { opacity: 0 }, { opacity: 1, duration: 1.2, ease: "power2.out" }, 0);
+    if (BG === "grain-mesh") {
+      tl.fromTo("#grain", { opacity: 0 }, { opacity: 0.5, duration: 1.4, ease: "power2.out" }, 0.1);
+    }
+
+    // aurora blobs fade in, then drift slowly across the whole video
+    tl.fromTo([".aurora"], { opacity: 0 }, { opacity: 0.55, duration: 1.6, ease: "power2.out" }, 0.2);
+    tl.fromTo("#aurora-a", { x: -40, y: 30 }, { x: 50, y: -40, duration: D, ease: "sine.inOut" }, 0);
+    tl.fromTo("#aurora-b", { x: 40, y: -20 }, { x: -50, y: 40, duration: D, ease: "sine.inOut" }, 0);
+
+    // glow blooms behind the card
+    tl.fromTo("#card-glow",
+      { opacity: 0, scale: 0.82 },
+      { opacity: 0.85, scale: 1, duration: 1.3, ease: "power2.out" }, 0.5);
+    // gentle glow pulse for the rest of the video (finite, computed)
+    const pulseCycle = 3.2;
+    const pulseReps = Math.max(0, Math.ceil((D - 1.8) / pulseCycle) - 1);
+    tl.to("#card-glow",
+      { opacity: 0.62, duration: pulseCycle, ease: "sine.inOut", repeat: pulseReps, yoyo: true }, 1.8);
+
+    // the card RISES onto its plinth: up, scale, perspective settle
+    tl.fromTo("#card-rise",
+      { opacity: 0, y: 130, scale: 0.9, rotationX: 8 },
+      { opacity: 1, y: 0, scale: 1, rotationX: 0, duration: 1.25, ease: "power3.out" }, 0.35);
+
+    // breathing float for the rest of the video (separate wrapper, no conflict)
+    const floatCycle = 4.0;
+    const floatReps = Math.max(0, Math.ceil((D - 1.6) / floatCycle) - 1);
+    tl.fromTo("#card-float",
+      { y: 0 },
+      { y: -16, duration: floatCycle, ease: "sine.inOut", repeat: floatReps, yoyo: true }, 1.6);
+
+    // luminous accent line draws across the top edge
+    tl.fromTo("#card-accent",
+      { scaleX: 0 },
+      { scaleX: 1, duration: 0.9, ease: "power2.inOut" }, 1.0);
+
+    // footer lockup rises in
+    tl.fromTo("#lockup",
+      { opacity: 0, y: 26 },
+      { opacity: 1, y: 0, duration: 0.8, ease: "power2.out" }, 1.25);
+
+    // watermark fades in subtly
+    tl.fromTo("#watermark", { opacity: 0 }, { opacity: 1, duration: 0.7, ease: "power1.out" }, 1.5);
+
+    // outro — fade to black over the last 1.4s
+    tl.fromTo("#fade-overlay",
+      { opacity: 0 },
+      { opacity: 1, duration: 1.4, ease: "power2.in" }, Math.max(0, D - 1.4));
+
+    // ====================================================================
+    // 3. REGISTER
+    // ====================================================================
+    window.__timelines = window.__timelines || {};
+    window.__timelines["tweet-frame"] = tl;
+
+    if (window.location.search.includes("preview=1")) tl.play();
+  </script>
+</body>
+</html>

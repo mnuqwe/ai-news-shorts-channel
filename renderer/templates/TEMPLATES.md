@@ -23,12 +23,61 @@ Minimal video: screenshot fades in with Ken Burns drift, plays music, fades to b
 - Fade to black (last 2s)
 - Music with fade-in/fade-out
 
-**Usage:**
+**Usage (CLI flags or `--config` both work):**
 ```bash
 .venv/bin/python scripts/make_simple_video.py \
     --screenshot ./my-image.png \
     --music ./track.mp3 \
-    --duration 20
+    --duration 20 \
+    --template simple-fade
+```
+
+---
+
+## `tweet-frame`
+
+A screenshot presented like a gallery exhibit — clean framing, lifted off the background with a soft accent-colored glow. The polished version of "a screenshot, but presented properly." Fully branding-customizable via YAML.
+
+| Input | Required |
+|-------|----------|
+| Screenshot (image file) | Yes |
+| Music file | Yes |
+| TTS / Voiceover | No |
+| Auto-draft (Claude) | No |
+
+**Visual:**
+- Screenshot rises onto an invisible plinth (3D perspective lift) with a hairline frame + rounded corners
+- Soft accent-colored aurora bloom behind the card; two drifting aurora blobs
+- Luminous top-edge accent line draws across the card (the signature detail)
+- Gentle breathing float through the hold
+- Brand lockup (optional logo + accent dot + handle) at the bottom
+- Mono credit watermark (top-right)
+- Fade to black outro
+
+**Branding (YAML `branding:` block, all optional):**
+- `channel_handle` — @handle in the lockup + watermark
+- `accent_color` — glow / accent-line / dot color (hex)
+- `background` — atmosphere: `aurora-dark` | `spotlight` | `grain-mesh` | `solid-minimal`
+- `font` — display font for the handle (any Google Fonts family; default Bricolage Grotesque)
+- `logo` — optional logo image path, shown beside the handle
+
+**Usage:**
+```bash
+.venv/bin/python scripts/make_simple_video.py --config examples/tweet-frame.yaml
+```
+
+```yaml
+# tweet-frame.yaml — paths resolve relative to the config file
+screenshot: ./tweet.png
+music: ./track.mp3
+duration: 18
+template: tweet-frame
+branding:
+  channel_handle: "@ainewsshorts"
+  accent_color: "#22d3ee"
+  background: "aurora-dark"
+  font: "Bricolage Grotesque"
+  logo: ./logo.svg          # optional
 ```
 
 ---

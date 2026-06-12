@@ -1,0 +1,16 @@
+# Example config for the tweet-frame template (screenshot presented as a gallery exhibit)
+# Usage: .venv/bin/python scripts/make_simple_video.py --config examples/tweet-frame.yaml
+#
+# Paths are resolved relative to THIS config file's directory.
+
+screenshot: "/Users/iamankit/Desktop/Screenshot 2026-06-07 at 7.32.03 PM.png"
+music: "/Users/iamankit/Desktop/branchwise_voiceover.wav"
+duration: 18
+template: "tweet-frame"
+
+branding:
+  channel_handle: "@ainewsshorts"
+  accent_color: "#22d3ee"
+  background: "aurora-dark"      # aurora-dark | spotlight | grain-mesh | solid-minimal
+  font: "Bricolage Grotesque"
+  # logo: "./logo.svg"           # optional — shown beside the handle
