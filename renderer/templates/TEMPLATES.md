@@ -66,12 +66,24 @@ The frozen sibling of `carousel-cover` — identical layout (media, badge, kicke
 ```bash
 # static still from an image
 .venv/bin/python scripts/make_carousel.py --config examples/carousel.yaml --static
-
-# or set it in the YAML
-# mode: static
 ```
 
-Everything else (YAML schema, brand block, headline auto-fit, `[chip]` kicker) is identical to `carousel-cover`. Music is optional in static mode (only used when the media is a video).
+```yaml
+# carousel.yaml (same schema as carousel-cover) — paths relative to this file
+slides_dir: ./carousel-slides    # 01.png / 01.jpg → still PNG; 01.mp4 / 01.mov → MP4
+music: ./track.mp3               # OPTIONAL in static mode (only used for video media)
+duration: 5                      # for video media; ignored for a still image
+mode: static                     # alternative to the --static CLI flag
+brand:
+  name: "EVOLVING AI"            # trailing short token → [chip]
+  accent_color: "#2e7d5b"
+  logo: ./logo.png               # optional circular badge; omitted → wordmark
+cover:
+  headline: "THIS 22-YEAR-OLD GRADUATE STUDENT BUILT A PIRATE WEBSITE..."
+  hook: "SWIPE FOR MORE"
+```
+
+Everything else (brand block, headline auto-fit, `[chip]` kicker) is identical to `carousel-cover`. Music is optional in static mode (only used when the media is a video).
 
 ---
 
@@ -100,6 +112,19 @@ Minimal video: screenshot fades in with Ken Burns drift, plays music, fades to b
     --music ./track.mp3 \
     --duration 20 \
     --template simple-fade
+```
+
+```yaml
+# simple-fade.yaml — paths resolve relative to the config file
+screenshot: ./my-image.png
+music: ./track.mp3
+duration: 20
+template: simple-fade
+branding:                        # all optional; defaults from renderer/branding.json
+  channel_handle: "@ainewsshorts"
+```
+```bash
+.venv/bin/python scripts/make_simple_video.py --config simple-fade.yaml
 ```
 
 ---
@@ -174,6 +199,22 @@ Original AI news short template. Full-card scene swaps with voiceover and word-b
 ./make-video --config topic.yaml --template news-reel
 ```
 
+```yaml
+# topic.yaml — make_video auto-drafts the script via Claude
+topic: "Anthropic shipped Claude Opus 4.8 with better coding and agentic skills"
+screenshot: ./screenshot.png      # local file OR a URL (Playwright captures it)
+brand: anthropic                  # key into assets/brands/_registry.json
+# --- optional (defaults shown) ---
+text: |                           # longer source text for richer drafting
+  Full article or announcement text...
+template: news-reel               # default is diy-style
+voice: af_alloy                   # Kokoro TTS voice
+music_mood: neutral               # chill | hype | serious | neutral (picks from assets/music/<mood>/)
+duration_target: 35               # seconds
+platform: both                    # ig | yt | both
+output_dir: ./output/claude-opus  # optional
+```
+
 ---
 
 ## `diy-style`
@@ -206,6 +247,49 @@ Inspired by [@DIYSmartCode](https://youtube.com/@DIYSmartCode). Premium dark aes
 ./make-video --config topic.yaml --template diy-style
 ```
 
+```yaml
+# topic.yaml — same schema as news-reel; diy-style is the default template
+topic: "Anthropic shipped Claude Opus 4.8 with better coding and agentic skills"
+screenshot: ./screenshot.png      # local file OR a URL
+brand: anthropic                  # key into assets/brands/_registry.json
+# --- optional ---
+text: "Longer source text for richer drafting..."
+template: diy-style               # default
+voice: af_alloy
+music_mood: neutral               # chill | hype | serious | neutral
+duration_target: 35
+platform: both
+```
+
+---
+
+## Config field reference
+
+| Field | Used by | Meaning |
+|-------|---------|---------|
+| `topic` | make_video | One-line topic; Claude drafts the script from it |
+| `text` | make_video | Optional longer source text for richer drafting |
+| `screenshot` | make_video, make_simple_video | Image **file path or URL** (URL → Playwright capture) |
+| `brand` | make_video | Key into `assets/brands/_registry.json` (logo + colors) |
+| `slides_dir` | make_carousel | Folder holding `01.png/.jpg/.mp4` (the cover media) |
+| `music` | all (required for animated; optional for static) | Audio track path |
+| `duration` / `duration_target` | all | Video length in seconds |
+| `template` | make_video, make_simple_video | Template name (CLI `--template` overrides) |
+| `mode` | make_carousel | `static` = frozen (same as `--static`) |
+| `voice` | make_video | Kokoro TTS voice id (default `af_alloy`) |
+| `music_mood` | make_video | `chill \| hype \| serious \| neutral` |
+| `platform` | make_video | `ig \| yt \| both` |
+| `brand.name` | make_carousel | Kicker text; trailing ≤3-char token → `[chip]` |
+| `brand.accent_color` | make_carousel | Arrow / chip color (hex) |
+| `brand.logo` | make_carousel | Optional circular badge image |
+| `cover.headline` | make_carousel | Big condensed headline (auto-fits) |
+| `cover.hook` | make_carousel | Bottom hook text |
+| `branding.channel_handle` | make_simple_video | @handle in lockup/watermark |
+| `branding.accent_color` | make_simple_video (tweet-frame) | Glow/accent color (hex) |
+| `branding.background` | make_simple_video (tweet-frame) | `aurora-dark \| spotlight \| grain-mesh \| solid-minimal` |
+| `branding.font` | make_simple_video (tweet-frame) | Display font (Google Fonts family) |
+| `output` / `output_dir` | all | Output directory override |
+
 ---
 
 ## Creating a new template
@@ -236,5 +320,5 @@ Inspired by [@DIYSmartCode](https://youtube.com/@DIYSmartCode). Premium dark aes
    }
    ```
 4. Use any fields you need, ignore the rest.
-5. **Update this file** with your new template's documentation.
+5. **Update this file** with your new template's documentation — and it MUST include a complete, copy-pasteable example YAML config block (every template section above has one).
 6. No Python changes needed — the CLI auto-discovers templates from this directory.
