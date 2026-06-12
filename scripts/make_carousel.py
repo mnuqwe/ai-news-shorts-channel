@@ -1,19 +1,30 @@
 #!/usr/bin/env python3
 """
-make_carousel.py — Build an Instagram carousel cover (the scroll-stopping
-first slide) as an animated video.
+make_carousel.py — Build Instagram carousel media (1080x1080 square).
 
-Phase 1: renders the COVER only (slide 01) → cover.mp4 with a music bed.
-Inner slides (2-N) are a future phase; the YAML schema already anticipates them.
+Two kinds, selected by --slide / `kind: slide` (default is the cover):
+
+  COVER (carousel-cover / carousel-static) — the scroll-stopping first slide.
+    media-above-headline. Animated by default; --static freezes it.
+  SLIDE (carousel-slide) — an inner swipeable content page.
+    text-above-media. Text is always frozen.
+
+Media routing (both kinds): an image cover → still cover.png; a video cover, or
+an animated cover, → cover.mp4 with a music bed.
 
 Usage:
+    # animated cover
     python scripts/make_carousel.py --config examples/carousel.yaml
+    # frozen cover
+    python scripts/make_carousel.py --config examples/carousel.yaml --static
+    # inner slide
+    python scripts/make_carousel.py --config examples/carousel-slide.yaml --slide
 
-Config YAML:
-    slides_dir: ./carousel-slides   # folder containing 01.png/.jpg, 02..., etc.
+Cover config YAML:
+    slides_dir: ./carousel-slides   # folder containing 01.png/.jpg/.mp4
     music: ./track.mp3
     duration: 8
-    total_slides: 7                 # drives the dot indicator (defaults to #images)
+    mode: static                    # optional; same as --static
     brand:
       name: "EVOLVING AI"           # kicker text; trailing short token -> [chip]
       accent_color: "#2e7d5b"
@@ -21,6 +32,22 @@ Config YAML:
     cover:
       headline: "THIS 22-YEAR-OLD GRADUATE STUDENT BUILT A PIRATE WEBSITE..."
       hook: "SWIPE FOR MORE"
+
+Slide config YAML:
+    kind: slide                     # same as --slide
+    slides_dir: ./slide-media       # 01.png/.jpg -> still; 01.mp4/.mov -> video
+    music: ./track.mp3              # optional; only used for video media
+    duration: 5
+    brand:
+      name: "Evolving AI"           # lockup display name
+      handle: "@evolving.ai"        # @handle under the name
+      verified: true                # show the blue verified seal
+      accent_color: "#2e7d5b"
+      logo: ./logo.png              # optional circular badge (else wordmark)
+    slide:
+      body:                         # array of paragraphs, or one string
+        - "First paragraph..."
+        - "Second paragraph..."
 
 Paths resolve relative to the config file's directory.
 """
@@ -54,6 +81,7 @@ from render_helpers import (
 TEMPLATES_DIR = RENDERER_DIR / "templates"
 TEMPLATE_ANIMATED = "carousel-cover"
 TEMPLATE_STATIC = "carousel-static"
+TEMPLATE_SLIDE = "carousel-slide"
 IMG_EXTS = (".png", ".jpg", ".jpeg", ".webp")
 VIDEO_EXTS = (".mp4", ".mov", ".webm", ".m4v")
 
@@ -134,13 +162,19 @@ def stage_cover(
     media_path: Path,
     logo_path: Path | None,
     brand: dict[str, Any],
-    cover: dict[str, Any],
+    content_key: str,
+    content: dict[str, Any],
     total_slides: int,
     duration_sec: int,
     template_name: str,
     media_is_video: bool,
 ) -> Path:
-    """Copy the chosen carousel template + media into a work dir and inject post-data."""
+    """Copy the chosen carousel template + media into a work dir and inject post-data.
+
+    `content_key` selects the payload block the template reads: "cover" for the
+    cover templates (headline + hook) or "slide" for the inner-slide template
+    (body paragraphs).
+    """
     template_html = TEMPLATES_DIR / template_name / "index.html"
     if not template_html.exists():
         raise RuntimeError(f"Template not found: {template_html}")
@@ -163,7 +197,7 @@ def stage_cover(
 
     payload = {
         "brand": brand,
-        "cover": cover,
+        content_key: content,
         "total_slides": total_slides,
         "assets": {
             "media": media_filename,
@@ -192,11 +226,14 @@ def stage_cover(
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description="Build an IG carousel cover (animated or static)")
+    ap = argparse.ArgumentParser(description="Build an IG carousel cover or inner slide")
     ap.add_argument("--config", type=Path, required=True, help="YAML config")
     ap.add_argument("--output", type=Path, default=None, help="Output dir (default: output/carousel/)")
     ap.add_argument("--static", action="store_true",
                     help="Frozen cover (no animation). Image media → PNG; video media → MP4 with frozen overlays.")
+    ap.add_argument("--slide", action="store_true",
+                    help="Inner carousel slide (text-above-media). Text is always frozen; "
+                         "image media → PNG, video media → MP4. Reads 'slide.body'.")
     ap.add_argument("--verbose", action="store_true")
     args = ap.parse_args()
     if args.verbose:
@@ -212,8 +249,12 @@ def main() -> int:
         return 2
     base = config_path.parent
 
-    # Mode: --static flag OR `mode: static` in YAML
-    static_mode = args.static or str(cfg.get("mode", "")).lower() == "static"
+    # Kind: cover (default) | slide. Selected via --slide flag or `kind: slide`.
+    kind = "slide" if (args.slide or str(cfg.get("kind", "")).lower() == "slide") else "cover"
+
+    # Mode: --static flag OR `mode: static` in YAML. Slides are always text-frozen,
+    # so they follow the same image→PNG / video→MP4 routing as static covers.
+    static_mode = (kind == "slide") or args.static or str(cfg.get("mode", "")).lower() == "static"
 
     # slides dir + cover media
     slides_dir = resolve_path(cfg.get("slides_dir", "./carousel-slides"), base)
@@ -246,10 +287,24 @@ def main() -> int:
         return 2
 
     brand = cfg.get("brand") or {}
-    cover = cfg.get("cover") or {}
-    if not cover.get("headline"):
-        log.error("config 'cover.headline' is required")
-        return 2
+
+    # Content block differs by kind: covers read cover.headline; slides read slide.body.
+    if kind == "slide":
+        content_key = "slide"
+        content = cfg.get("slide") or {}
+        body = content.get("body")
+        if isinstance(body, str):
+            body = [p.strip() for p in body.split("\n\n") if p.strip()]
+        if not body:
+            log.error("config 'slide.body' is required (string or list of paragraphs)")
+            return 2
+        content["body"] = body
+    else:
+        content_key = "cover"
+        content = cfg.get("cover") or {}
+        if not content.get("headline"):
+            log.error("config 'cover.headline' is required")
+            return 2
 
     total_slides = int(cfg.get("total_slides") or count_slides(slides_dir) or 7)
 
@@ -263,7 +318,12 @@ def main() -> int:
     output_dir = (args.output or REPO_ROOT / "output" / "carousel").resolve()
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    template_name = TEMPLATE_STATIC if static_mode else TEMPLATE_ANIMATED
+    if kind == "slide":
+        template_name = TEMPLATE_SLIDE
+    elif static_mode:
+        template_name = TEMPLATE_STATIC
+    else:
+        template_name = TEMPLATE_ANIMATED
     is_still_image = static_mode and not media_is_video
 
     started = time.time()
@@ -284,13 +344,14 @@ def main() -> int:
         log.info("[1/4] Preparing audio...")
         audio_path = prepare_audio(music, output_dir / "audio.m4a", duration)
 
-    log.info("[2/4] Staging cover...")
+    log.info("[2/4] Staging %s...", kind)
     work_dir = stage_cover(
         output_dir=output_dir,
         media_path=cover_media,
         logo_path=logo_path,
         brand=brand,
-        cover=cover,
+        content_key=content_key,
+        content=content,
         total_slides=total_slides,
         duration_sec=duration,
         template_name=template_name,

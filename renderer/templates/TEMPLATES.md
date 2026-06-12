@@ -87,6 +87,49 @@ Everything else (brand block, headline auto-fit, `[chip]` kicker) is identical t
 
 ---
 
+## `carousel-slide`
+
+Instagram carousel **inner slide** — the swipeable content pages that follow the cover (the Evolving AI / sci-bot reference style). Inverse layout of the cover: a **brand lockup top-right**, **body copy** in the upper area, and a **rounded media card** filling the lower area. Driven by `scripts/make_carousel.py` with `--slide` (or `kind: slide` in YAML).
+
+**Text is always frozen.** Motion depends only on the media:
+
+| Input media (`slides_dir/01.*`) | Output |
+|---------------------------------|--------|
+| Image (`.png/.jpg`) | `cover.png` — a still 1080×1080 image, no audio |
+| Video (`.mp4/.mov`) | `cover.mp4` — video plays inside the card, all text/branding frozen, music optional |
+
+**Layout zones (top → bottom):**
+- **Brand lockup** (top-right) — circular logo (or wordmark) + display name + optional verified seal + `@handle`
+- **Body copy** — 1–N white left-aligned paragraphs, auto-shrinks only if long enough to crowd the media card
+- **Media card** — rounded-corner image/video, fills the remaining space below the text (flex layout — it can never overlap the copy)
+
+(Instagram draws its own carousel dot indicator, so the template doesn't render one.)
+
+**Usage:**
+```bash
+.venv/bin/python scripts/make_carousel.py --config examples/carousel-slide.yaml --slide
+```
+
+```yaml
+# carousel-slide.yaml — paths resolve relative to the config file
+kind: slide                      # alternative to the --slide CLI flag
+slides_dir: ./slide-media        # 01.png / 01.jpg → still PNG; 01.mp4 / 01.mov → MP4
+music: ./track.mp3               # OPTIONAL (only used when the media is a video)
+duration: 5                      # for video media; ignored for a still image
+brand:
+  name: "Evolving AI"            # display name in the top-right lockup
+  handle: "@evolving.ai"         # @handle under the name (omit to hide)
+  verified: true                 # show the blue verified seal
+  accent_color: "#2e7d5b"        # wordmark tint when no logo image is given
+  logo: ./logo.png               # optional circular badge; omitted → wordmark
+slide:
+  body:                          # array of paragraphs, OR one string with blank-line breaks
+    - "Her name is Alexandra Elbakyan, and the site is Sci-Hub"
+    - "The new AI is called Sci-Bot, and it is still mostly unknown outside academic circles"
+```
+
+---
+
 ## `simple-fade`
 
 Minimal video: screenshot fades in with Ken Burns drift, plays music, fades to black.
@@ -276,14 +319,18 @@ platform: both
 | `duration` / `duration_target` | all | Video length in seconds |
 | `template` | make_video, make_simple_video | Template name (CLI `--template` overrides) |
 | `mode` | make_carousel | `static` = frozen (same as `--static`) |
+| `kind` | make_carousel | `slide` = inner carousel slide (same as `--slide`); default is the cover |
 | `voice` | make_video | Kokoro TTS voice id (default `af_alloy`) |
 | `music_mood` | make_video | `chill \| hype \| serious \| neutral` |
 | `platform` | make_video | `ig \| yt \| both` |
-| `brand.name` | make_carousel | Kicker text; trailing ≤3-char token → `[chip]` |
-| `brand.accent_color` | make_carousel | Arrow / chip color (hex) |
-| `brand.logo` | make_carousel | Optional circular badge image |
-| `cover.headline` | make_carousel | Big condensed headline (auto-fits) |
-| `cover.hook` | make_carousel | Bottom hook text |
+| `brand.name` | make_carousel | Cover/static: kicker text (trailing ≤3-char token → `[chip]`). Slide: lockup display name |
+| `brand.accent_color` | make_carousel | Arrow / chip color (cover); wordmark tint (slide) |
+| `brand.logo` | make_carousel | Optional circular badge / logo image |
+| `brand.handle` | make_carousel (slide) | `@handle` shown under the name in the lockup |
+| `brand.verified` | make_carousel (slide) | Show the blue verified seal next to the name |
+| `cover.headline` | make_carousel (cover) | Big condensed headline (auto-fits) |
+| `cover.hook` | make_carousel (cover) | Bottom hook text |
+| `slide.body` | make_carousel (slide) | Body paragraphs (array, or one string with blank-line breaks) |
 | `branding.channel_handle` | make_simple_video | @handle in lockup/watermark |
 | `branding.accent_color` | make_simple_video (tweet-frame) | Glow/accent color (hex) |
 | `branding.background` | make_simple_video (tweet-frame) | `aurora-dark \| spotlight \| grain-mesh \| solid-minimal` |

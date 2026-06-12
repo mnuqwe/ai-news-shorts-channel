@@ -1,0 +1,23 @@
+# Instagram carousel INNER slide (text-above-media) — Evolving AI reference
+# Usage: .venv/bin/python scripts/make_carousel.py --config examples/carousel-slide.yaml --slide
+#
+# Text is ALWAYS frozen. If 01.* is an image → a still cover.png; if it's a
+# video → cover.mp4 with the video playing under the frozen text/brand lockup.
+# Paths resolve relative to THIS config file's directory.
+
+kind: slide                       # alternative to the --slide CLI flag
+slides_dir: ./slide-media         # holds 01.png/.jpg (still) or 01.mp4/.mov (video)
+# music: ./track.mp3              # OPTIONAL, only used when media is a video
+duration: 5                       # for video media; ignored for a still image
+
+brand:
+  name: "Evolving AI"             # display name in the top-right lockup
+  handle: "@evolving.ai"          # @handle under the name
+  verified: true                  # show the blue verified seal
+  accent_color: "#2e7d5b"
+  # logo: ./logo.png              # optional circular badge; omitted → wordmark
+
+slide:
+  body:
+    - "Her name is Alexandra Elbakyan, and the site is Sci-Hub"
+    - "The new AI is called Sci-Bot, and it is still mostly unknown outside academic circles"
