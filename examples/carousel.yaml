@@ -1,0 +1,18 @@
+# Instagram carousel cover (animated) — sci-bot / Evolving AI reference
+# Usage: .venv/bin/python scripts/make_carousel.py --config examples/carousel.yaml
+#
+# Paths resolve relative to THIS config file's directory.
+
+slides_dir: ./carousel-slides    # holds 01.png (cover); 02.. for future inner slides
+music: "/Users/iamankit/Desktop/branchwise_voiceover.wav"
+duration: 8
+total_slides: 7
+
+brand:
+  name: "EVOLVING AI"            # trailing short token renders as a [chip]: EVOLVING [AI]
+  accent_color: "#2e7d5b"        # sci-bot green
+  # logo: ./logo.png             # optional circular badge; omitted → wordmark badge
+
+cover:
+  headline: "THIS 22-YEAR-OLD GRADUATE STUDENT BUILT A PIRATE WEBSITE WITH 88 MILLION SCIENTIFIC PAPERS. LAST MONTH, SHE TURNED IT INTO AN AI"
+  hook: "SWIPE FOR MORE"

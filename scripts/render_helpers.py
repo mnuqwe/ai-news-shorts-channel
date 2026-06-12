@@ -452,8 +452,19 @@ def render_video(work_dir: Path, out_silent: Path, *, renderer_dir: Path | None 
 # Mux audio + video
 # ============================================================================
 
-def mux_final(silent_video: Path, audio: Path, final_mp4: Path) -> Path:
-    """Combine silent video + mixed audio -> H.264/AAC final.mp4."""
+def mux_final(
+    silent_video: Path,
+    audio: Path,
+    final_mp4: Path,
+    *,
+    expect_width: int = VIDEO_WIDTH,
+    expect_height: int = VIDEO_HEIGHT,
+) -> Path:
+    """Combine silent video + mixed audio -> H.264/AAC final.mp4.
+
+    Verifies output dimensions against (expect_width, expect_height); defaults to
+    the standard 1080x1920 vertical, but square/other ratios can override.
+    """
     stage = "mux"
     log.info("[%s] muxing %s + %s -> %s", stage, silent_video.name, audio.name, final_mp4.name)
     final_mp4.parent.mkdir(parents=True, exist_ok=True)
@@ -484,8 +495,8 @@ def mux_final(silent_video: Path, audio: Path, final_mp4: Path) -> Path:
         fps = num / den if den else 0
     except Exception:
         fps = 0
-    if (w, h) != (VIDEO_WIDTH, VIDEO_HEIGHT):
-        raise RuntimeError(f"final.mp4 is {w}x{h}, expected {VIDEO_WIDTH}x{VIDEO_HEIGHT}")
+    if (w, h) != (expect_width, expect_height):
+        raise RuntimeError(f"final.mp4 is {w}x{h}, expected {expect_width}x{expect_height}")
     if abs(fps - VIDEO_FPS) > 0.5:
         raise RuntimeError(f"final.mp4 fps={fps:.2f}, expected {VIDEO_FPS}")
     log.info("[%s] OK %dx%d @ %.1ffps duration=%.2fs",

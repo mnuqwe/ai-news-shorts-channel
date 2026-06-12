@@ -1,0 +1,13 @@
+# Cameron Adams tweet — screenshot tool announcement
+# Usage: .venv/bin/python scripts/make_simple_video.py --config examples/tweet1.yaml
+
+screenshot: "/Users/iamankit/Desktop/tweet1.jpg"
+music: "/Users/iamankit/Desktop/branchwise_voiceover.wav"
+duration: 18
+template: "tweet-frame"
+
+branding:
+  channel_handle: "@ainewsshorts"
+  accent_color: "#1d9bf0"        # twitter blue — matches the screenshot
+  background: "aurora-dark"
+  font: "Bricolage Grotesque"

@@ -1,0 +1,551 @@
+<!doctype html>
+<!--
+  carousel-cover — Instagram carousel cover (the scroll-stopping first slide).
+
+  1080x1080 square. Four stacked zones, "broadcast dispatch" aesthetic:
+
+    ZONE 1  MEDIA      full-bleed photo/video, slow Ken Burns, top ~62%
+            BADGE      circular brand logo lockup, top-right of media
+            ARROW      carousel "next" chevron on the right edge
+    ZONE 2  KICKER     brand name between two hairline rules (a chyron)
+    ZONE 3  HEADLINE   heavy condensed caps over a dark gradient scrim
+    ZONE 4  HOOK       "SWIPE FOR MORE" + carousel dot indicator
+
+  Branding + content are YAML-driven via the post-data block:
+    brand.name          — kicker text
+    brand.accent_color   — arrow, dots, [AI] chip tint
+    cover.headline       — the big condensed headline
+    cover.hook           — bottom hook ("SWIPE FOR MORE")
+    total_slides         — number of carousel dots
+
+  Music is muxed externally (template renders silent).
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>Carousel Cover</title>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3/dist/gsap.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    :root {
+      --accent: #2e7d5b;
+      --ink: #0a0a0b;
+      --paper: #f6f4ef;
+      --font-display: "Anton", "Archivo", system-ui, sans-serif;
+      --font-ui: "Archivo", system-ui, sans-serif;
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 1080px;
+      height: 1080px;
+      overflow: hidden;
+      background: var(--ink);
+    }
+
+    .stage {
+      position: relative;
+      width: 1080px;
+      height: 1080px;
+      overflow: hidden;
+      background: var(--ink);
+    }
+
+    /* ====================================================================
+       ZONE 1 — MEDIA
+       ==================================================================== */
+    .media-wrap {
+      position: absolute;
+      top: 0;
+      left: 0;
+      width: 1080px;
+      height: 740px;          /* top ~68% */
+      overflow: hidden;
+      background: #1a1a1d;
+      z-index: 1;
+    }
+    .media-wrap img,
+    .media-wrap video {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: translate(-50%, -50%) scale(1.0);
+      transform-origin: center center;
+      /* slight broadcast push: more contrast, a touch desaturated */
+      filter: contrast(1.08) saturate(0.92) brightness(0.98);
+      will-change: transform;
+    }
+
+    /* gradient scrim rising from the headline zone into the media */
+    .scrim {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 0;
+      height: 620px;
+      z-index: 2;
+      pointer-events: none;
+      background: linear-gradient(
+        to top,
+        var(--ink) 0%,
+        var(--ink) 26%,
+        rgba(10, 10, 11, 0.86) 42%,
+        rgba(10, 10, 11, 0.4) 64%,
+        rgba(10, 10, 11, 0) 100%
+      );
+    }
+
+    /* brand badge — circular lockup, top-right of media */
+    .badge {
+      position: absolute;
+      top: 64px;
+      right: 64px;
+      width: 188px;
+      height: 188px;
+      border-radius: 50%;
+      background: var(--paper);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      box-shadow: 0 14px 44px rgba(0, 0, 0, 0.4);
+      z-index: 5;
+      overflow: hidden;
+      opacity: 0;
+      will-change: transform, opacity;
+    }
+    .badge img {
+      width: 78%;
+      height: 78%;
+      object-fit: contain;
+    }
+    /* fallback wordmark when no logo provided */
+    .badge .badge-text {
+      font-family: var(--font-display);
+      font-size: 46px;
+      line-height: 0.86;
+      color: var(--accent);
+      text-align: center;
+      letter-spacing: 0.01em;
+    }
+
+    /* carousel "next" chevron, right edge, centered on media */
+    .next-arrow {
+      position: absolute;
+      top: 370px;
+      right: 30px;
+      width: 64px;
+      height: 64px;
+      border-radius: 50%;
+      background: rgba(246, 244, 239, 0.92);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 5;
+      opacity: 0;
+      will-change: transform, opacity;
+    }
+    .next-arrow svg { width: 28px; height: 28px; }
+    .next-arrow svg path { stroke: var(--ink); stroke-width: 3; fill: none; }
+
+    /* ====================================================================
+       ZONE 2 — KICKER RULE (the chyron)
+       ==================================================================== */
+    .kicker {
+      position: absolute;
+      left: 0;
+      right: 0;
+      top: 712px;
+      z-index: 6;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 26px;
+      padding: 0 70px;
+      opacity: 0;
+      will-change: opacity;
+    }
+    .kicker .rule {
+      flex: 1;
+      height: 2px;
+      background: rgba(246, 244, 239, 0.55);
+      transform: scaleX(0);
+      will-change: transform;
+    }
+    .kicker .rule--l { transform-origin: right center; }
+    .kicker .rule--r { transform-origin: left center; }
+    .kicker .label {
+      font-family: var(--font-ui);
+      font-weight: 800;
+      font-size: 27px;
+      letter-spacing: 0.42em;
+      text-transform: uppercase;
+      color: var(--paper);
+      white-space: nowrap;
+      padding-left: 0.42em; /* optical: balance the tracking */
+      display: inline-flex;
+      align-items: center;
+      gap: 14px;
+    }
+    .kicker .chip {
+      font-family: var(--font-ui);
+      font-weight: 800;
+      font-size: 22px;
+      letter-spacing: 0.06em;
+      color: var(--ink);
+      background: var(--accent);
+      padding: 5px 12px 3px;
+      border-radius: 7px;
+    }
+
+    /* ====================================================================
+       ZONE 3 — HEADLINE
+       ==================================================================== */
+    .headline {
+      position: absolute;
+      left: 64px;
+      right: 64px;
+      top: 772px;
+      z-index: 6;
+      font-family: var(--font-display);
+      font-weight: 400;       /* Anton is single-weight, already black */
+      font-size: 82px;
+      line-height: 0.98;
+      letter-spacing: 0.004em;
+      text-transform: uppercase;
+      color: var(--paper);
+      text-shadow: 0 2px 18px rgba(0, 0, 0, 0.55);
+    }
+    .headline .line {
+      display: block;
+      overflow: hidden;       /* mask for the slide-up reveal */
+    }
+    .headline .line > span {
+      display: block;
+      will-change: transform;
+    }
+
+    /* ====================================================================
+       ZONE 4 — HOOK + DOTS
+       ==================================================================== */
+    .hook {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 96px;
+      z-index: 6;
+      text-align: center;
+      font-family: var(--font-ui);
+      font-weight: 700;
+      font-size: 26px;
+      letter-spacing: 0.34em;
+      text-transform: uppercase;
+      color: rgba(246, 244, 239, 0.92);
+      padding-left: 0.34em;
+      opacity: 0;
+      will-change: transform, opacity;
+    }
+    .dots {
+      position: absolute;
+      left: 0;
+      right: 0;
+      bottom: 56px;
+      z-index: 6;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      gap: 13px;
+      opacity: 0;
+      will-change: opacity;
+    }
+    .dots .dot {
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+      background: rgba(246, 244, 239, 0.34);
+    }
+    .dots .dot.is-active {
+      background: var(--accent);
+      box-shadow: 0 0 0 3px rgba(46, 125, 91, 0.28);
+    }
+  </style>
+</head>
+<body>
+  <div
+    id="stage"
+    class="stage"
+    data-composition-id="carousel-cover"
+    data-start="0"
+    data-width="1080"
+    data-height="1080"
+    data-fps="30"
+    data-duration="8"
+  >
+    <!-- ZONE 1: media -->
+    <div id="media-wrap" class="media-wrap clip" data-start="0" data-duration="8" data-track-index="0">
+      <img id="media-img" src="cover_media.png" alt="" />
+    </div>
+    <div id="scrim" class="scrim clip" data-start="0" data-duration="8" data-track-index="1"></div>
+
+    <div id="badge" class="badge clip" data-start="0" data-duration="8" data-track-index="2">
+      <img id="badge-logo" src="logo.png" alt="" style="display:none" />
+      <span id="badge-text" class="badge-text">SCI<br>BOT</span>
+    </div>
+
+    <div id="next-arrow" class="next-arrow clip" data-start="0" data-duration="8" data-track-index="3">
+      <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    </div>
+
+    <!-- ZONE 2: kicker -->
+    <div id="kicker" class="kicker clip" data-start="0" data-duration="8" data-track-index="4">
+      <span class="rule rule--l" id="rule-l"></span>
+      <span class="label" id="kicker-label">EVOLVING <span class="chip">AI</span></span>
+      <span class="rule rule--r" id="rule-r"></span>
+    </div>
+
+    <!-- ZONE 3: headline (lines injected by boot script) -->
+    <div id="headline" class="headline clip" data-start="0" data-duration="8" data-track-index="5"></div>
+
+    <!-- ZONE 4: hook + dots -->
+    <div id="hook" class="hook clip" data-start="0" data-duration="8" data-track-index="6">SWIPE FOR MORE</div>
+    <div id="dots" class="dots clip" data-start="0" data-duration="8" data-track-index="7"></div>
+
+    <script id="post-data" type="application/json">
+{
+  "brand": { "name": "EVOLVING AI", "accent_color": "#2e7d5b", "logo": null },
+  "cover": {
+    "headline": "THIS 22-YEAR-OLD GRADUATE STUDENT BUILT A PIRATE WEBSITE WITH 88 MILLION SCIENTIFIC PAPERS. LAST MONTH, SHE TURNED IT INTO AN AI",
+    "hook": "SWIPE FOR MORE"
+  },
+  "total_slides": 7,
+  "assets": { "media": "cover_media.png", "logo": null },
+  "render": { "width": 1080, "height": 1080, "fps": 30, "duration_sec": 8 }
+}
+    </script>
+  </div>
+
+  <script>
+    // ====================================================================
+    // 1. HYDRATE
+    // ====================================================================
+    const POST = JSON.parse(document.getElementById("post-data").textContent);
+    const brand = POST.brand || {};
+    const cover = POST.cover || {};
+    const assets = POST.assets || {};
+    const D = (POST.render && POST.render.duration_sec) || 8;
+    const TOTAL = Math.max(1, Math.min(20, POST.total_slides || 7));
+
+    const ACCENT = brand.accent_color || "#2e7d5b";
+    document.documentElement.style.setProperty("--accent", ACCENT);
+
+    // media
+    document.getElementById("media-img").src = assets.media || "cover_media.png";
+
+    // badge: logo image if provided, else wordmark from brand name
+    const logoSrc = assets.logo || brand.logo;
+    if (logoSrc) {
+      const img = document.getElementById("badge-logo");
+      img.src = logoSrc;
+      img.style.display = "block";
+      document.getElementById("badge-text").style.display = "none";
+    } else {
+      // wordmark: split brand name into up to 2 stacked tokens
+      const toks = String(brand.name || "SCI BOT").trim().split(/\s+/);
+      const top = toks[0] || "";
+      const bot = toks.slice(1).join(" ");
+      document.getElementById("badge-text").innerHTML =
+        bot ? `${top}<br>${bot}` : top;
+    }
+
+    // kicker label — render "WORD [CHIP]" if the last token is short (<=3 chars),
+    // treating it as a chip (e.g. "EVOLVING AI" -> EVOLVING [AI]).
+    (function renderKicker() {
+      const raw = String(brand.name || "EVOLVING AI").trim().toUpperCase();
+      const toks = raw.split(/\s+/);
+      const labelEl = document.getElementById("kicker-label");
+      if (toks.length >= 2 && toks[toks.length - 1].length <= 3) {
+        const chip = toks.pop();
+        labelEl.innerHTML = `${toks.join(" ")} <span class="chip">${chip}</span>`;
+      } else {
+        labelEl.textContent = raw;
+      }
+    })();
+
+    // hook
+    document.getElementById("hook").textContent =
+      (cover.hook || "SWIPE FOR MORE").toUpperCase();
+
+    // headline — auto-fit into the band between the kicker and the hook.
+    // Square 1080 leaves a tight text band, so we pick the largest font size
+    // (within a range) whose wrapped lines fit the available height, then
+    // bottom-anchor the block just above the hook. Deterministic: we measure
+    // with a hidden probe using the same font metrics.
+    const headlineEl = document.getElementById("headline");
+    const rawHeadline = String(cover.headline || "").toUpperCase().trim();
+    const words = rawHeadline.split(/\s+/);
+
+    // Available headline band: from just below the kicker (~792px) down to
+    // just above the hook block (hook sits at bottom:96 → ~940px top edge).
+    const BAND_TOP = 792;
+    const BAND_BOTTOM = 928;          // leave clearance above the hook
+    const BAND_HEIGHT = BAND_BOTTOM - BAND_TOP;   // ~136px... too tight for big type
+    // The headline can extend UP into the scrim (the scrim covers the lower
+    // media), so we allow it to grow upward: real usable height is generous.
+    const USABLE_BOTTOM = 936;        // hard floor (above hook)
+    const SIDE_PAD = 64;
+    const AVAIL_W = 1080 - SIDE_PAD * 2;
+
+    // candidate sizes, largest first
+    const SIZES = [86, 80, 74, 68, 62, 56, 50, 46];
+    const LH = 0.98;                  // line-height multiplier (matches CSS)
+
+    // hidden probe to measure wrapped line count + width at a given size
+    const probe = document.createElement("div");
+    probe.style.cssText =
+      "position:absolute;visibility:hidden;left:-9999px;top:0;" +
+      "font-family:var(--font-display);text-transform:uppercase;" +
+      `width:${AVAIL_W}px;letter-spacing:0.004em;line-height:${LH};`;
+    document.body.appendChild(probe);
+
+    function wrapLines(maxChars) {
+      const out = [];
+      let cur = "";
+      for (const w of words) {
+        if (cur && (cur.length + 1 + w.length) > maxChars) { out.push(cur); cur = w; }
+        else { cur = cur ? cur + " " + w : w; }
+      }
+      if (cur) out.push(cur);
+      return out;
+    }
+
+    // For each size, derive a char budget from average glyph width, wrap,
+    // verify no line overflows AVAIL_W, and that the block height fits.
+    let chosen = null;
+    for (const size of SIZES) {
+      // Anton avg glyph ~0.46em; chars-per-line budget:
+      const charBudget = Math.max(8, Math.floor(AVAIL_W / (size * 0.46)));
+      const lines = wrapLines(charBudget);
+      // measure widest line at this size
+      probe.style.fontSize = size + "px";
+      let widest = 0;
+      for (const ln of lines) {
+        probe.textContent = ln;
+        widest = Math.max(widest, probe.scrollWidth);
+      }
+      const blockH = lines.length * size * LH;
+      const topIfBottomAnchored = USABLE_BOTTOM - blockH;
+      if (widest <= AVAIL_W && topIfBottomAnchored >= BAND_TOP - 140) {
+        // fits width and doesn't push above the lower-media safe area
+        chosen = { size, lines, blockH, top: Math.max(BAND_TOP - 140, topIfBottomAnchored) };
+        break;
+      }
+    }
+    if (!chosen) {
+      // fallback: smallest size, accept whatever fits
+      const size = SIZES[SIZES.length - 1];
+      const charBudget = Math.max(8, Math.floor(AVAIL_W / (size * 0.46)));
+      const lines = wrapLines(charBudget);
+      const blockH = lines.length * size * LH;
+      chosen = { size, lines, blockH, top: Math.max(620, USABLE_BOTTOM - blockH) };
+    }
+    document.body.removeChild(probe);
+
+    // apply chosen size + bottom-anchored top
+    headlineEl.style.fontSize = chosen.size + "px";
+    headlineEl.style.top = Math.round(chosen.top) + "px";
+
+    // place the kicker rule just above the headline block
+    document.getElementById("kicker").style.top = Math.round(chosen.top - 60) + "px";
+
+    const lineInners = [];
+    for (const ln of chosen.lines) {
+      const lineEl = document.createElement("span");
+      lineEl.className = "line";
+      const inner = document.createElement("span");
+      inner.textContent = ln;
+      lineEl.appendChild(inner);
+      headlineEl.appendChild(lineEl);
+      lineInners.push(inner);
+    }
+
+    // dots
+    const dotsEl = document.getElementById("dots");
+    for (let i = 0; i < TOTAL; i++) {
+      const d = document.createElement("span");
+      d.className = "dot" + (i === 0 ? " is-active" : "");
+      dotsEl.appendChild(d);
+    }
+
+    // sync clip durations
+    document.querySelectorAll(".clip").forEach(el => el.setAttribute("data-duration", String(D)));
+    document.getElementById("stage").setAttribute("data-duration", String(D));
+
+    // ====================================================================
+    // 2. TIMELINE — broadcast-style orchestrated load
+    // ====================================================================
+    const tl = gsap.timeline({ paused: true });
+
+    // media: slow continuous Ken Burns push the entire duration
+    tl.fromTo("#media-img",
+      { scale: 1.0, y: 0 },
+      { scale: 1.1, y: -18, duration: D, ease: "none" }, 0);
+
+    // scrim is present from the first frame (no fade — it's structural)
+    tl.set("#scrim", { opacity: 1 }, 0);
+
+    // badge pops in
+    tl.fromTo("#badge",
+      { opacity: 0, scale: 0.6, rotation: -8 },
+      { opacity: 1, scale: 1, rotation: 0, duration: 0.7, ease: "back.out(1.7)" }, 0.35);
+
+    // arrow fades/slides in, then a gentle nudge loop
+    tl.fromTo("#next-arrow",
+      { opacity: 0, x: 24 },
+      { opacity: 1, x: 0, duration: 0.5, ease: "power3.out" }, 0.7);
+    const nudgeCycle = 1.6;
+    const nudgeReps = Math.max(0, Math.ceil((D - 1.4) / nudgeCycle) - 1);
+    tl.to("#next-arrow",
+      { x: 8, duration: nudgeCycle / 2, ease: "sine.inOut", repeat: nudgeReps * 2 + 1, yoyo: true }, 1.4);
+
+    // kicker: container appears, then both rules draw outward, label fades up
+    tl.set("#kicker", { opacity: 1 }, 0.9);
+    tl.to(["#rule-l", "#rule-r"], { scaleX: 1, duration: 0.7, ease: "power2.inOut" }, 0.9);
+    tl.fromTo("#kicker-label",
+      { opacity: 0, y: 8 },
+      { opacity: 1, y: 0, duration: 0.5, ease: "power2.out" }, 1.05);
+
+    // headline: each line slides up from behind its mask, staggered
+    tl.fromTo(lineInners,
+      { yPercent: 115 },
+      { yPercent: 0, duration: 0.62, ease: "power3.out", stagger: 0.11 }, 1.25);
+
+    // hook fades up, then a slow breathing pulse
+    tl.fromTo("#hook",
+      { opacity: 0, y: 12 },
+      { opacity: 1, y: 0, duration: 0.55, ease: "power2.out" }, 1.7);
+    const pulseCycle = 1.5;
+    const pulseReps = Math.max(0, Math.ceil((D - 2.3) / pulseCycle) - 1);
+    tl.to("#hook",
+      { opacity: 0.55, duration: pulseCycle, ease: "sine.inOut", repeat: pulseReps, yoyo: true }, 2.3);
+
+    // dots fade in
+    tl.fromTo("#dots", { opacity: 0 }, { opacity: 1, duration: 0.5, ease: "power1.out" }, 1.9);
+
+    // ====================================================================
+    // 3. REGISTER
+    // ====================================================================
+    window.__timelines = window.__timelines || {};
+    window.__timelines["carousel-cover"] = tl;
+
+    if (window.location.search.includes("preview=1")) tl.play();
+  </script>
+</body>
+</html>

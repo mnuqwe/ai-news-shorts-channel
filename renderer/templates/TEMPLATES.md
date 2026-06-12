@@ -1,7 +1,77 @@
 # Video Templates
 
-Available templates for the `make-video` and `make_simple_video` CLIs.
+Available templates for the `make-video`, `make_simple_video`, and `make_carousel` CLIs.
 Select via `template: "<name>"` in your config YAML or `--template <name>` on the command line.
+
+---
+
+## `carousel-cover`
+
+Instagram carousel cover — the scroll-stopping first slide, animated. "Broadcast dispatch" aesthetic with a heavy condensed headline. Driven by `scripts/make_carousel.py` (not the simple-video CLI).
+
+| Input | Required |
+|-------|----------|
+| Cover image (`slides_dir/01.png|jpg`) | Yes |
+| Music file | Yes |
+| TTS / Voiceover | No |
+| Auto-draft (Claude) | No |
+
+**Output:** `cover.mp4` — **1080×1080 square**, ~8s, with music bed. (Inner carousel slides 2-N are a future phase; the YAML schema already anticipates them.)
+
+**Layout zones (top → bottom):**
+- **Media** — full-bleed photo/video, slow Ken Burns push, top ~68%, slight broadcast contrast
+- **Brand badge** — circular logo (or wordmark) top-right of media
+- **Carousel arrow** — `›` chevron on the right edge with a gentle nudge loop
+- **Kicker rule** — brand name between two hairlines, trailing short token becomes a `[chip]` (e.g. `EVOLVING [AI]`)
+- **Headline** — heavy condensed caps (Anton), auto-fit to fill the band edge-to-edge over a dark gradient scrim, slides up line-by-line
+- **Hook** — "SWIPE FOR MORE" with a breathing pulse
+- **Dots** — carousel position indicator (count = `total_slides`)
+
+**Usage:**
+```bash
+.venv/bin/python scripts/make_carousel.py --config examples/carousel.yaml
+```
+
+```yaml
+# carousel.yaml — paths resolve relative to the config file
+slides_dir: ./carousel-slides    # folder with 01.png (cover); 02.. reserved for inner slides
+music: ./track.mp3
+duration: 8
+total_slides: 7
+brand:
+  name: "EVOLVING AI"            # trailing short token → [chip]
+  accent_color: "#2e7d5b"
+  logo: ./logo.png               # optional circular badge; omitted → wordmark
+cover:
+  headline: "THIS 22-YEAR-OLD GRADUATE STUDENT BUILT A PIRATE WEBSITE WITH 88 MILLION SCIENTIFIC PAPERS..."
+  hook: "SWIPE FOR MORE"
+```
+
+> Use a **clean subject photo** as `01.png` — the template overlays its own brand badge, so a photo with a logo already burned in will double up.
+
+---
+
+## `carousel-static`
+
+The frozen sibling of `carousel-cover` — identical layout (media, badge, kicker chyron, condensed headline, swipe hook, dots) with **no animation**. Same `scripts/make_carousel.py` orchestrator with `--static` (or `mode: static` in YAML).
+
+**Smart input detection (cover media = `slides_dir/01.*`):**
+
+| Input media | Output |
+|-------------|--------|
+| Image (`.png/.jpg`) | `cover.png` — a still 1080×1080 image, no audio |
+| Video (`.mp4/.mov`) | `cover.mp4` — video plays underneath, all overlays frozen, music optional |
+
+**Usage:**
+```bash
+# static still from an image
+.venv/bin/python scripts/make_carousel.py --config examples/carousel.yaml --static
+
+# or set it in the YAML
+# mode: static
+```
+
+Everything else (YAML schema, brand block, headline auto-fit, `[chip]` kicker) is identical to `carousel-cover`. Music is optional in static mode (only used when the media is a video).
 
 ---
 
