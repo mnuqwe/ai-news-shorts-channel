@@ -25,7 +25,8 @@ Instagram carousel cover — the scroll-stopping first slide, animated. "Broadca
 - **Kicker rule** — brand name between two hairlines, trailing short token becomes a `[chip]` (e.g. `EVOLVING [AI]`)
 - **Headline** — heavy condensed caps (Anton), auto-fit to fill the band edge-to-edge over a dark gradient scrim, slides up line-by-line
 - **Hook** — "SWIPE FOR MORE" with a breathing pulse
-- **Dots** — carousel position indicator (count = `total_slides`)
+
+(Instagram draws its own carousel dot indicator, so the template doesn't render one.)
 
 **Usage:**
 ```bash
@@ -37,7 +38,6 @@ Instagram carousel cover — the scroll-stopping first slide, animated. "Broadca
 slides_dir: ./carousel-slides    # folder with 01.png (cover); 02.. reserved for inner slides
 music: ./track.mp3
 duration: 8
-total_slides: 7
 brand:
   name: "EVOLVING AI"            # trailing short token → [chip]
   accent_color: "#2e7d5b"
@@ -53,7 +53,7 @@ cover:
 
 ## `carousel-static`
 
-The frozen sibling of `carousel-cover` — identical layout (media, badge, kicker chyron, condensed headline, swipe hook, dots) with **no animation**. Same `scripts/make_carousel.py` orchestrator with `--static` (or `mode: static` in YAML).
+The frozen sibling of `carousel-cover` — identical layout (media, badge, kicker chyron, condensed headline, swipe hook) with **no animation**. Same `scripts/make_carousel.py` orchestrator with `--static` (or `mode: static` in YAML).
 
 **Smart input detection (cover media = `slides_dir/01.*`):**
 

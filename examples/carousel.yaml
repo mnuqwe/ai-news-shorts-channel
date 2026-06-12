@@ -6,7 +6,6 @@
 slides_dir: ./carousel-slides    # holds 01.png (cover); 02.. for future inner slides
 music: "/Users/iamankit/Desktop/branchwise_voiceover.wav"
 duration: 8
-total_slides: 7
 
 brand:
   name: "EVOLVING AI"            # trailing short token renders as a [chip]: EVOLVING [AI]

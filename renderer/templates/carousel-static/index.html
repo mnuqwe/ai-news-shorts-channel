@@ -10,10 +10,9 @@
 
   1080x1080 square. Branding + content are YAML-driven via the post-data block:
     brand.name          — kicker text (trailing short token → [chip])
-    brand.accent_color   — arrow, dots, [AI] chip tint
+    brand.accent_color   — arrow + [AI] chip tint
     cover.headline       — the big condensed headline (auto-fit)
     cover.hook           — bottom hook ("SWIPE FOR MORE")
-    total_slides         — number of carousel dots
     assets.media         — image or video filename
     assets.media_is_video — bool; selects <video> vs <img>
 -->
@@ -155,24 +154,16 @@
     }
     .headline .line { display: block; }
 
-    /* ZONE 4 — HOOK + DOTS */
+    /* ZONE 4 — HOOK */
     .hook {
       position: absolute;
-      left: 0; right: 0; bottom: 96px;
+      left: 0; right: 0; bottom: 68px;
       z-index: 6; text-align: center;
       font-family: var(--font-ui);
       font-weight: 700; font-size: 26px;
       letter-spacing: 0.34em; text-transform: uppercase;
       color: rgba(246,244,239,0.92); padding-left: 0.34em;
     }
-    .dots {
-      position: absolute;
-      left: 0; right: 0; bottom: 56px;
-      z-index: 6;
-      display: flex; align-items: center; justify-content: center; gap: 13px;
-    }
-    .dots .dot { width: 10px; height: 10px; border-radius: 50%; background: rgba(246,244,239,0.34); }
-    .dots .dot.is-active { background: var(--accent); box-shadow: 0 0 0 3px rgba(46,125,91,0.28); }
   </style>
 </head>
 <body>
@@ -212,9 +203,8 @@
     <!-- ZONE 3: headline (lines injected by boot) -->
     <div id="headline" class="headline clip" data-start="0" data-duration="5" data-track-index="5"></div>
 
-    <!-- ZONE 4: hook + dots -->
+    <!-- ZONE 4: hook -->
     <div id="hook" class="hook clip" data-start="0" data-duration="5" data-track-index="6">SWIPE FOR MORE</div>
-    <div id="dots" class="dots clip" data-start="0" data-duration="5" data-track-index="7"></div>
 
     <script id="post-data" type="application/json">
 {
@@ -223,7 +213,6 @@
     "headline": "THIS 22-YEAR-OLD GRADUATE STUDENT BUILT A PIRATE WEBSITE WITH 88 MILLION SCIENTIFIC PAPERS. LAST MONTH, SHE TURNED IT INTO AN AI",
     "hook": "SWIPE FOR MORE"
   },
-  "total_slides": 7,
   "assets": { "media": "cover_media.png", "media_is_video": false, "logo": null },
   "render": { "width": 1080, "height": 1080, "fps": 30, "duration_sec": 5 }
 }
@@ -239,7 +228,6 @@
     const cover = POST.cover || {};
     const assets = POST.assets || {};
     const D = (POST.render && POST.render.duration_sec) || 5;
-    const TOTAL = Math.max(1, Math.min(20, POST.total_slides || 7));
 
     document.documentElement.style.setProperty("--accent", brand.accent_color || "#2e7d5b");
 
@@ -340,14 +328,6 @@
       lineEl.className = "line";
       lineEl.textContent = ln;
       headlineEl.appendChild(lineEl);
-    }
-
-    // dots
-    const dotsEl = document.getElementById("dots");
-    for (let i = 0; i < TOTAL; i++) {
-      const d = document.createElement("span");
-      d.className = "dot" + (i === 0 ? " is-active" : "");
-      dotsEl.appendChild(d);
     }
 
     // sync clip durations
