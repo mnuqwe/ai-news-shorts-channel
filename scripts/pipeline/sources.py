@@ -1,0 +1,332 @@
+from __future__ import annotations
+
+import hashlib
+import json
+import logging
+import threading
+import time
+from pathlib import Path
+
+from scripts.pipeline import Report  # the callback alias (DECISIONS D1: scripts. prefix)
+from scripts.pipeline.state import bucket_text_length
+
+# fetch_reddit.py lives in scripts/ (the parent package). Imported as a library
+# via the scripts. prefix per DECISIONS D1 — the repo root is on sys.path and
+# scripts/__init__.py makes `scripts` a real package. NO sys.path.insert shim,
+# so engine.py importing the same name gets the SAME module object.
+from scripts.fetch_reddit import fetch_post_playwright
+
+log = logging.getLogger("pipeline.sources")
+
+REPO_ROOT = Path(__file__).resolve().parents[2]   # .../ai-news-shorts-channel
+RAW_DIR = REPO_ROOT / "data" / "raw"
+
+# Black-box heartbeat cadence (spec §5.3, DECISIONS D10): while a blocking
+# Playwright scrape runs, emit a bare report() ~every 2s so the stall timer
+# stays fresh and a healthy scrape never shows "⚠ stalled?".
+HEARTBEAT_INTERVAL_SECONDS = 2.0
+
+
+# --- pure helpers --------------------------------------------------------
+
+def dedup_key(c: dict) -> str:
+    """Primary collapse key for the merged pool: url, else id, else ''."""
+    return c.get("url") or c.get("id") or ""
+
+
+def engagement_key(c: dict) -> tuple[int, int]:
+    """DESCENDING sort key. Primary: score; tiebreak: num_comments.
+
+    Coerces None / missing / str to int 0-or-value (RSS jsonl rows carry
+    score: null; the reddit scrape path carries score as a string). This is the
+    safety net that keeps the sort from comparing str vs int.
+    """
+    return (int(c.get("score") or 0), int(c.get("num_comments") or 0))
+
+
+def fallback_id(url: str) -> str:
+    """Stable id when a source lacks one."""
+    return hashlib.sha1(url.encode("utf-8")).hexdigest()[:12]
+
+
+# --- RSS source (read newest data/raw/<date>.jsonl, read-only) ----------
+
+def _normalize_rss_row(row: dict) -> dict:
+    """Normalize one data/raw/*.jsonl row into the candidate dict (CONTRACTS §2)."""
+    title = row.get("title") or ""
+    body = row.get("body") or ""
+    return {
+        "id": row.get("id") or "",
+        "source": "rss",
+        "source_handle": row.get("source_handle") or "",
+        "url": row.get("url") or "",
+        "title": title,
+        "body": body,
+        "author": row.get("author") or "",
+        "posted_at": row.get("posted_at") or "",
+        "score": int(row.get("score") or 0),
+        "num_comments": 0,
+        "media_type": "none",
+        "media_url": None,
+        "has_screenshot": False,
+        "text_length": bucket_text_length(title + body),
+        "tags": list(row.get("tags") or []),
+        "raw": row,
+    }
+
+
+def _newest_jsonl(raw_dir: Path) -> Path | None:
+    """Return the lexicographically-last <date>.jsonl in raw_dir, or None.
+
+    Filenames are YYYY-MM-DD.jsonl so lexical sort == chronological sort.
+    """
+    if not raw_dir.is_dir():
+        return None
+    files = sorted(raw_dir.glob("*.jsonl"))
+    return files[-1] if files else None
+
+
+def read_rss(report: Report) -> list[dict]:
+    """Read the NEWEST existing data/raw/<YYYY-MM-DD>.jsonl (one JSON object per
+    line) and normalize each row to a candidate. Does NOT run ingest.py. Returns
+    [] if no jsonl files exist."""
+    newest = _newest_jsonl(RAW_DIR)
+    if newest is None:
+        report("discover", "no RSS data/raw/*.jsonl found", None)
+        return []
+    report("discover", f"reading {newest.name}…", None)
+    out: list[dict] = []
+    for line in newest.read_text(encoding="utf-8").splitlines():
+        line = line.strip()
+        if not line:
+            continue
+        try:
+            row = json.loads(line)
+        except json.JSONDecodeError:
+            log.warning("skipping malformed jsonl line in %s", newest.name)
+            continue
+        if isinstance(row, dict):
+            out.append(_normalize_rss_row(row))
+    report("discover", f"read {len(out)} from {newest.name}", None)
+    return out
+
+
+# --- reddit + url normalizers --------------------------------------------
+
+def _reddit_media_type(attrs: dict) -> str:
+    """Map reddit shreddit / fetch attrs to media_type ("video"|"image"|"none")."""
+    if attrs.get("is_video"):
+        return "video"
+    if attrs.get("media_url") or attrs.get("gallery_urls"):
+        return "image"
+    return "none"
+
+
+def _normalize_reddit_post(attrs: dict) -> dict:
+    """Normalize SCRAPE-path reddit attrs into a candidate (issue major #3).
+
+    `attrs` is the dict read_reddit hand-builds from the shreddit-post regex:
+    post-title, subreddit, author, score (STRING), num_comments (STRING),
+    is_video, media_url, gallery_urls, permalink. Do NOT pass a
+    fetch_post_playwright dict here — that goes through _normalize_url_fetch.
+    """
+    title = attrs.get("post-title") or ""
+    body = attrs.get("selftext") or ""
+    subreddit = attrs.get("subreddit") or ""
+    permalink = attrs.get("permalink") or ""
+    media_type = _reddit_media_type(attrs)
+    has_screenshot = bool(attrs.get("_screenshot_bytes"))
+    return {
+        "id": attrs.get("id") or fallback_id(permalink or title),
+        "source": "reddit",
+        "source_handle": f"r/{subreddit}" if subreddit else "reddit",
+        "url": f"https://www.reddit.com{permalink}" if permalink else "",
+        "title": title,
+        "body": body,
+        "author": attrs.get("author") or "",
+        "posted_at": attrs.get("posted_at") or "",
+        "score": int(attrs.get("score") or 0),         # string -> int
+        "num_comments": int(attrs.get("num_comments") or 0),
+        "media_type": media_type,
+        "media_url": attrs.get("media_url") or None,
+        "has_screenshot": has_screenshot,
+        "text_length": bucket_text_length(title + body),
+        "tags": list(attrs.get("tags") or []),
+        "raw": attrs,
+    }
+
+
+def _normalize_url_fetch(fetch: dict, url: str) -> dict:
+    """Normalize FETCH-dict path: a single fetch_post_playwright(url) dict into a
+    candidate (issue major #3). Reads `title`/`selftext` and ALREADY-INT
+    score/num_comments. Pops `_screenshot_bytes` (raw bytes, not JSON
+    serializable) before storing the raw passthrough; records its presence in
+    `has_screenshot`.
+    """
+    raw = dict(fetch)
+    screenshot_bytes = raw.pop("_screenshot_bytes", None)
+    title = raw.get("title") or ""
+    body = raw.get("selftext") or ""
+    media_type = _reddit_media_type(raw)
+    return {
+        "id": fallback_id(url),
+        "source": "url",
+        "source_handle": "url",
+        "url": url,
+        "title": title,
+        "body": body,
+        "author": raw.get("author") or "",
+        "posted_at": raw.get("posted_at") or "",
+        "score": int(raw.get("score") or 0),
+        "num_comments": int(raw.get("num_comments") or 0),
+        "media_type": media_type,
+        "media_url": raw.get("media_url") or None,   # "" -> None for text posts
+        "has_screenshot": bool(screenshot_bytes),
+        "text_length": bucket_text_length(title + body),
+        "tags": [],
+        "raw": raw,
+    }
+
+
+def read_url(url: str, report: Report) -> list[dict]:
+    """Single fetch_reddit.fetch_post_playwright(url) -> [candidate] (length 0 or 1).
+    Pops `_screenshot_bytes` from the fetch dict before normalizing."""
+    report("discover", f"fetching {url}…", None)
+    fetch = fetch_post_playwright(url)
+    if not fetch:
+        report("discover", f"no post found at {url}", None)
+        return []
+    return [_normalize_url_fetch(fetch, url)]
+
+
+# --- reddit source (Playwright scrape with black-box heartbeat) ----------
+
+def _heartbeat(report: Report, stop_event: threading.Event, label: str) -> None:
+    """Emit a bare report("discover", label, None) ~every 2s until stop_event is
+    set. Runs on a daemon thread alongside the blocking Playwright work so the
+    stall timer stays fresh (spec §5.3). Uses Event.wait(timeout) as the sleep
+    so stopping is immediate and testable with a fake event."""
+    while not stop_event.wait(HEARTBEAT_INTERVAL_SECONDS):
+        report("discover", label, None)
+
+
+def _scrape_subreddit(name: str, report: Report) -> list[dict]:
+    """Load one subreddit's /hot/ page (blocking) under a 2s heartbeat, parse
+    shreddit-post tags, and return candidates. Returns [] on network/timeout."""
+    import re
+
+    from playwright.sync_api import sync_playwright
+
+    handle = f"r/{name}"
+    label = f"scanning {handle}…"
+    report("discover", label, None)
+
+    stop = threading.Event()
+    hb = threading.Thread(
+        target=_heartbeat, args=(report, stop, label), daemon=True
+    )
+    hb.start()
+    html = ""
+    try:
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            ctx = browser.new_context()
+            page = ctx.new_page()
+            try:
+                page.goto(
+                    f"https://www.reddit.com/r/{name}/hot/",
+                    wait_until="domcontentloaded",
+                    timeout=20000,
+                )
+                page.wait_for_timeout(3000)
+                html = page.content()
+            except Exception as e:  # network/timeout — skip this sub, keep going
+                log.warning("failed to load %s: %s", handle, e)
+                html = ""
+            browser.close()
+    finally:
+        stop.set()           # stop the heartbeat no matter what
+        hb.join(timeout=5)
+
+    out: list[dict] = []
+    for tag in re.findall(r"<shreddit-post[^>]+>", html):
+        attrs = dict(re.findall(r'([\w-]+)="([^"]*?)"', tag))
+        title = attrs.get("post-title", "")
+        if not title:
+            continue
+        out.append(
+            _normalize_reddit_post(
+                {
+                    "post-title": title,
+                    "subreddit": attrs.get("subreddit", name),
+                    "author": attrs.get("author", ""),
+                    "score": attrs.get("score", "0"),          # STRING (scrape path)
+                    "num_comments": attrs.get("comment-count", "0"),
+                    "is_video": "is-video-post" in tag
+                    or attrs.get("post-type") == "video",
+                    "media_url": None,
+                    "gallery_urls": [],
+                    "permalink": attrs.get("permalink", ""),
+                }
+            )
+        )
+    report("discover", f"{handle}: {len(out)} so far", None)
+    return out
+
+
+def read_reddit(subreddits: list[str], report: Report) -> list[dict]:
+    """Playwright scrape of each subreddit -> list[candidate]. Black-box stage:
+    one report() per sub plus a ~2s heartbeat during the blocking page load
+    (spec §5.3); pct stays None. (mirrors current autopilot.discover_posts
+    shreddit-post extraction)."""
+    out: list[dict] = []
+    for sub in subreddits:
+        name = sub[2:] if sub.startswith("r/") else sub
+        out.extend(_scrape_subreddit(name, report))
+        time.sleep(1)
+    return out
+
+
+# --- merge / dedup / sort + top-level discover ---------------------------
+
+def _merge_dedup_sort(candidates: list[dict]) -> list[dict]:
+    """Collapse by dedup_key (keep higher engagement on collision), then sort
+    DESCENDING by engagement_key. Empty-string keys are never merged together.
+    """
+    best: dict[str, dict] = {}
+    no_key: list[dict] = []
+    for c in candidates:
+        k = dedup_key(c)
+        if not k:
+            no_key.append(c)
+            continue
+        existing = best.get(k)
+        if existing is None or engagement_key(c) > engagement_key(existing):
+            best[k] = c
+    pool = list(best.values()) + no_key
+    pool.sort(key=engagement_key, reverse=True)
+    return pool
+
+
+def discover(sources: dict, report: Report) -> list[dict]:
+    """Pull candidates from all enabled sources into one ranked pool.
+
+    sources schema (from Screen 1):
+        {
+          "reddit_subs": list[str],   # e.g. ["r/LocalLLaMA"]; [] = skip
+          "rss_feeds":   bool,        # True = read latest data/raw/*.jsonl
+          "pasted_url":  str | None,  # single URL to fetch, or None
+        }
+    """
+    pool: list[dict] = []
+    reddit_subs = sources.get("reddit_subs") or []
+    if reddit_subs:
+        pool.extend(read_reddit(reddit_subs, report))
+    if sources.get("rss_feeds"):
+        pool.extend(read_rss(report))
+    pasted_url = sources.get("pasted_url")
+    if pasted_url:
+        pool.extend(read_url(pasted_url, report))
+    pool = _merge_dedup_sort(pool)
+    report("discover", f"found {len(pool)} candidates", 1.0)
+    return pool
