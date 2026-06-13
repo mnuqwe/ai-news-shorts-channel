@@ -184,3 +184,56 @@ def test_load_templates_one_bad_one_good_keeps_the_good(tmp_path):
     templates = load_templates(tmp_path)
 
     assert [t.name for t in templates] == ["news-reel"]
+
+
+# Repo root = two levels up from this test file (tests/ -> repo root).
+_REPO_ROOT = Path(__file__).resolve().parents[1]
+_TEMPLATES_DIR = _REPO_ROOT / "renderer" / "templates"
+
+# Canonical mapping from contracts §8 / DECISIONS D7 (8 templates, NOT 9).
+_EXPECTED = {
+    "carousel-cover": ("carousel", "make_carousel.py", "cover"),
+    "carousel-static": ("carousel", "make_carousel.py", "static"),
+    "carousel-slide": ("carousel", "make_carousel.py", "slide"),
+    "carousel-screenshot": ("carousel", "make_carousel.py", "screenshot"),
+    "diy-style": ("video", "make_video.py", None),
+    "news-reel": ("video", "make_video.py", None),
+    "simple-fade": ("video", "make_simple_video.py", None),
+    "tweet-frame": ("video", "make_simple_video.py", None),
+}
+
+
+def test_all_eight_real_templates_load():
+    from scripts.pipeline.registry import load_templates
+
+    templates = load_templates(_TEMPLATES_DIR)
+    by_name = {t.name: t for t in templates}
+
+    # Exactly the 8 expected templates, no more, no fewer.
+    assert set(by_name) == set(_EXPECTED), (
+        f"loaded {sorted(by_name)} != expected {sorted(_EXPECTED)}"
+    )
+
+    for name, (kind, orchestrator, carousel_kind) in _EXPECTED.items():
+        t = by_name[name]
+        assert t.kind == kind, f"{name}: kind {t.kind!r} != {kind!r}"
+        assert t.orchestrator == orchestrator, (
+            f"{name}: orchestrator {t.orchestrator!r} != {orchestrator!r}"
+        )
+        assert t.carousel_kind == carousel_kind, (
+            f"{name}: carousel_kind {t.carousel_kind!r} != {carousel_kind!r}"
+        )
+
+    # All video templates are vertical; carousels offer all three ratios.
+    for name in ("diy-style", "news-reel", "simple-fade", "tweet-frame"):
+        assert by_name[name].ratios == ["vertical"], f"{name} ratios"
+    for name in ("carousel-cover", "carousel-static", "carousel-slide", "carousel-screenshot"):
+        assert by_name[name].ratios == ["square", "portrait", "vertical"], f"{name} ratios"
+
+
+def test_real_templates_sorted_by_name():
+    from scripts.pipeline.registry import load_templates
+
+    templates = load_templates(_TEMPLATES_DIR)
+    names = [t.name for t in templates]
+    assert names == sorted(names)
