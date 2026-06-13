@@ -431,4 +431,40 @@ platform: both
    ```
 4. Use any fields you need, ignore the rest.
 5. **Update this file** with your new template's documentation — and it MUST include a complete, copy-pasteable example YAML config block (every template section above has one).
-6. No Python changes needed — the CLI auto-discovers templates from this directory.
+6. **Create `renderer/templates/<name>/template.yaml`** — the machine-readable registry sidecar (see below).
+7. No Python changes needed — the CLI auto-discovers templates from this directory.
+
+---
+
+## Machine-readable registry
+
+Every template folder **must** contain a `template.yaml` sidecar alongside `index.html`. This file is read by `scripts/pipeline/registry.py` (`load_templates()`) and drives the Autopilot TUI's template picker — a template without it is invisible to the pipeline.
+
+Required fields:
+
+```yaml
+# renderer/templates/<name>/template.yaml
+name: "<name>"            # must match the folder name exactly
+kind: "carousel"          # "carousel" | "video"
+orchestrator: "make_carousel.py"  # "make_carousel.py" | "make_video.py" | "make_simple_video.py"
+ratios:                   # list of supported aspect ratios
+  - square
+  - portrait
+  - vertical
+fits:                     # content types this template handles well
+  image: true
+  video: false
+  text_only: false
+inputs:                   # which inputs the orchestrator requires
+  music: true
+  tts: false
+  auto_draft: false
+```
+
+Optional fields (used by `carousel` kind only):
+
+```yaml
+carousel_kind: "cover"    # "cover" | "static" | "slide" | "screenshot"
+```
+
+`load_templates()` globs `renderer/templates/*/template.yaml` and returns a list of `Template` dataclass instances. Templates that lack `template.yaml` (or have a malformed one) are silently skipped with a log warning.
