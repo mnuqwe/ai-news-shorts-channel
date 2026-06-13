@@ -1,0 +1,37 @@
+"""RunState — the TUI-owned model shared across screens.
+
+Holds the chosen sources, the discovered candidate pool, the queue of ItemState
+objects, and a one-time-cached registry of Template objects (loaded once at app
+startup so Screen 3 and the production worker never re-glob renderer/templates/
+per item). Pure data + a couple of helpers; imports no textual.
+"""
+from __future__ import annotations
+
+from dataclasses import dataclass, field
+
+from scripts.pipeline.registry import Template
+from scripts.pipeline.state import ItemState
+
+
+def _default_sources() -> dict:
+    return {"reddit_subs": [], "rss_feeds": False, "pasted_url": None}
+
+
+@dataclass
+class RunState:
+    sources: dict = field(default_factory=_default_sources)
+    candidates: list[dict] = field(default_factory=list)
+    queue: list[ItemState] = field(default_factory=list)
+    templates: list[Template] = field(default_factory=list)
+
+    def queue_from_candidates(self, indices: list[int]) -> None:
+        """Build the queue from selected candidate-pool indices (in order).
+
+        Out-of-range indices are ignored. Each selected candidate becomes a
+        fresh ItemState in stage 'queued'.
+        """
+        self.queue = [
+            ItemState(candidate=self.candidates[i])
+            for i in indices
+            if 0 <= i < len(self.candidates)
+        ]
