@@ -328,3 +328,34 @@ def test_rank_templates_api_error_degrades_to_fallback(monkeypatch):
     # graceful: identical to the deterministic fallback despite the key being set
     assert out == _fallback_scores(cand, [a], "carousel")
     assert out[0]["score"] == 5.0
+
+
+def test_filter_then_rank_pipeline_offline(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    # a video template (wrong kind), a media-needing carousel (post has media),
+    # and a media-needing carousel for a media-less post variant.
+    video = _tpl("diy-style", "video")
+    cover = _tpl("carousel-cover", "carousel", media=["image"], text_length=["short"])
+    slide = _tpl(
+        "carousel-slide",
+        "carousel",
+        needs_media=True,
+        media=["image"],
+        text_length=["short"],
+    )
+    cand = _candidate(media_type="image", text_length="short", has_screenshot=False)
+
+    eligible, rejected = hard_filter(cand, [video, cover, slide], "carousel")
+    assert [t.name for t in eligible] == ["carousel-cover", "carousel-slide"]
+    assert [t.name for t, _ in rejected] == ["diy-style"]
+
+    rep = _Recorder()
+    ranked = rank_templates(cand, eligible, "carousel", rep)
+
+    ranked_names = {r["template"] for r in ranked}
+    # the rejected video template is never ranked
+    assert "diy-style" not in ranked_names
+    assert ranked_names == {"carousel-cover", "carousel-slide"}
+    # both full matches score 5.0; registry order breaks the tie
+    assert [r["template"] for r in ranked] == ["carousel-cover", "carousel-slide"]
+    assert all(r["score"] == 5.0 for r in ranked)
