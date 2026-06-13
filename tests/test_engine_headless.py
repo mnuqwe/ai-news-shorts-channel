@@ -31,3 +31,55 @@ def test_discover_delegates_to_sources(monkeypatch):
     assert out == [{"id": "x"}]
     assert seen["sources"] == {"reddit_subs": ["r/LocalLLaMA"]}
     assert seen["report"] is print
+
+
+import json
+
+
+def test_item_output_dir_uses_candidate_id(tmp_path, monkeypatch):
+    monkeypatch.setattr(engine, "AUTOPILOT_OUT", tmp_path)
+    d = engine._item_output_dir({"id": "abc123"})
+    assert d == tmp_path / "abc123"
+    assert d.is_dir()
+
+
+def test_item_output_dir_falls_back_to_url_hash(tmp_path, monkeypatch):
+    monkeypatch.setattr(engine, "AUTOPILOT_OUT", tmp_path)
+    d = engine._item_output_dir({"url": "https://x.com/post/1"})
+    # sha1(url)[:12] from sources.fallback_id
+    assert d.parent == tmp_path
+    assert len(d.name) == 12
+
+
+def test_enrich_fetches_and_writes_post_json(tmp_path, monkeypatch):
+    monkeypatch.setattr(engine, "AUTOPILOT_OUT", tmp_path)
+
+    def fake_fetch(url):
+        return {
+            "title": "Hello",
+            "selftext": "Body text",
+            "permalink": "/r/x/comments/abc123/hi/",
+            "is_video": False,
+            "is_gallery": False,
+            "media_url": "",
+            "gallery_urls": [],
+            "_screenshot_bytes": b"PNGBYTES",
+        }
+
+    monkeypatch.setattr(engine, "fetch_post_playwright", fake_fetch)
+    # stub later stages so this test only exercises the fetch slice
+    monkeypatch.setattr(engine, "_download_media", lambda fp, od, rep, warnings=None: None)
+    monkeypatch.setattr(engine, "_draft", lambda c, fp, rep: {"hook": "h"})
+
+    stages = []
+    c = {"id": "abc123", "url": "https://reddit.com/r/x/comments/abc123/hi/",
+         "title": "Hello", "body": "Body text"}
+    out = engine.enrich(c, "carousel", lambda s, m, p=None: stages.append((s, m, p)))
+
+    out_dir = tmp_path / "abc123"
+    assert out["screenshot"] == str(out_dir / "screenshot.png")
+    assert (out_dir / "screenshot.png").read_bytes() == b"PNGBYTES"
+    saved = json.loads((out_dir / "post.json").read_text())
+    assert saved["title"] == "Hello"
+    assert "_screenshot_bytes" not in saved  # popped before serialization
+    assert ("enrich", "fetching post…", 0.2) in stages
