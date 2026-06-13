@@ -135,3 +135,34 @@ def test_download_media_video_failure_is_warning(tmp_path, monkeypatch):
     path = engine._download_media(full_post, out_dir, print, warnings=warnings)
     assert path is None
     assert warnings == ["video couldn't download — used screenshot"]
+
+
+def test_draft_success(monkeypatch):
+    seen = {}
+
+    def fake_draft(topic, text=None):
+        seen["topic"] = topic
+        seen["text"] = text
+        return {"hook": "BIG NEWS", "headline": "X"}
+
+    monkeypatch.setattr(engine, "draft_from_topic", fake_draft)
+    stages = []
+    candidate = {"title": "New model drops", "body": "details here"}
+    full_post = {"selftext": "long body", "subreddit": "LocalLLaMA"}
+    draft = engine._draft(candidate, full_post,
+                          lambda s, m, p=None: stages.append((s, m, p)))
+    assert draft == {"hook": "BIG NEWS", "headline": "X"}
+    assert "New model drops" in seen["topic"]
+    assert ("enrich", "drafting copy…", 0.8) in stages
+
+
+def test_draft_failure_returns_fallback(monkeypatch):
+    def boom(topic, text=None):
+        raise RuntimeError("no api key")
+
+    monkeypatch.setattr(engine, "draft_from_topic", boom)
+    candidate = {"title": "A long enough title for fallback", "body": ""}
+    draft = engine._draft(candidate, {}, print)
+    assert draft["hook"] == "A long enough title for fallback"[:60]
+    assert draft["headline"] == "A long enough title for fallback"[:30]
+    assert "error" in draft
