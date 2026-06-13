@@ -166,6 +166,11 @@ class AutopilotApp(App):
                 report = make_report(item)
                 try:
                     self.engine.enrich(item.candidate, item.format, report)
+                    # Merge enrich-produced warnings into ItemState so the
+                    # Results screen can surface them (e.g. video DL failure).
+                    for w in item.candidate.get("warnings", []):
+                        if w not in item.warnings:
+                            item.warnings.append(w)
                     template = self._resolve_template(item.template)
                     # ratio lives on item.candidate["ratio"] (set in
                     # setup_confirmed); produce() reads it from the candidate.
@@ -174,7 +179,11 @@ class AutopilotApp(App):
                         cancel_event=cancel_event,
                     )
                     item.output_dir = str(out)
-                    report("done", "done", 1.0)
+                    # Ensure stage is "done" even when the engine stub doesn't
+                    # emit report("done", ...) — the real engine does, but tests
+                    # use minimal stubs that may not.
+                    if item.stage != "done":
+                        item.stage = "done"
                 except self.engine.CancelledError:
                     # Cancellation already flipped the item to 'cancelled' (D8).
                     if item.stage != "cancelled":

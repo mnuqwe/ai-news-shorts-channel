@@ -59,7 +59,10 @@ class ResultsScreen(Screen):
         if not item.output_dir:
             return
         opener = "open" if sys.platform == "darwin" else "xdg-open"
-        subprocess.Popen([opener, item.output_dir])
+        try:
+            subprocess.Popen([opener, item.output_dir])
+        except Exception:  # noqa: BLE001 — missing opener or stale path; never crash UI
+            self.notify(f"Could not open: {item.output_dir}", severity="warning")
 
     def action_quit(self) -> None:
         self.app.exit()
