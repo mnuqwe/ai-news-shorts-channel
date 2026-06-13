@@ -10,7 +10,7 @@ from .registry import Template
 
 log = logging.getLogger("pipeline.ranking")
 
-RANK_MODEL = "claude-sonnet-4-5-20250514"   # same model id as auto_draft.py
+RANK_MODEL = "claude-sonnet-4-5"   # same model id as auto_draft.py
 
 RANK_TEMPLATES_TOOL: dict[str, Any] = {
     "name": "rank_templates",
@@ -179,7 +179,7 @@ def rank_templates(
 
     if rankings:
         top = rankings[0]
-        report("rank", f"ranked: {top['template']} ({top['score']})", 1.0)
+        report("rank", f"ranked: {top['template']} ({top['score']:.1f})", 1.0)
     else:
         report("rank", "ranked: (none eligible)", 1.0)
     return rankings

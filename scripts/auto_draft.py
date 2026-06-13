@@ -150,7 +150,7 @@ def draft_from_api(topic: str, text: str | None = None) -> dict[str, Any]:
              len(topic), len(text or ""))
 
     resp = client.messages.create(
-        model="claude-sonnet-4-5-20250514",
+        model="claude-sonnet-4-5",
         max_tokens=1500,
         system=system_prompt,
         tools=[EMIT_VIDEO_DRAFT_TOOL],

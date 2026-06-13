@@ -3,8 +3,6 @@ from __future__ import annotations
 
 from pathlib import Path
 
-import pytest
-
 from scripts.pipeline.ranking import (
     RANK_TEMPLATES_TOOL,
     _build_rank_prompt,
@@ -304,7 +302,7 @@ def test_rank_templates_api_path_returns_model_rankings(monkeypatch):
     assert out[0]["reason"] == "swipeable"
     # the forced-tool call shape was used
     kwargs = _FakeAnthropic.last_instance.messages.create_kwargs
-    assert kwargs["model"] == "claude-sonnet-4-5-20250514"
+    assert kwargs["model"] == "claude-sonnet-4-5"
     assert kwargs["tool_choice"] == {"type": "tool", "name": "rank_templates"}
     # final report reflects the model's top pick
     assert rep.calls[-1] == ("rank", "ranked: carousel-slide (4.0)", 1.0)
