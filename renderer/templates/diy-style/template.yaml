@@ -3,10 +3,10 @@ kind: video
 orchestrator: make_video.py
 ratios: [vertical]
 fits:
-  media: [image, none]
+  media: [image]
   text_length: [medium, long]
   best_for: "premium explainer breakdown with a screenshot card + narration"
 inputs:
-  needs_media: false
+  needs_media: true
   needs_tts: true
   multi_slide: false
