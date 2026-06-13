@@ -174,3 +174,154 @@ def test_read_rss_empty_when_no_files(tmp_path, monkeypatch):
     monkeypatch.setattr(sources_mod, "RAW_DIR", tmp_path)
     report, _ = _capturing_report()
     assert read_rss(report) == []
+
+
+from scripts.pipeline.sources import (  # noqa: E402
+    _normalize_reddit_post,
+    _normalize_url_fetch,
+    read_url,
+)
+
+
+def test_normalize_reddit_video_post():
+    # SCRAPE-path shape: post-title/subreddit + STRING score (as read_reddit builds it).
+    attrs = {
+        "post-title": "Cool demo",
+        "subreddit": "LocalLLaMA",
+        "author": "someone",
+        "score": "321",
+        "num_comments": "44",
+        "is_video": True,
+        "media_url": None,
+        "gallery_urls": [],
+        "permalink": "/r/LocalLLaMA/comments/abc/cool/",
+    }
+    c = _normalize_reddit_post(attrs)
+    assert c["source"] == "reddit"
+    assert c["source_handle"] == "r/LocalLLaMA"
+    assert c["title"] == "Cool demo"
+    assert c["score"] == 321              # string coerced to int
+    assert c["num_comments"] == 44
+    assert c["media_type"] == "video"
+    assert c["url"] == "https://www.reddit.com/r/LocalLLaMA/comments/abc/cool/"
+    assert c["raw"] == attrs
+
+
+def test_normalize_reddit_image_post():
+    attrs = {
+        "post-title": "A picture",
+        "subreddit": "art",
+        "score": "10",
+        "media_url": "https://i.redd.it/x.jpg",
+        "permalink": "/r/art/comments/p/",
+    }
+    c = _normalize_reddit_post(attrs)
+    assert c["media_type"] == "image"
+    assert c["media_url"] == "https://i.redd.it/x.jpg"
+
+
+def test_normalize_reddit_gallery_is_image():
+    attrs = {
+        "post-title": "gallery",
+        "subreddit": "pics",
+        "gallery_urls": ["https://i.redd.it/a.jpg", "https://i.redd.it/b.jpg"],
+        "permalink": "/r/pics/comments/g/",
+    }
+    c = _normalize_reddit_post(attrs)
+    assert c["media_type"] == "image"
+
+
+def test_normalize_reddit_text_post_is_none():
+    attrs = {
+        "post-title": "just text",
+        "subreddit": "AskReddit",
+        "permalink": "/r/AskReddit/comments/t/",
+    }
+    c = _normalize_reddit_post(attrs)
+    assert c["media_type"] == "none"
+    assert c["media_url"] is None
+    assert c["has_screenshot"] is False
+
+
+def test_normalize_url_fetch_pops_screenshot_bytes_and_sets_id():
+    # FETCH-dict shape: title/selftext + INT score (as fetch_post_playwright returns).
+    fetch = {
+        "title": "Tweet headline",
+        "selftext": "the body",
+        "author": "user",
+        "subreddit": "",
+        "score": 0,
+        "num_comments": 0,
+        "is_video": False,
+        "is_gallery": False,
+        "media_url": "",
+        "gallery_urls": [],
+        "permalink": "/r/x/comments/y/",
+        "_screenshot_bytes": b"PNGDATA",
+    }
+    url = "https://x.com/foo/status/1"
+    c = _normalize_url_fetch(fetch, url)
+    from scripts.pipeline.sources import fallback_id
+
+    assert c["id"] == fallback_id(url)
+    assert c["source"] == "url"
+    assert c["source_handle"] == "url"
+    assert c["url"] == url
+    assert c["title"] == "Tweet headline"
+    assert c["body"] == "the body"
+    assert c["has_screenshot"] is True
+    # screenshot bytes must be popped from the raw passthrough (not JSON-serializable)
+    assert "_screenshot_bytes" not in c["raw"]
+
+
+def test_normalize_url_fetch_text_post_media_url_empty_string_to_none():
+    # fetch dict media_url is "" for text posts -> normalize to None.
+    fetch = {
+        "title": "t",
+        "selftext": "",
+        "is_video": False,
+        "is_gallery": False,
+        "media_url": "",
+        "gallery_urls": [],
+        "score": 3,
+        "num_comments": 1,
+    }
+    c = _normalize_url_fetch(fetch, "https://example.com/p")
+    assert c["media_type"] == "none"
+    assert c["media_url"] is None
+    assert c["score"] == 3
+
+
+def test_read_url_returns_single_candidate(monkeypatch):
+    import scripts.pipeline.sources as sources_mod
+
+    fake_fetch = {
+        "title": "T",
+        "selftext": "B",
+        "author": "a",
+        "subreddit": "",
+        "score": 7,
+        "num_comments": 2,
+        "is_video": False,
+        "is_gallery": False,
+        "media_url": "",
+        "gallery_urls": [],
+        "permalink": "",
+        "_screenshot_bytes": None,
+    }
+    monkeypatch.setattr(
+        sources_mod, "fetch_post_playwright", lambda u: dict(fake_fetch)
+    )
+    report, calls = _capturing_report()
+    out = read_url("https://example.com/post", report)
+    assert len(out) == 1
+    assert out[0]["source"] == "url"
+    assert out[0]["score"] == 7
+
+
+def test_read_url_empty_on_failed_fetch(monkeypatch):
+    import scripts.pipeline.sources as sources_mod
+
+    monkeypatch.setattr(sources_mod, "fetch_post_playwright", lambda u: {})
+    report, _ = _capturing_report()
+    assert read_url("https://example.com/post", report) == []
