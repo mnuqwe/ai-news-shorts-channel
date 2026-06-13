@@ -5,7 +5,12 @@ from pathlib import Path
 
 import pytest
 
-from scripts.pipeline.ranking import _fallback_scores, hard_filter
+from scripts.pipeline.ranking import (
+    RANK_TEMPLATES_TOOL,
+    _build_rank_prompt,
+    _fallback_scores,
+    hard_filter,
+)
 from scripts.pipeline.registry import Template, TemplateFits, TemplateInputs
 
 
@@ -150,3 +155,40 @@ def test_fallback_sorted_descending_stable_on_ties():
     out = _fallback_scores(cand, [a, b, c], "carousel")
     assert [r["template"] for r in out] == ["a", "c", "b"]
     assert [r["score"] for r in out] == [5.0, 5.0, 3.0]
+
+
+def test_rank_tool_schema_shape():
+    assert RANK_TEMPLATES_TOOL["name"] == "rank_templates"
+    schema = RANK_TEMPLATES_TOOL["input_schema"]
+    assert schema["required"] == ["rankings"]
+    item = schema["properties"]["rankings"]["items"]
+    assert item["required"] == ["template", "score", "reason"]
+    score = item["properties"]["score"]
+    assert score["type"] == "number"
+    assert score["minimum"] == 0
+    assert score["maximum"] == 5
+
+
+def test_build_rank_prompt_lists_templates_and_signals():
+    a = _tpl("carousel-cover", "carousel", media=["image"], text_length=["short"])
+    b = _tpl("carousel-slide", "carousel", media=["video"], text_length=["medium"])
+    cand = _candidate(
+        title="Big model drop",
+        media_type="image",
+        text_length="short",
+        has_screenshot=True,
+        score=321,
+        num_comments=44,
+        source_handle="r/LocalLLaMA",
+    )
+    prompt = _build_rank_prompt(cand, [a, b], "carousel")
+    # every eligible template name appears
+    assert "carousel-cover" in prompt
+    assert "carousel-slide" in prompt
+    # the chosen format and the post's signals are present
+    assert "carousel" in prompt
+    assert "Big model drop" in prompt
+    assert "image" in prompt
+    assert "short" in prompt
+    assert "r/LocalLLaMA" in prompt
+    assert "321" in prompt
