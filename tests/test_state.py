@@ -71,3 +71,79 @@ def test_deep_stall():
 )
 def test_badge_kind_bands(idle, expected_kind):
     assert stall_badge(idle)[0] == expected_kind
+
+
+from scripts.pipeline.state import (  # noqa: E402
+    STAGES,
+    ItemState,
+    bucket_text_length,
+)
+
+
+def test_stages_tuple_exact_order():
+    assert STAGES == (
+        "queued",
+        "rank",
+        "enrich",
+        "produce",
+        "done",
+        "error",
+        "cancelled",
+    )
+
+
+def test_itemstate_minimal_construction_defaults():
+    c = {"id": "abc", "title": "Hello"}
+    item = ItemState(candidate=c)
+    assert item.candidate is c
+    assert item.format is None
+    assert item.template is None
+    assert item.stage == "queued"
+    assert item.message == ""
+    assert item.pct is None
+    assert item.last_update == 0.0
+    assert item.output_dir is None
+    assert item.warnings == []
+
+
+def test_itemstate_warnings_are_independent_lists():
+    a = ItemState(candidate={})
+    b = ItemState(candidate={})
+    a.warnings.append("video couldn't download — used screenshot")
+    assert a.warnings == ["video couldn't download — used screenshot"]
+    assert b.warnings == []  # not shared via mutable default
+
+
+def test_itemstate_accepts_full_fields():
+    item = ItemState(
+        candidate={"id": "x"},
+        format="carousel",
+        template="carousel-cover",
+        stage="produce",
+        message="rendering…",
+        pct=0.5,
+        last_update=123.4,
+        output_dir="/tmp/out",
+        warnings=["w"],
+    )
+    assert item.format == "carousel"
+    assert item.template == "carousel-cover"
+    assert item.stage == "produce"
+    assert item.pct == 0.5
+    assert item.output_dir == "/tmp/out"
+
+
+@pytest.mark.parametrize(
+    "text,expected",
+    [
+        ("", "short"),
+        (None, "short"),
+        ("a" * 279, "short"),
+        ("a" * 280, "medium"),
+        ("a" * 1199, "medium"),
+        ("a" * 1200, "long"),
+        ("a" * 5000, "long"),
+    ],
+)
+def test_bucket_text_length(text, expected):
+    assert bucket_text_length(text) == expected
