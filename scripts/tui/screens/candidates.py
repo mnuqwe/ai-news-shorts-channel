@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 from textual.app import ComposeResult
+from textual.binding import Binding
 from textual.screen import Screen
 from textual.widgets import DataTable, Footer, Header, Label
 
@@ -22,7 +23,7 @@ class CandidatesScreen(Screen):
     BINDINGS = [
         ("space", "toggle", "Toggle"),
         ("a", "select_all", "All"),
-        ("enter", "queue", "Queue selection"),
+        Binding("enter", "queue", "Queue selection", priority=True),
     ]
 
     def __init__(self) -> None:

@@ -10,6 +10,7 @@ can never select a failing template.
 from __future__ import annotations
 
 from textual.app import ComposeResult
+from textual.binding import Binding
 from textual.containers import Horizontal, Vertical
 from textual.screen import Screen
 from textual.widgets import (
@@ -41,7 +42,7 @@ def rejected_label(template_name: str, reason: str) -> str:
 
 class SetupScreen(Screen):
     BINDINGS = [
-        ("enter", "confirm", "Confirm"),
+        Binding("enter", "confirm", "Confirm", priority=True),
         ("s", "skip", "Skip item"),
         ("question_mark", "explain", "Why greyed?"),
     ]
@@ -118,13 +119,10 @@ class SetupScreen(Screen):
         self.query_one("#rank-status", Label).update(message)
 
     def _rank_worker(self):
-        from textual import work
-
         fmt = self._chosen_fmt()
         ratio = self._chosen_ratio()
 
-        @work(thread=True, exclusive=True, group="rank")
-        def _run(self=self, fmt=fmt, ratio=ratio):
+        def _run():
             # Registry is cached once on RunState (no per-toggle re-glob).
             templates = self.app.run_state.templates
             eligible, rejected = hard_filter(self.item.candidate, templates, fmt, ratio)
@@ -132,7 +130,7 @@ class SetupScreen(Screen):
             rankings = rank_templates(self.item.candidate, eligible, fmt, report)
             self.app.call_from_thread(self._on_ranked, rankings, rejected)
 
-        return _run()
+        self.app.run_worker(_run, thread=True, exclusive=True, group="rank")
 
     def _on_ranked(self, rankings: list[dict], rejected: list) -> None:
         self._rankings = rankings

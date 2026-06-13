@@ -89,15 +89,12 @@ class AutopilotApp(App):
         self._discover_worker(sources)
 
     def _discover_worker(self, sources: dict):
-        from textual import work
-
-        @work(thread=True, exclusive=True, group="discover")
-        def _run(self=self, sources=sources):
+        def _run():
             report = self._discovery_report()
             candidates = self.engine.discover(sources, report)
             self.call_from_thread(self._on_candidates, candidates)
 
-        return _run()
+        self.run_worker(_run, thread=True, exclusive=True, group="discover")
 
     def _discovery_report(self):
         # Discovery has no single active item; forward to the candidates screen.
@@ -125,7 +122,7 @@ class AutopilotApp(App):
 
     def _advance_setup(self) -> None:
         if self._setup_index >= len(self.run_state.queue):
-            self._begin_batch()
+            self._start_batch_run()
             return
         item = self.run_state.queue[self._setup_index]
         self.push_screen(SetupScreen(item, self._setup_index))
@@ -155,15 +152,12 @@ class AutopilotApp(App):
         self._advance_setup()
 
     # ---- Screen 4 -> sequential production ------------------------------
-    def _begin_batch(self) -> None:
+    def _start_batch_run(self) -> None:
         self.push_screen(DashboardScreen())
         self._produce_worker()
 
     def _produce_worker(self):
-        from textual import work
-
-        @work(thread=True, exclusive=True, group="produce")
-        def _run(self=self):
+        def _run():
             for idx, item in enumerate(self.run_state.queue):
                 if item.stage == "cancelled" or item.template is None:
                     continue
@@ -191,7 +185,7 @@ class AutopilotApp(App):
                     item.stage = "error"
             self.call_from_thread(self._on_batch_done)
 
-        return _run()
+        self.run_worker(_run, thread=True, exclusive=True, group="produce")
 
     def _resolve_template(self, name: str):
         # Use the registry cached once at startup (no per-item re-glob).
