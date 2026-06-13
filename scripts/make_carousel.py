@@ -14,6 +14,10 @@ Three kinds, selected by flag / `kind:` in YAML (default is the cover):
 Media routing (all kinds): an image cover → still cover.png; a video cover, or
 an animated cover, → cover.mp4 with a music bed.
 
+Aspect ratio (all kinds): `ratio:` in YAML or --ratio. square|1:1 (default 1080x1080),
+portrait|4:5 (1080x1350), vertical|9:16|story|reel (1080x1920). Keep every slide in
+one carousel on the same ratio.
+
 Usage:
     # animated cover
     python scripts/make_carousel.py --config examples/carousel.yaml
@@ -74,6 +78,7 @@ from __future__ import annotations
 import argparse
 import json
 import logging
+import re
 import shutil
 import sys
 import time
@@ -89,6 +94,7 @@ sys.path.insert(0, str(REPO_ROOT / "scripts"))
 from render_helpers import (
     RENDERER_DIR,
     AUDIO_SAMPLE_RATE,
+    VIDEO_FPS,
     run_cmd,
     render_video,
     mux_final,
@@ -102,6 +108,25 @@ TEMPLATE_SLIDE = "carousel-slide"
 TEMPLATE_SCREENSHOT = "carousel-screenshot"
 IMG_EXTS = (".png", ".jpg", ".jpeg", ".webp")
 VIDEO_EXTS = (".mp4", ".mov", ".webm", ".m4v")
+
+# Aspect ratios — all Instagram formats are 1080 wide; only the height changes.
+# Keys are the accepted `ratio:` YAML values (and CLI synonyms).
+RATIOS: dict[str, tuple[int, int]] = {
+    "square": (1080, 1080), "1:1": (1080, 1080),
+    "portrait": (1080, 1350), "4:5": (1080, 1350),
+    "vertical": (1080, 1920), "9:16": (1080, 1920),
+    "story": (1080, 1920), "reel": (1080, 1920),
+}
+DEFAULT_RATIO = "square"
+
+
+def resolve_ratio(raw: str | None) -> tuple[int, int] | None:
+    """Map a `ratio:` value (e.g. 'square', '9:16', 'portrait') to (width, height).
+
+    Returns None for an unknown value so the caller can error with the valid set.
+    """
+    key = str(raw or DEFAULT_RATIO).strip().lower()
+    return RATIOS.get(key)
 
 logging.basicConfig(
     format="%(asctime)s [%(levelname)s] %(name)s: %(message)s",
@@ -186,12 +211,19 @@ def stage_cover(
     duration_sec: int,
     template_name: str,
     media_is_video: bool,
+    width: int,
+    height: int,
 ) -> Path:
     """Copy the chosen carousel template + media into a work dir and inject post-data.
 
     `content_key` selects the payload block the template reads: "cover" for the
     cover templates (headline + hook) or "slide" for the inner-slide template
     (body paragraphs).
+
+    (width, height) set the canvas size. HyperFrames reads the canvas dimensions
+    from the stage's static data-width/data-height attributes at parse time, so we
+    rewrite those here (JS can't change them); the templates lay out fluidly and
+    read the same dims from the post-data render block.
     """
     template_html = TEMPLATES_DIR / template_name / "index.html"
     if not template_html.exists():
@@ -222,11 +254,22 @@ def stage_cover(
             "media_is_video": media_is_video,
             "logo": logo_filename,
         },
-        "render": {"width": 1080, "height": 1080, "fps": 30, "duration_sec": duration_sec},
+        "render": {"width": width, "height": height, "fps": 30, "duration_sec": duration_sec},
     }
 
     payload_json = json.dumps(payload, ensure_ascii=False)
     html = target_index.read_text(encoding="utf-8")
+
+    # Set the canvas size on the stage element (read by HyperFrames at parse time).
+    html = re.sub(r'(data-width=")\d+(")', rf'\g<1>{width}\g<2>', html, count=1)
+    html = re.sub(r'(data-height=")\d+(")', rf'\g<1>{height}\g<2>', html, count=1)
+
+    # Set the clip/stage durations in the STATIC attributes too. HyperFrames reads
+    # data-duration at parse time, so the boot script's runtime rewrite to D alone
+    # is not enough — without this the canvas uses the template's literal default
+    # (e.g. 5s), truncating a longer request and offsetting clip timelines.
+    html = re.sub(r'(data-duration=")[\d.]+(")', rf'\g<1>{duration_sec}\g<2>', html)
+
     marker_start = '<script id="post-data" type="application/json">'
     marker_end = "</script>"
     start_idx = html.find(marker_start)
@@ -255,6 +298,9 @@ def main() -> int:
     ap.add_argument("--screenshot", action="store_true",
                     help="Present a provided screenshot AS-IS, framed + branded. Frozen; "
                          "image media → PNG, video media → MP4. No content block needed.")
+    ap.add_argument("--ratio", default=None,
+                    help="Aspect ratio: square|1:1 (default), portrait|4:5, vertical|9:16|story|reel. "
+                         "Overrides `ratio:` in the config.")
     ap.add_argument("--verbose", action="store_true")
     args = ap.parse_args()
     if args.verbose:
@@ -284,6 +330,14 @@ def main() -> int:
     # static covers.
     static_mode = (kind in ("slide", "screenshot")) or args.static \
         or kind_yaml == "static" or str(cfg.get("mode", "")).lower() == "static"
+
+    # Aspect ratio: --ratio flag OR `ratio:` in YAML (default square 1080x1080).
+    ratio_raw = args.ratio if args.ratio is not None else cfg.get("ratio")
+    dims = resolve_ratio(ratio_raw)
+    if dims is None:
+        log.error("unknown ratio %r; valid: %s", ratio_raw, ", ".join(sorted(RATIOS)))
+        return 2
+    width, height = dims
 
     # slides dir + cover media
     slides_dir = resolve_path(cfg.get("slides_dir", "./carousel-slides"), base)
@@ -367,9 +421,9 @@ def main() -> int:
              template_name, cover_media.name,
              f" + {music.name}" if music else "",
              "PNG (still)" if is_still_image else "MP4")
-    log.info("  brand=%s accent=%s dots=%d static=%s video=%s",
+    log.info("  brand=%s accent=%s dots=%d static=%s video=%s ratio=%dx%d",
              brand.get("name"), brand.get("accent_color"), total_slides,
-             static_mode, media_is_video)
+             static_mode, media_is_video, width, height)
     log.info("  output: %s", output_dir)
     log.info("=" * 60)
 
@@ -391,6 +445,8 @@ def main() -> int:
         duration_sec=duration,
         template_name=template_name,
         media_is_video=media_is_video,
+        width=width,
+        height=height,
     )
 
     log.info("[3/4] Rendering...")
@@ -398,12 +454,17 @@ def main() -> int:
 
     if is_still_image:
         # Export a single frame as the cover PNG (no audio).
+        # Grab from LATE in the clip, not the start: HyperFrames ramps the
+        # composition in over the first frames, so an early grab catches the
+        # hook (and other overlays) mid-fade-in and looks dim. A frame near the
+        # end is fully composited.
         log.info("[4/4] Exporting still PNG...")
         cover_png = output_dir / "cover.png"
+        grab_at = max(0.2, duration - 0.3)
         run_cmd(
             [
                 "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
-                "-ss", "0.2", "-i", str(silent),
+                "-ss", f"{grab_at:.2f}", "-i", str(silent),
                 "-frames:v", "1", str(cover_png),
             ],
             stage="still.export",
@@ -412,10 +473,45 @@ def main() -> int:
     else:
         log.info("[4/4] Finalizing video...")
         cover_mp4 = output_dir / "cover.mp4"
+
+        # Fix: static-video covers have a HyperFrames compositor ramp that dims
+        # the text overlays during early frames. Since the overlays are frozen (no
+        # animation), the last frame has them fully bright. We extract the last
+        # frame's text region (bottom 32%) and bake it onto every video frame so
+        # the hook/headline/kicker are bright from t=0. The top 68% (video media)
+        # plays through unmodified.
+        if static_mode:
+            overlay_png = output_dir / "overlay_ref.png"
+            text_pct = 32   # bottom 32% = text zone (kicker + headline + hook)
+            grab_at = max(0.5, duration - 0.3)
+            run_cmd(
+                [
+                    "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+                    "-ss", f"{grab_at:.2f}", "-i", str(silent),
+                    "-frames:v", "1", str(overlay_png),
+                ],
+                stage="overlay.extract",
+            )
+            patched = output_dir / "patched.mp4"
+            run_cmd(
+                [
+                    "ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+                    "-i", str(silent), "-i", str(overlay_png),
+                    "-filter_complex",
+                    f"[1:v]crop=iw:ih*{text_pct}/100:0:ih*{100-text_pct}/100[txt];"
+                    f"[0:v][txt]overlay=0:H*{100-text_pct}/100",
+                    "-c:v", "libx264", "-pix_fmt", "yuv420p",
+                    "-preset", "medium", "-crf", "20",
+                    "-r", str(VIDEO_FPS),
+                    str(patched),
+                ],
+                stage="overlay.bake",
+            )
+            silent = patched
+
         if audio_path:
-            mux_final(silent, audio_path, cover_mp4, expect_width=1080, expect_height=1080)
+            mux_final(silent, audio_path, cover_mp4, expect_width=width, expect_height=height)
         else:
-            # silent video: re-encode to standard params without an audio track
             shutil.copyfile(silent, cover_mp4)
         extract_thumbnail(cover_mp4, output_dir / "cover_thumb.jpg")
         final_out = cover_mp4

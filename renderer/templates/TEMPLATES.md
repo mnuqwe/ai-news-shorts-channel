@@ -3,6 +3,23 @@
 Available templates for the `make-video`, `make_simple_video`, and `make_carousel` CLIs.
 Select via `template: "<name>"` in your config YAML or `--template <name>` on the command line.
 
+### Carousel aspect ratio
+
+All four carousel templates (`carousel-cover`, `carousel-static`, `carousel-slide`,
+`carousel-screenshot`) support a configurable aspect ratio via `ratio:` in the config
+(or `--ratio` on the CLI). Default is **square**. Keep every slide in one carousel on
+the **same** ratio — Instagram requires it.
+
+| `ratio` value | Output | Use |
+|---|---|---|
+| `square` / `1:1` *(default)* | 1080×1080 | feed carousel |
+| `portrait` / `4:5` | 1080×1350 | feed carousel (taller, more reach) |
+| `vertical` / `9:16` / `story` / `reel` | 1080×1920 | reels / stories |
+
+```bash
+.venv/bin/python scripts/make_carousel.py --config slide.yaml --slide --ratio 9:16
+```
+
 ---
 
 ## `carousel-cover`
@@ -38,6 +55,7 @@ Instagram carousel cover — the scroll-stopping first slide, animated. "Broadca
 slides_dir: ./carousel-slides    # folder with 01.png (cover); 02.. reserved for inner slides
 music: ./track.mp3
 duration: 8
+ratio: square                    # square|1:1 | portrait|4:5 | vertical|9:16|story|reel
 brand:
   name: "EVOLVING AI"            # trailing short token → [chip]
   accent_color: "#2e7d5b"
@@ -74,6 +92,7 @@ slides_dir: ./carousel-slides    # 01.png / 01.jpg → still PNG; 01.mp4 / 01.mo
 music: ./track.mp3               # OPTIONAL in static mode (only used for video media)
 duration: 5                      # for video media; ignored for a still image
 mode: static                     # alternative to the --static CLI flag
+ratio: square                    # square|1:1 | portrait|4:5 | vertical|9:16|story|reel
 brand:
   name: "EVOLVING AI"            # trailing short token → [chip]
   accent_color: "#2e7d5b"
@@ -116,6 +135,7 @@ kind: slide                      # alternative to the --slide CLI flag
 slides_dir: ./slide-media        # 01.png / 01.jpg → still PNG; 01.mp4 / 01.mov → MP4
 music: ./track.mp3               # OPTIONAL (only used when the media is a video)
 duration: 5                      # for video media; ignored for a still image
+ratio: square                    # square|1:1 | portrait|4:5 | vertical|9:16|story|reel
 brand:
   name: "Evolving AI"            # display name in the top-right lockup
   handle: "@evolving.ai"         # @handle under the name (omit to hide)
@@ -160,6 +180,7 @@ kind: screenshot                 # alternative to the --screenshot CLI flag
 slides_dir: ./screenshot-media   # 01.png/.jpg → still PNG; 01.mp4/.mov → MP4
 music: ./track.mp3               # OPTIONAL (only used when the media is a video)
 duration: 5                      # for video media; ignored for a still image
+ratio: square                    # square|1:1 | portrait|4:5 | vertical|9:16|story|reel
 brand:
   name: "Evolving AI"            # display name in the top-right lockup
   handle: "@evolving.ai"         # @handle under the name (omit to hide)
@@ -361,6 +382,7 @@ platform: both
 | `template` | make_video, make_simple_video | Template name (CLI `--template` overrides) |
 | `mode` | make_carousel | `static` = frozen (same as `--static`) |
 | `kind` | make_carousel | `slide` = inner carousel slide (`--slide`); `screenshot` = present a screenshot as-is (`--screenshot`); default is the cover |
+| `ratio` | make_carousel | Aspect ratio: `square`/`1:1` (default), `portrait`/`4:5`, `vertical`/`9:16`/`story`/`reel`. CLI `--ratio` overrides |
 | `voice` | make_video | Kokoro TTS voice id (default `af_alloy`) |
 | `music_mood` | make_video | `chill \| hype \| serious \| neutral` |
 | `platform` | make_video | `ig \| yt \| both` |

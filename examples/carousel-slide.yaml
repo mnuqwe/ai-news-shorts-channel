@@ -6,6 +6,7 @@
 # Paths resolve relative to THIS config file's directory.
 
 kind: slide                       # alternative to the --slide CLI flag
+ratio: square                     # square|1:1 | portrait|4:5 | vertical|9:16|story|reel
 slides_dir: ./slide-media         # holds 01.png/.jpg (still) or 01.mp4/.mov (video)
 # music: ./track.mp3              # OPTIONAL, only used when media is a video
 duration: 5                       # for video media; ignored for a still image

@@ -53,16 +53,16 @@
     html, body {
       margin: 0;
       padding: 0;
-      width: 1080px;
-      height: 1080px;
+      width: 100vw;
+      height: 100vh;
       overflow: hidden;
       background: var(--ink);
     }
 
     .stage {
       position: relative;
-      width: 1080px;
-      height: 1080px;
+      width: 100vw;
+      height: 100vh;
       overflow: hidden;
       background: var(--ink);
     }
@@ -250,6 +250,7 @@
     const slide = POST.slide || {};
     const assets = POST.assets || {};
     const D = (POST.render && POST.render.duration_sec) || 5;
+    const H = (POST.render && POST.render.height) || 1080;   // canvas height (1080/1350/1920)
 
     document.documentElement.style.setProperty("--accent", brand.accent_color || "#2e7d5b");
 
@@ -306,9 +307,11 @@
     //      placement never overlaps. We only SHRINK the body font when the copy
     //      is long enough to push the media card below its minimum height.
     //      Measured against the real web font via document.fonts.ready. ----
-    const MEDIA_MIN = 360;       // matches .media-wrap min-height
     const GAP = 36;              // matches .media-wrap margin-top
-    const FRAME_H = 1080 - 138 - 40;             // .frame height
+    const FRAME_H = H - 138 - 40;                // .frame height (top:138, bottom:40)
+    // Reserve at least ~40% of the canvas height for the media card; on a square
+    // 1080 this is 432 (≈ the old 360 floor), on taller canvases the card grows.
+    const MEDIA_MIN = Math.round(H * 0.40);
     const MAX_BODY_H = FRAME_H - MEDIA_MIN - GAP; // body budget before the card shrinks
     const SIZES = [40, 37, 34, 31, 28, 25];      // 40 = CSS default (reference size)
 

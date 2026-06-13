@@ -42,16 +42,16 @@
     html, body {
       margin: 0;
       padding: 0;
-      width: 1080px;
-      height: 1080px;
+      width: 100vw;
+      height: 100vh;
       overflow: hidden;
       background: var(--ink);
     }
 
     .stage {
       position: relative;
-      width: 1080px;
-      height: 1080px;
+      width: 100vw;
+      height: 100vh;
       overflow: hidden;
       background: var(--ink);
     }
@@ -63,8 +63,8 @@
       position: absolute;
       top: 0;
       left: 0;
-      width: 1080px;
-      height: 740px;          /* top ~68% */
+      width: 100%;
+      height: 68%;            /* top ~68% of the canvas */
       overflow: hidden;
       background: #1a1a1d;
       z-index: 1;
@@ -90,7 +90,7 @@
       left: 0;
       right: 0;
       bottom: 0;
-      height: 620px;
+      height: 58%;            /* rises into the lower media (~620 at 1080) */
       z-index: 2;
       pointer-events: none;
       background: linear-gradient(
@@ -139,7 +139,7 @@
     /* carousel "next" chevron, right edge, centered on media */
     .next-arrow {
       position: absolute;
-      top: 370px;
+      top: 34%;               /* vertically centered on the media band (~370 at 1080) */
       right: 30px;
       width: 64px;
       height: 64px;
@@ -315,6 +315,7 @@
     const cover = POST.cover || {};
     const assets = POST.assets || {};
     const D = (POST.render && POST.render.duration_sec) || 8;
+    const H = (POST.render && POST.render.height) || 1080;   // canvas height (1080/1350/1920)
 
     const ACCENT = brand.accent_color || "#2e7d5b";
     document.documentElement.style.setProperty("--accent", ACCENT);
@@ -365,14 +366,15 @@
     const rawHeadline = String(cover.headline || "").toUpperCase().trim();
     const words = rawHeadline.split(/\s+/);
 
-    // Available headline band: from just below the kicker (~792px) down to
-    // just above the hook block (hook sits at bottom:96 → ~940px top edge).
-    const BAND_TOP = 792;
-    const BAND_BOTTOM = 928;          // leave clearance above the hook
-    const BAND_HEIGHT = BAND_BOTTOM - BAND_TOP;   // ~136px... too tight for big type
-    // The headline can extend UP into the scrim (the scrim covers the lower
-    // media), so we allow it to grow upward: real usable height is generous.
-    const USABLE_BOTTOM = 936;        // hard floor (above hook)
+    // Available headline band: from just below the kicker down to just above the
+    // hook. Geometry scales with canvas height; at H=1080 these reduce to the
+    // original 792 / 928 / 936 constants (square output unchanged). The headline
+    // can extend UP into the scrim (which covers the lower media), so growing
+    // upward is fine.
+    const BAND_TOP = Math.round(H * 0.733);       // ~792 at 1080
+    const BAND_BOTTOM = Math.round(H * 0.859);    // ~928 at 1080 (clearance above hook)
+    const BAND_HEIGHT = BAND_BOTTOM - BAND_TOP;
+    const USABLE_BOTTOM = Math.round(H * 0.867);  // ~936 at 1080 (hard floor above hook)
     const SIDE_PAD = 64;
     const AVAIL_W = 1080 - SIDE_PAD * 2;
 

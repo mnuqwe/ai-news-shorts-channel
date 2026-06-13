@@ -39,27 +39,28 @@
     html, body {
       margin: 0;
       padding: 0;
-      width: 1080px;
-      height: 1080px;
+      width: 100vw;
+      height: 100vh;
       overflow: hidden;
       background: var(--ink);
     }
 
     .stage {
       position: relative;
-      width: 1080px;
-      height: 1080px;
+      width: 100vw;
+      height: 100vh;
       overflow: hidden;
       background: var(--ink);
     }
 
-    /* ZONE 1 — MEDIA (non-timed wrapper; the media element itself is the clip) */
+    /* ZONE 1 — MEDIA (non-timed wrapper; the media element itself is the clip)
+       Height is set by the boot script to ~68% of the canvas height. */
     .media-wrap {
       position: absolute;
       top: 0;
       left: 0;
-      width: 1080px;
-      height: 740px;
+      width: 100%;
+      height: 68%;
       overflow: hidden;
       background: #1a1a1d;
       z-index: 1;
@@ -79,7 +80,7 @@
     .scrim {
       position: absolute;
       left: 0; right: 0; bottom: 0;
-      height: 620px;
+      height: 58%;        /* rises from the bottom into the lower media (~620 at 1080) */
       z-index: 2;
       pointer-events: none;
       background: linear-gradient(
@@ -108,7 +109,7 @@
 
     .next-arrow {
       position: absolute;
-      top: 370px; right: 30px;
+      top: 34%; right: 30px;     /* vertically centered on the media band (~370 at 1080) */
       width: 64px; height: 64px;
       border-radius: 50%;
       background: rgba(246,244,239,0.92);
@@ -162,7 +163,9 @@
       font-family: var(--font-ui);
       font-weight: 700; font-size: 26px;
       letter-spacing: 0.34em; text-transform: uppercase;
-      color: rgba(246,244,239,0.92); padding-left: 0.34em;
+      color: #ffffff; padding-left: 0.34em;
+      opacity: 1;
+      text-shadow: 0 2px 16px rgba(0,0,0,0.6);   /* legible on any media */
     }
   </style>
 </head>
@@ -228,6 +231,7 @@
     const cover = POST.cover || {};
     const assets = POST.assets || {};
     const D = (POST.render && POST.render.duration_sec) || 5;
+    const H = (POST.render && POST.render.height) || 1080;   // canvas height (1080/1350/1920)
 
     document.documentElement.style.setProperty("--accent", brand.accent_color || "#2e7d5b");
 
@@ -277,9 +281,14 @@
     document.getElementById("hook").textContent = (cover.hook || "SWIPE FOR MORE").toUpperCase();
 
     // ---- headline auto-fit (same logic as carousel-cover; layout, not motion) ----
+    // Band geometry scales with canvas height: text sits just below the media
+    // (68% of H) and bottom-anchors above the hook. At H=1080 these reduce to the
+    // original 792 / 936 constants (square output unchanged).
     const headlineEl = document.getElementById("headline");
     const words = String(cover.headline || "").toUpperCase().trim().split(/\s+/);
-    const BAND_TOP = 792, USABLE_BOTTOM = 936, SIDE_PAD = 64;
+    const SIDE_PAD = 64;
+    const BAND_TOP = Math.round(H * 0.733);       // ~792 at 1080
+    const USABLE_BOTTOM = Math.round(H * 0.867);  // ~936 at 1080
     const AVAIL_W = 1080 - SIDE_PAD * 2;
     const SIZES = [86, 80, 74, 68, 62, 56, 50, 46];
     const LH = 0.98;
@@ -338,6 +347,8 @@
     // 2. TIMELINE — frozen. Everything is already at final state in CSS,
     //    so the registered timeline is intentionally empty (no motion).
     //    The framework still drives <video> playback from data attributes.
+    //    We pin the hook fully opaque at t=0 so it reads from the first frame
+    //    (otherwise it ramps in subtly over the composition).
     // ====================================================================
     const tl = gsap.timeline({ paused: true });
     window.__timelines = window.__timelines || {};
