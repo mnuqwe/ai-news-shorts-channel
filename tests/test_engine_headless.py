@@ -246,3 +246,107 @@ def test_brand_key_no_substring_false_positives():
     assert engine._brand_key("a metaphor for scaling") == "_default"  # not "meta"
     assert engine._brand_key("the googleplex tour") == "_default"     # not "google"
     assert engine._brand_key("openairlock testing") == "_default"     # not "openai"
+
+
+import yaml
+
+
+def _candidate_with_media(tmp_path, fmt):
+    media = tmp_path / "src.jpg"
+    media.write_bytes(b"img")
+    return {
+        "id": "abc", "title": "Anthropic ships Claude", "body": "body copy",
+        "source_handle": "r/LocalLLaMA", "url": "https://x/abc",
+        "media_path": str(media), "screenshot": None,
+        "draft": {"hook": "swipe", "headline": "Claude Ships",
+                  "body_bullets": ["one", "two"], "cta": "SWIPE FOR MORE →"},
+        "format": fmt, "warnings": [],
+    }
+
+
+def test_write_config_carousel_cover_headline_from_draft(tmp_path):
+    t = _tmpl("carousel-cover", "carousel", "make_carousel.py", "cover")
+    c = _candidate_with_media(tmp_path, "carousel")
+    cfg = engine._write_config(c, t, "carousel", tmp_path, "square")
+    data = yaml.safe_load(cfg.read_text())
+    assert Path(data["slides_dir"]).is_dir()
+    assert (Path(data["slides_dir"]) / "01.jpg").read_bytes() == b"img"
+    assert data["ratio"] == "square"
+    # D9: headline sources from draft["headline"], NOT draft["hook"], uppercased
+    assert data["cover"]["headline"] == "CLAUDE SHIPS"
+    assert data["cover"]["hook"] == "SWIPE FOR MORE →"
+    assert "slide" not in data
+
+
+def test_write_config_carousel_cover_headline_falls_back(tmp_path):
+    t = _tmpl("carousel-cover", "carousel", "make_carousel.py", "cover")
+    c = _candidate_with_media(tmp_path, "carousel")
+    c["draft"] = {"hook": "just a hook"}  # no headline -> fall back to hook
+    cfg = engine._write_config(c, t, "carousel", tmp_path, "square")
+    data = yaml.safe_load(cfg.read_text())
+    assert data["cover"]["headline"] == "JUST A HOOK"
+
+
+def test_write_config_carousel_slide(tmp_path):
+    t = _tmpl("carousel-slide", "carousel", "make_carousel.py", "slide")
+    c = _candidate_with_media(tmp_path, "carousel")
+    cfg = engine._write_config(c, t, "carousel", tmp_path, "portrait")
+    data = yaml.safe_load(cfg.read_text())
+    assert "slide" in data and "body" in data["slide"]
+    assert "cover" not in data
+
+
+def test_write_config_carousel_total_slides_wired(tmp_path):
+    # The slide count chosen on Screen 3 (candidate["_total_slides"]) must land
+    # in the generated carousel config so make_carousel.py draws the right dots.
+    t = _tmpl("carousel-cover", "carousel", "make_carousel.py", "cover")
+    c = _candidate_with_media(tmp_path, "carousel")
+    c["_total_slides"] = 6
+    cfg = engine._write_config(c, t, "carousel", tmp_path, "square")
+    data = yaml.safe_load(cfg.read_text())
+    assert data["total_slides"] == 6
+
+
+def test_write_config_carousel_no_total_slides_key_when_absent(tmp_path):
+    # When Screen 3 didn't set a count, no total_slides key is written (the
+    # orchestrator falls back to counting slide files).
+    t = _tmpl("carousel-cover", "carousel", "make_carousel.py", "cover")
+    c = _candidate_with_media(tmp_path, "carousel")
+    cfg = engine._write_config(c, t, "carousel", tmp_path, "square")
+    data = yaml.safe_load(cfg.read_text())
+    assert "total_slides" not in data
+
+
+def test_write_config_carousel_screenshot_no_content(tmp_path):
+    t = _tmpl("carousel-screenshot", "carousel", "make_carousel.py", "screenshot")
+    c = _candidate_with_media(tmp_path, "carousel")
+    cfg = engine._write_config(c, t, "carousel", tmp_path, None)
+    data = yaml.safe_load(cfg.read_text())
+    assert "cover" not in data and "slide" not in data
+
+
+def test_write_config_video(tmp_path):
+    t = _tmpl("diy-style", "video", "make_video.py")
+    c = _candidate_with_media(tmp_path, "video")
+    cfg = engine._write_config(c, t, "video", tmp_path, "vertical")
+    data = yaml.safe_load(cfg.read_text())
+    assert data["topic"] == "Anthropic ships Claude"
+    assert data["template"] == "diy-style"
+    assert data["brand"] == "anthropic"   # mapped from title
+    assert data["voice"] == "af_alloy"
+    assert data["duration_target"] == 35
+    assert data["screenshot"] == c["media_path"]
+    # one output dir per item (D7): config output_dir == the item dir itself
+    assert data["output_dir"] == str(tmp_path)
+
+
+def test_write_config_simple_video(tmp_path):
+    t = _tmpl("simple-fade", "video", "make_simple_video.py")
+    c = _candidate_with_media(tmp_path, "video")
+    cfg = engine._write_config(c, t, "video", tmp_path, "vertical")
+    data = yaml.safe_load(cfg.read_text())
+    assert data["template"] == "simple-fade"
+    assert data["screenshot"] == c["media_path"]
+    assert "duration" in data
+    # make_simple_video.py REQUIRES music (exit 2 otherwise) — always written
+    assert "music" in data
