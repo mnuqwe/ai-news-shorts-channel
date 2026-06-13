@@ -5,7 +5,7 @@ from pathlib import Path
 
 import pytest
 
-from scripts.pipeline.ranking import hard_filter
+from scripts.pipeline.ranking import _fallback_scores, hard_filter
 from scripts.pipeline.registry import Template, TemplateFits, TemplateInputs
 
 
@@ -92,3 +92,61 @@ def test_hard_filter_ratio_ok_and_no_ratio_declared():
     )
     assert [t.name for t in eligible] == ["carousel-cover", "carousel-slide"]
     assert rejected == []
+
+
+def test_fallback_full_match_scores_5():
+    t = _tpl(
+        "carousel-cover",
+        "carousel",
+        media=["image", "video"],
+        text_length=["short", "medium"],
+    )
+    cand = _candidate(media_type="image", text_length="short")
+    out = _fallback_scores(cand, [t], "carousel")
+    assert out == [
+        {
+            "template": "carousel-cover",
+            "score": 5.0,
+            "reason": "rule-of-thumb: media=hit, text=hit",
+        }
+    ]
+
+
+def test_fallback_media_miss_text_hit_scores_3():
+    t = _tpl(
+        "carousel-cover",
+        "carousel",
+        media=["video"],
+        text_length=["short"],
+    )
+    cand = _candidate(media_type="image", text_length="short")
+    out = _fallback_scores(cand, [t], "carousel")
+    assert out[0]["score"] == 3.0
+    assert out[0]["reason"] == "rule-of-thumb: media=miss, text=hit"
+
+
+def test_fallback_both_miss_scores_1():
+    # candidate: media_type="image", text_length="short"
+    # template:  media=["video"] (image -> miss), text_length=["long"] (short -> miss)
+    # => media miss + text miss + baseline 1.0 = 1.0
+    t = _tpl(
+        "carousel-cover",
+        "carousel",
+        media=["video"],
+        text_length=["long"],
+    )
+    cand = _candidate(media_type="image", text_length="short")
+    out = _fallback_scores(cand, [t], "carousel")
+    assert out[0]["score"] == 1.0
+    assert out[0]["reason"] == "rule-of-thumb: media=miss, text=miss"
+
+
+def test_fallback_sorted_descending_stable_on_ties():
+    # a (full match -> 5), b (text only -> 3), c (full match -> 5, registry-after a)
+    a = _tpl("a", "carousel", media=["image"], text_length=["short"])
+    b = _tpl("b", "carousel", media=["video"], text_length=["short"])
+    c = _tpl("c", "carousel", media=["image"], text_length=["short"])
+    cand = _candidate(media_type="image", text_length="short")
+    out = _fallback_scores(cand, [a, b, c], "carousel")
+    assert [r["template"] for r in out] == ["a", "c", "b"]
+    assert [r["score"] for r in out] == [5.0, 5.0, 3.0]
