@@ -10,6 +10,7 @@ from scripts.pipeline.ranking import (
     _build_rank_prompt,
     _fallback_scores,
     hard_filter,
+    rank_templates,
 )
 from scripts.pipeline.registry import Template, TemplateFits, TemplateInputs
 
@@ -192,3 +193,41 @@ def test_build_rank_prompt_lists_templates_and_signals():
     assert "short" in prompt
     assert "r/LocalLLaMA" in prompt
     assert "321" in prompt
+
+
+class _Recorder:
+    """Stand-in for the Report callback; records (stage, message, pct) tuples."""
+
+    def __init__(self):
+        self.calls: list[tuple[str, str, float | None]] = []
+
+    def __call__(self, stage: str, message: str, pct: float | None = None) -> None:
+        self.calls.append((stage, message, pct))
+
+
+def test_rank_templates_uses_fallback_without_api_key(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    a = _tpl("carousel-cover", "carousel", media=["image"], text_length=["short"])
+    b = _tpl("carousel-slide", "carousel", media=["video"], text_length=["long"])
+    cand = _candidate(media_type="image", text_length="short")
+    rep = _Recorder()
+
+    out = rank_templates(cand, [a, b], "carousel", rep)
+
+    # identical to the deterministic fallback
+    assert out == _fallback_scores(cand, [a, b], "carousel")
+    # top is the full-match carousel-cover at 5.0
+    assert out[0]["template"] == "carousel-cover"
+    assert out[0]["score"] == 5.0
+
+
+def test_rank_templates_emits_report_stages(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    a = _tpl("carousel-cover", "carousel", media=["image"], text_length=["short"])
+    cand = _candidate(media_type="image", text_length="short")
+    rep = _Recorder()
+
+    rank_templates(cand, [a], "carousel", rep)
+
+    assert rep.calls[0] == ("rank", "scoring 1 templates…", None)
+    assert rep.calls[-1] == ("rank", "ranked: carousel-cover (5.0)", 1.0)
