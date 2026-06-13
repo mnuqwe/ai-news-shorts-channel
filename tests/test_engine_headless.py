@@ -350,3 +350,82 @@ def test_write_config_simple_video(tmp_path):
     assert "duration" in data
     # make_simple_video.py REQUIRES music (exit 2 otherwise) — always written
     assert "music" in data
+
+
+import threading
+
+import pytest
+from scripts.pipeline.state import ItemState
+
+
+class _FakeProc:
+    """Stand-in for subprocess.Popen with a fixed stdout + exit code.
+    Records whether terminate() was called so the cancel test can assert it."""
+    def __init__(self, lines, code):
+        self.stdout = iter(lines)
+        self._code = code
+        self.terminated = False
+
+    def terminate(self):
+        self.terminated = True
+
+    def wait(self, timeout=None):
+        return self._code
+
+
+def test_produce_forwards_stdout_and_returns_path(tmp_path, monkeypatch):
+    monkeypatch.setattr(engine, "AUTOPILOT_OUT", tmp_path)
+    monkeypatch.setattr(engine, "_write_config",
+                        lambda c, t, f, od, r: od / "cfg.yaml")
+    monkeypatch.setattr(engine.subprocess, "Popen",
+                        lambda *a, **k: _FakeProc(["line one\n", "line two\n"], 0))
+
+    t = _tmpl("carousel-cover", "carousel", "make_carousel.py", "cover")
+    c = {"id": "abc", "title": "T", "format": "carousel", "warnings": []}
+    stages = []
+    out = engine.produce(c, t, "carousel",
+                         lambda s, m, p=None: stages.append((s, m, p)))
+    assert out == tmp_path / "abc"
+    assert ("produce", "line one", None) in stages
+    assert ("produce", "line two", None) in stages
+
+
+def test_produce_accepts_itemstate(tmp_path, monkeypatch):
+    monkeypatch.setattr(engine, "AUTOPILOT_OUT", tmp_path)
+    monkeypatch.setattr(engine, "_write_config",
+                        lambda c, t, f, od, r: od / "cfg.yaml")
+    monkeypatch.setattr(engine.subprocess, "Popen",
+                        lambda *a, **k: _FakeProc([], 0))
+    t = _tmpl("diy-style", "video", "make_video.py")
+    item = ItemState(candidate={"id": "vid1", "title": "T"},
+                     format="video", template="diy-style")
+    out = engine.produce(item, t, "video", print)
+    assert out == tmp_path / "vid1"
+
+
+def test_produce_raises_on_nonzero_exit(tmp_path, monkeypatch):
+    monkeypatch.setattr(engine, "AUTOPILOT_OUT", tmp_path)
+    monkeypatch.setattr(engine, "_write_config",
+                        lambda c, t, f, od, r: od / "cfg.yaml")
+    monkeypatch.setattr(engine.subprocess, "Popen",
+                        lambda *a, **k: _FakeProc(["boom\n"], 2))
+    t = _tmpl("carousel-cover", "carousel", "make_carousel.py", "cover")
+    c = {"id": "abc", "title": "T", "format": "carousel", "warnings": []}
+    with pytest.raises(RuntimeError, match=r"make_carousel\.py exited 2"):
+        engine.produce(c, t, "carousel", print)
+
+
+def test_produce_cancel_terminates_child(tmp_path, monkeypatch):
+    monkeypatch.setattr(engine, "AUTOPILOT_OUT", tmp_path)
+    monkeypatch.setattr(engine, "_write_config",
+                        lambda c, t, f, od, r: od / "cfg.yaml")
+    proc = _FakeProc(["one\n", "two\n", "three\n"], 0)
+    monkeypatch.setattr(engine.subprocess, "Popen", lambda *a, **k: proc)
+
+    ev = threading.Event()
+    ev.set()  # already cancelled before the first loop iteration
+    t = _tmpl("carousel-cover", "carousel", "make_carousel.py", "cover")
+    c = {"id": "abc", "title": "T", "format": "carousel", "warnings": []}
+    with pytest.raises(engine.CancelledError):
+        engine.produce(c, t, "carousel", print, cancel_event=ev)
+    assert proc.terminated is True  # the orchestrator child was killed
