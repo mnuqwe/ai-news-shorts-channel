@@ -237,3 +237,56 @@ def test_real_templates_sorted_by_name():
     templates = load_templates(_TEMPLATES_DIR)
     names = [t.name for t in templates]
     assert names == sorted(names)
+
+
+def test_ratio_colon_form_in_yaml_is_dropped_with_warning(tmp_path, caplog):
+    """Unquoted 9:16 in YAML is parsed as the sexagesimal integer 556, not the
+    string '9:16'.  The registry must coerce it to str, fail the alias lookup,
+    warn, and drop it — leaving only the valid canonical entry ('square')."""
+    from scripts.pipeline.registry import load_templates
+
+    # YAML parses  ratios: [square, 9:16]  as  ['square', 556]
+    # (9*60 + 16 = 556 under YAML 1.1 sexagesimal rules).
+    _write_template(
+        tmp_path,
+        "colon-ratio-test",
+        """
+kind: video
+orchestrator: make_video.py
+ratios: [square, 9:16]
+""",
+    )
+
+    with caplog.at_level("WARNING", logger="pipeline.registry"):
+        templates = load_templates(tmp_path)
+
+    assert len(templates) == 1
+    t = templates[0]
+    # Only the canonical "square" survives; the colon-form integer is dropped.
+    assert t.ratios == ["square"]
+    # A warning must have been emitted for the unknown integer value.
+    warning_messages = [r.message for r in caplog.records]
+    assert any("dropping unknown ratio" in m for m in warning_messages), (
+        f"expected 'dropping unknown ratio' warning, got: {warning_messages}"
+    )
+
+
+def test_ratio_word_alias_story_normalizes_to_vertical(tmp_path):
+    """The word alias 'story' must normalize to the canonical 'vertical'."""
+    from scripts.pipeline.registry import load_templates
+
+    _write_template(
+        tmp_path,
+        "story-alias-test",
+        """
+kind: video
+orchestrator: make_video.py
+ratios: [story, reel]
+""",
+    )
+
+    templates = load_templates(tmp_path)
+
+    assert len(templates) == 1
+    # Both 'story' and 'reel' map to 'vertical'; deduplicated to one entry.
+    assert templates[0].ratios == ["vertical"]

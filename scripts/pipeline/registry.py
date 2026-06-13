@@ -18,15 +18,25 @@ log = logging.getLogger("pipeline.registry")
 VALID_KINDS = ("video", "carousel")
 VALID_MEDIA = ("image", "video", "none")
 VALID_TEXT_LENGTH = ("short", "medium", "long")
-VALID_RATIOS = ("square", "portrait", "vertical")  # canonical aliases
+# Canonical set that _RATIO_ALIASES normalizes INTO.  Keep this in sync if you
+# ever add a new canonical ratio — _RATIO_ALIASES must map to values in here.
+VALID_RATIOS = ("square", "portrait", "vertical")
 VALID_ORCHESTRATORS = ("make_video.py", "make_carousel.py", "make_simple_video.py")
 VALID_CAROUSEL_KINDS = ("cover", "static", "slide", "screenshot")
 
-# 9:16/4:5/1:1 style tokens normalized to the canonical ratio names.
+# Maps lowercase string tokens → canonical ratio name.
+# YAML parses unquoted 9:16 / 4:5 / 1:1 as sexagesimal integers (556, 245, 61),
+# so colon-form keys are NOT listed here — they can never arrive as strings from
+# a template.yaml.  The parser coerces each entry with str(r).strip().lower()
+# before this lookup so callers see a consistent key type.
+# Colon-form shortcuts are a CLI-only convenience; template.yaml MUST use the
+# canonical names ("square", "portrait", "vertical") or the word aliases below.
 _RATIO_ALIASES = {
-    "square": "square", "1:1": "square",
-    "portrait": "portrait", "4:5": "portrait",
-    "vertical": "vertical", "9:16": "vertical", "story": "vertical", "reel": "vertical",
+    "square": "square",
+    "portrait": "portrait",
+    "vertical": "vertical",
+    "story": "vertical",
+    "reel": "vertical",
 }
 
 
@@ -109,13 +119,17 @@ def _parse_template(yaml_path: Path) -> Template | None:
         carousel_kind = None  # ignore any value on video templates
 
     # ratios: optional list; normalize aliases, drop unknowns (warn, don't skip).
+    # Each entry is coerced to a lowercase string first so integer values
+    # (e.g. 556 from YAML's sexagesimal parse of an unquoted 9:16) produce a
+    # clear "unknown ratio value '556'" warning rather than silently matching.
     raw_ratios = data.get("ratios") or []
     if not isinstance(raw_ratios, list):
         log.warning("%s: ratios is not a list; treating as [] (any)", yaml_path)
         raw_ratios = []
     ratios = []
     for r in raw_ratios:
-        canon = _RATIO_ALIASES.get(r)
+        key = str(r).strip().lower()
+        canon = _RATIO_ALIASES.get(key)
         if canon is None:
             log.warning("%s: dropping unknown ratio value %r", yaml_path, r)
         elif canon not in ratios:
