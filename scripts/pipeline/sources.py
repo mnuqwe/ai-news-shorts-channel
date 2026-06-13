@@ -3,6 +3,7 @@ from __future__ import annotations
 import hashlib
 import json
 import logging
+import re
 import threading
 import time
 from pathlib import Path
@@ -29,6 +30,25 @@ HEARTBEAT_INTERVAL_SECONDS = 2.0
 
 # --- pure helpers --------------------------------------------------------
 
+def _parse_count(raw) -> int:
+    """Parse a Reddit-style count that may be an int, a plain numeric string,
+    or an abbreviated form like '1.2k' / '15K' / '2.3m'. Returns 0 on anything
+    unparseable."""
+    if isinstance(raw, (int, float)):
+        return int(raw)
+    s = str(raw or "").strip().lower().replace(",", "")
+    if not s:
+        return 0
+    mult = 1
+    if s and s[-1] in ("k", "m", "b"):
+        mult = {"k": 1_000, "m": 1_000_000, "b": 1_000_000_000}[s[-1]]
+        s = s[:-1]
+    try:
+        return int(float(s) * mult)
+    except ValueError:
+        return 0
+
+
 def dedup_key(c: dict) -> str:
     """Primary collapse key for the merged pool: url, else id, else ''."""
     return c.get("url") or c.get("id") or ""
@@ -37,11 +57,12 @@ def dedup_key(c: dict) -> str:
 def engagement_key(c: dict) -> tuple[int, int]:
     """DESCENDING sort key. Primary: score; tiebreak: num_comments.
 
-    Coerces None / missing / str to int 0-or-value (RSS jsonl rows carry
-    score: null; the reddit scrape path carries score as a string). This is the
-    safety net that keeps the sort from comparing str vs int.
+    Routes through _parse_count so abbreviated strings ('1.2k', '15K', '2.3m'),
+    None, missing keys, and plain ints all coerce safely to int. This is the
+    safety net that keeps the sort from comparing str vs int or raising on
+    abbreviated Reddit counts.
     """
-    return (int(c.get("score") or 0), int(c.get("num_comments") or 0))
+    return (_parse_count(c.get("score")), _parse_count(c.get("num_comments")))
 
 
 def fallback_id(url: str) -> str:
@@ -145,8 +166,8 @@ def _normalize_reddit_post(attrs: dict) -> dict:
         "body": body,
         "author": attrs.get("author") or "",
         "posted_at": attrs.get("posted_at") or "",
-        "score": int(attrs.get("score") or 0),         # string -> int
-        "num_comments": int(attrs.get("num_comments") or 0),
+        "score": _parse_count(attrs.get("score")),       # may be "1.2k" on scrape path
+        "num_comments": _parse_count(attrs.get("num_comments")),
         "media_type": media_type,
         "media_url": attrs.get("media_url") or None,
         "has_screenshot": has_screenshot,
@@ -213,8 +234,8 @@ def _heartbeat(report: Report, stop_event: threading.Event, label: str) -> None:
 def _scrape_subreddit(name: str, report: Report) -> list[dict]:
     """Load one subreddit's /hot/ page (blocking) under a 2s heartbeat, parse
     shreddit-post tags, and return candidates. Returns [] on network/timeout."""
-    import re
-
+    # Playwright is imported locally (deferred) so the module can be imported
+    # without a browser installed (e.g. in tests that monkeypatch read_reddit).
     from playwright.sync_api import sync_playwright
 
     handle = f"r/{name}"

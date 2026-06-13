@@ -3,11 +3,48 @@ from __future__ import annotations
 import hashlib
 
 from scripts.pipeline.sources import (
+    _parse_count,
     dedup_key,
     engagement_key,
     fallback_id,
 )
 
+
+# --- _parse_count ---------------------------------------------------------
+
+def test_parse_count_lowercase_k():
+    assert _parse_count("1.2k") == 1200
+
+
+def test_parse_count_uppercase_k():
+    assert _parse_count("15K") == 15000
+
+
+def test_parse_count_millions():
+    assert _parse_count("2.3m") == 2300000
+
+
+def test_parse_count_empty_string():
+    assert _parse_count("") == 0
+
+
+def test_parse_count_garbage_returns_zero():
+    assert _parse_count("garbage") == 0
+
+
+def test_parse_count_none_returns_zero():
+    assert _parse_count(None) == 0
+
+
+def test_parse_count_int_passthrough():
+    assert _parse_count(321) == 321
+
+
+def test_parse_count_comma_separated():
+    assert _parse_count("1,234") == 1234
+
+
+# --- dedup_key ------------------------------------------------------------
 
 def test_dedup_key_prefers_url():
     assert dedup_key({"url": "u1", "id": "i1"}) == "u1"
@@ -36,9 +73,19 @@ def test_engagement_key_missing_keys_default_zero():
 
 def test_engagement_key_coerces_string_score_from_scrape_path():
     # The reddit SCRAPE path hands the normalizer a STRING score; if any
-    # candidate ever reaches engagement_key un-normalized, int() must protect
-    # the sort from a str-vs-int comparison crash (issue major #4).
+    # candidate ever reaches engagement_key un-normalized, _parse_count must
+    # protect the sort from a str-vs-int comparison crash (issue major #4).
     assert engagement_key({"score": "50", "num_comments": "7"}) == (50, 7)
+
+
+def test_engagement_key_handles_abbreviated_score():
+    # Abbreviated scores like "1.2k" must not raise — _parse_count handles them.
+    assert engagement_key({"score": "1.2k", "num_comments": "0"}) == (1200, 0)
+
+
+def test_engagement_key_garbage_score_returns_zero_tuple():
+    # A completely unparseable score must not crash the sort — returns (0, 0).
+    assert engagement_key({"score": "??", "num_comments": "!!"}) == (0, 0)
 
 
 def test_fallback_id_is_sha1_first_12():
@@ -241,6 +288,25 @@ def test_normalize_reddit_text_post_is_none():
     assert c["media_type"] == "none"
     assert c["media_url"] is None
     assert c["has_screenshot"] is False
+
+
+def test_normalize_reddit_abbreviated_score_coerced_to_int():
+    # Real scraped shreddit-post attrs carry abbreviated scores like "1.2k".
+    # _normalize_reddit_post must coerce these to int without raising ValueError.
+    attrs = {
+        "post-title": "Viral AI post",
+        "subreddit": "LocalLLaMA",
+        "author": "someone",
+        "score": "1.2k",
+        "num_comments": "305",
+        "is_video": False,
+        "media_url": None,
+        "gallery_urls": [],
+        "permalink": "/r/LocalLLaMA/comments/xyz/viral/",
+    }
+    c = _normalize_reddit_post(attrs)
+    assert c["score"] == 1200    # "1.2k" -> 1200 (int)
+    assert c["num_comments"] == 305
 
 
 def test_normalize_url_fetch_pops_screenshot_bytes_and_sets_id():
