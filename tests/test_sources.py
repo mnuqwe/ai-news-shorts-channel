@@ -505,7 +505,7 @@ def test_discover_fans_out_merges_dedups_sorts(monkeypatch):
     monkeypatch.setattr(
         sources_mod,
         "read_reddit",
-        lambda subs, report: [
+        lambda subs, report, limit=None: [
             {"url": "r1", "score": 100, "num_comments": 0, "source": "reddit"},
             {"url": "shared", "score": 10, "num_comments": 0, "source": "reddit"},
         ],
@@ -545,6 +545,68 @@ def test_discover_fans_out_merges_dedups_sorts(monkeypatch):
     assert calls[-1][0] == "discover"
     assert calls[-1][2] == 1.0
     assert "found 4 candidates" in calls[-1][1]
+
+
+def test_read_reddit_limit_caps_per_sub_posts(monkeypatch):
+    """When limit=2, read_reddit must keep at most 2 posts per subreddit even
+    if the scraper returns more."""
+    import scripts.pipeline.sources as sources_mod
+
+    # Fake scrape returns 5 posts for any subreddit
+    def fake_scrape(name, report):
+        return [
+            {"url": f"https://reddit.com/r/{name}/{i}", "score": i, "num_comments": 0}
+            for i in range(5)
+        ]
+
+    monkeypatch.setattr(sources_mod, "_scrape_subreddit", fake_scrape)
+    monkeypatch.setattr(sources_mod, "time", type("T", (), {"sleep": staticmethod(lambda _: None)})())
+
+    report, _ = _capturing_report()
+    out = sources_mod.read_reddit(["LocalLLaMA", "MachineLearning"], report, limit=2)
+
+    # 2 subs × 2 posts each = 4 total
+    assert len(out) == 4
+
+
+def test_read_reddit_no_limit_returns_all_posts(monkeypatch):
+    """When limit is None (default), all scraped posts are returned."""
+    import scripts.pipeline.sources as sources_mod
+
+    def fake_scrape(name, report):
+        return [
+            {"url": f"https://reddit.com/r/{name}/{i}", "score": i, "num_comments": 0}
+            for i in range(5)
+        ]
+
+    monkeypatch.setattr(sources_mod, "_scrape_subreddit", fake_scrape)
+    monkeypatch.setattr(sources_mod, "time", type("T", (), {"sleep": staticmethod(lambda _: None)})())
+
+    report, _ = _capturing_report()
+    out = sources_mod.read_reddit(["LocalLLaMA"], report)
+
+    assert len(out) == 5
+
+
+def test_discover_passes_limit_to_read_reddit(monkeypatch):
+    """discover() must pass sources['limit'] to read_reddit so it caps per-sub posts."""
+    import scripts.pipeline.sources as sources_mod
+
+    captured_limit = []
+
+    def fake_read_reddit(subs, report, limit=None):
+        captured_limit.append(limit)
+        return []
+
+    monkeypatch.setattr(sources_mod, "read_reddit", fake_read_reddit)
+
+    report, _ = _capturing_report()
+    sources_mod.discover(
+        {"reddit_subs": ["r/LocalLLaMA"], "rss_feeds": False, "pasted_url": None, "limit": 3},
+        report,
+    )
+
+    assert captured_limit == [3]
 
 
 def test_discover_respects_disabled_sources(monkeypatch):

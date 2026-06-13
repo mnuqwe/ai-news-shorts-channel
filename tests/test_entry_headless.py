@@ -181,3 +181,14 @@ class TestBuildSources:
         assert "reddit_subs" in sources
         assert "rss_feeds" in sources
         assert "pasted_url" in sources
+        assert "limit" in sources
+
+    def test_limit_default_in_sources(self):
+        args = self._parse([])
+        sources = self.mod.build_sources(args)
+        assert sources["limit"] == 8
+
+    def test_limit_flag_propagates_to_sources(self):
+        args = self._parse(["--limit", "3"])
+        sources = self.mod.build_sources(args)
+        assert sources["limit"] == 3

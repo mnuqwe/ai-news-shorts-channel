@@ -148,6 +148,7 @@ def build_sources(args: argparse.Namespace) -> dict:
         "reddit_subs": reddit_subs,
         "rss_feeds": bool(args.rss),
         "pasted_url": pasted_url,
+        "limit": args.limit,
     }
 
 
@@ -178,9 +179,8 @@ def _run_headless(args: argparse.Namespace) -> None:
     """
     from scripts.pipeline import engine
 
-    report = lambda stage, message, pct=None: print(  # noqa: E731
-        f"[{stage}] {message}" + (f" ({pct:.0%})" if pct is not None else "")
-    )
+    def report(stage, message, pct=None):
+        print(f"[{stage}] {message}" + (f" ({pct:.0%})" if pct is not None else ""))
 
     sources = build_sources(args)
     print("\n  Autopilot — headless mode")
@@ -202,7 +202,6 @@ def _run_headless(args: argparse.Namespace) -> None:
         # Single-item fast path: enrich + produce the fetched candidate.
         # The TUI normally owns format/template selection; headless defaults to
         # carousel + the first available template.
-        from pathlib import Path
         from scripts.pipeline.registry import load_templates
 
         templates = load_templates(Path(engine.TEMPLATES_DIR))
@@ -211,11 +210,11 @@ def _run_headless(args: argparse.Namespace) -> None:
             return
 
         candidate = candidates[0]
-        fmt = "carousel"
         template = next(
             (t for t in templates if t.kind == "carousel"),
             templates[0],
         )
+        fmt = template.kind
 
         print(f"\n  Enriching: {candidate.get('title', '')[:60]}")
         engine.enrich(candidate, fmt, report)

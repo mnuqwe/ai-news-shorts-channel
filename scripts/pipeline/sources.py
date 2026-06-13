@@ -295,15 +295,22 @@ def _scrape_subreddit(name: str, report: Report) -> list[dict]:
     return out
 
 
-def read_reddit(subreddits: list[str], report: Report) -> list[dict]:
+def read_reddit(subreddits: list[str], report: Report, limit: int | None = None) -> list[dict]:
     """Playwright scrape of each subreddit -> list[candidate]. Black-box stage:
     one report() per sub plus a ~2s heartbeat during the blocking page load
     (spec §5.3); pct stays None. (mirrors current autopilot.discover_posts
-    shreddit-post extraction)."""
+    shreddit-post extraction).
+
+    limit: if given, cap the number of posts kept per subreddit (applied after
+    scraping, before extending the pool).
+    """
     out: list[dict] = []
     for sub in subreddits:
         name = sub[2:] if sub.startswith("r/") else sub
-        out.extend(_scrape_subreddit(name, report))
+        posts = _scrape_subreddit(name, report)
+        if limit is not None and limit > 0:
+            posts = posts[:limit]
+        out.extend(posts)
         time.sleep(1)
     return out
 
@@ -342,7 +349,8 @@ def discover(sources: dict, report: Report) -> list[dict]:
     pool: list[dict] = []
     reddit_subs = sources.get("reddit_subs") or []
     if reddit_subs:
-        pool.extend(read_reddit(reddit_subs, report))
+        limit = sources.get("limit") or None
+        pool.extend(read_reddit(reddit_subs, report, limit=limit))
     if sources.get("rss_feeds"):
         pool.extend(read_rss(report))
     pasted_url = sources.get("pasted_url")

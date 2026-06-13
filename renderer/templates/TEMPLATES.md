@@ -440,31 +440,44 @@ platform: both
 
 Every template folder **must** contain a `template.yaml` sidecar alongside `index.html`. This file is read by `scripts/pipeline/registry.py` (`load_templates()`) and drives the Autopilot TUI's template picker — a template without it is invisible to the pipeline.
 
-Required fields:
+### Required fields
+
+| Field | Required | Notes |
+|---|---|---|
+| `name` | yes (must equal folder name) | defaults to folder name if omitted; rejected if present and mismatched |
+| `kind` | yes | `video` or `carousel` |
+| `orchestrator` | yes | `make_video.py`, `make_simple_video.py`, or `make_carousel.py` |
+| `carousel_kind` | **yes for `carousel` kind** | `cover`, `static`, `slide`, or `screenshot`; omit (or ignored) for `video` |
+
+### Optional fields (all default gracefully)
+
+| Field | Default | Notes |
+|---|---|---|
+| `ratios` | *(any)* | list of canonical ratio names: `square`, `portrait`, `vertical` |
+| `fits.media` | `[image, video, none]` | which media types this template handles; valid values: `image`, `video`, `none` |
+| `fits.text_length` | `[short, medium, long]` | which text-length buckets fit; valid values: `short`, `medium`, `long` |
+| `fits.best_for` | `""` | one-line description of the ideal use case (shown in the TUI picker) |
+| `inputs.needs_media` | `false` | `true` if the orchestrator requires a screenshot / image / video |
+| `inputs.needs_tts` | `false` | `true` if the orchestrator requires a Kokoro TTS voiceover |
+| `inputs.multi_slide` | `false` | `true` for templates that require multiple slide images (carousel inner slides) |
+
+### Example sidecar
 
 ```yaml
 # renderer/templates/<name>/template.yaml
-name: "<name>"            # must match the folder name exactly
-kind: "carousel"          # "carousel" | "video"
-orchestrator: "make_carousel.py"  # "make_carousel.py" | "make_video.py" | "make_simple_video.py"
-ratios:                   # list of supported aspect ratios
-  - square
-  - portrait
-  - vertical
-fits:                     # content types this template handles well
-  image: true
-  video: false
-  text_only: false
-inputs:                   # which inputs the orchestrator requires
-  music: true
-  tts: false
-  auto_draft: false
-```
-
-Optional fields (used by `carousel` kind only):
-
-```yaml
-carousel_kind: "cover"    # "cover" | "static" | "slide" | "screenshot"
+name: my-template         # must match the folder name exactly; omitting is fine (defaults to folder name)
+kind: video               # "video" | "carousel"
+orchestrator: make_video.py   # "make_video.py" | "make_simple_video.py" | "make_carousel.py"
+# carousel_kind: cover    # ONLY for carousel templates: "cover" | "static" | "slide" | "screenshot"
+ratios: [vertical]        # subset of: square, portrait, vertical  (omit → accepts any)
+fits:
+  media: [image, none]          # which media types this template handles
+  text_length: [medium, long]   # which text-length buckets fit
+  best_for: "explainer breakdown with screenshot card and narration"
+inputs:
+  needs_media: false   # true = a screenshot/image/video is required
+  needs_tts: true      # true = Kokoro TTS voiceover is required
+  multi_slide: false   # true = multiple slide images required (carousel inner slides)
 ```
 
 `load_templates()` globs `renderer/templates/*/template.yaml` and returns a list of `Template` dataclass instances. Templates that lack `template.yaml` (or have a malformed one) are silently skipped with a log warning.
