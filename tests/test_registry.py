@@ -88,3 +88,99 @@ orchestrator: make_video.py
     assert t.inputs.needs_media is False
     assert t.inputs.needs_tts is False
     assert t.inputs.multi_slide is False
+
+
+def test_load_templates_skips_unparseable_yaml(tmp_path, caplog):
+    from scripts.pipeline.registry import load_templates
+
+    # ": :" + unclosed bracket is not valid YAML.
+    _write_template(tmp_path, "broken", "kind: [unterminated\n  : :\n")
+
+    with caplog.at_level("WARNING", logger="pipeline.registry"):
+        templates = load_templates(tmp_path)
+
+    assert templates == []
+    assert any("skipping" in r.message for r in caplog.records)
+
+
+def test_load_templates_skips_non_mapping_top_level(tmp_path, caplog):
+    from scripts.pipeline.registry import load_templates
+
+    _write_template(tmp_path, "listy", "- just\n- a\n- list\n")
+
+    with caplog.at_level("WARNING", logger="pipeline.registry"):
+        templates = load_templates(tmp_path)
+
+    assert templates == []
+    assert any("not a mapping" in r.message for r in caplog.records)
+
+
+def test_load_templates_skips_name_mismatch(tmp_path, caplog):
+    from scripts.pipeline.registry import load_templates
+
+    _write_template(
+        tmp_path,
+        "diy-style",
+        "name: WRONG-NAME\nkind: video\norchestrator: make_video.py\n",
+    )
+
+    with caplog.at_level("WARNING", logger="pipeline.registry"):
+        templates = load_templates(tmp_path)
+
+    assert templates == []
+    assert any("!= folder" in r.message for r in caplog.records)
+
+
+def test_load_templates_skips_bad_kind(tmp_path, caplog):
+    from scripts.pipeline.registry import load_templates
+
+    _write_template(tmp_path, "weird", "kind: hologram\norchestrator: make_video.py\n")
+
+    with caplog.at_level("WARNING", logger="pipeline.registry"):
+        templates = load_templates(tmp_path)
+
+    assert templates == []
+    assert any("invalid/missing kind" in r.message for r in caplog.records)
+
+
+def test_load_templates_skips_bad_orchestrator(tmp_path, caplog):
+    from scripts.pipeline.registry import load_templates
+
+    _write_template(tmp_path, "weird2", "kind: video\norchestrator: make_magic.py\n")
+
+    with caplog.at_level("WARNING", logger="pipeline.registry"):
+        templates = load_templates(tmp_path)
+
+    assert templates == []
+    assert any("invalid/missing orchestrator" in r.message for r in caplog.records)
+
+
+def test_load_templates_skips_carousel_without_carousel_kind(tmp_path, caplog):
+    from scripts.pipeline.registry import load_templates
+
+    _write_template(
+        tmp_path,
+        "carousel-x",
+        "kind: carousel\norchestrator: make_carousel.py\n",
+    )
+
+    with caplog.at_level("WARNING", logger="pipeline.registry"):
+        templates = load_templates(tmp_path)
+
+    assert templates == []
+    assert any("carousel_kind" in r.message for r in caplog.records)
+
+
+def test_load_templates_one_bad_one_good_keeps_the_good(tmp_path):
+    from scripts.pipeline.registry import load_templates
+
+    _write_template(tmp_path, "broken", "kind: nope\norchestrator: nope.py\n")
+    _write_template(
+        tmp_path,
+        "news-reel",
+        "kind: video\norchestrator: make_video.py\nratios: [vertical]\n",
+    )
+
+    templates = load_templates(tmp_path)
+
+    assert [t.name for t in templates] == ["news-reel"]
