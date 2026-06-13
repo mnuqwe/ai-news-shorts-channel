@@ -166,3 +166,83 @@ def test_draft_failure_returns_fallback(monkeypatch):
     assert draft["hook"] == "A long enough title for fallback"[:60]
     assert draft["headline"] == "A long enough title for fallback"[:30]
     assert "error" in draft
+
+
+from scripts.pipeline.registry import Template, TemplateFits, TemplateInputs
+
+
+def _tmpl(name, kind, orch, carousel_kind=None, ratios=None):
+    return Template(
+        name=name, kind=kind, orchestrator=orch,
+        ratios=ratios or [], fits=TemplateFits(), inputs=TemplateInputs(),
+        path=Path("renderer/templates") / name, carousel_kind=carousel_kind,
+    )
+
+
+def test_build_command_carousel_cover(tmp_path):
+    t = _tmpl("carousel-cover", "carousel", "make_carousel.py", "cover")
+    cfg = tmp_path / "cover.yaml"
+    cmd = engine._build_command(t, cfg, tmp_path / "out", "square")
+    assert cmd[0] == engine.PYTHON
+    assert cmd[1] == str(engine.SCRIPTS / "make_carousel.py")
+    assert "--config" in cmd and str(cfg) in cmd
+    assert "--output" in cmd and str(tmp_path / "out") in cmd
+    assert "--ratio" in cmd and "square" in cmd
+    # cover has NO kind flag
+    assert "--static" not in cmd and "--slide" not in cmd and "--screenshot" not in cmd
+
+
+def test_build_command_carousel_kinds(tmp_path):
+    cfg = tmp_path / "c.yaml"
+    out = tmp_path / "out"
+    assert "--static" in engine._build_command(
+        _tmpl("carousel-static", "carousel", "make_carousel.py", "static"), cfg, out, None)
+    assert "--slide" in engine._build_command(
+        _tmpl("carousel-slide", "carousel", "make_carousel.py", "slide"), cfg, out, None)
+    assert "--screenshot" in engine._build_command(
+        _tmpl("carousel-screenshot", "carousel", "make_carousel.py", "screenshot"), cfg, out, None)
+
+
+def test_build_command_video(tmp_path):
+    t = _tmpl("diy-style", "video", "make_video.py")
+    cfg = tmp_path / "v.yaml"
+    out = tmp_path / "out"
+    cmd = engine._build_command(t, cfg, out, "vertical")
+    assert cmd[1] == str(engine.SCRIPTS / "make_video.py")
+    assert "--template" in cmd and "diy-style" in cmd
+    # one output dir per item: --output-dir is OUT itself (no video_output split)
+    assert "--output-dir" in cmd and str(out) in cmd
+    # make_video has no --ratio flag
+    assert "--ratio" not in cmd
+
+
+def test_build_command_simple_video(tmp_path):
+    t = _tmpl("simple-fade", "video", "make_simple_video.py")
+    cfg = tmp_path / "s.yaml"
+    out = tmp_path / "out"
+    cmd = engine._build_command(t, cfg, out, "vertical")
+    assert cmd[1] == str(engine.SCRIPTS / "make_simple_video.py")
+    # VERIFIED (D6): make_simple_video.py uses --output (NOT --output-dir)
+    # and DOES accept --template. No carousel kind flags.
+    assert "--output" in cmd and str(out) in cmd
+    assert "--output-dir" not in cmd
+    assert "--template" in cmd and "simple-fade" in cmd
+    assert "--static" not in cmd and "--slide" not in cmd and "--screenshot" not in cmd
+
+
+def test_brand_key_mapping():
+    assert engine._brand_key("r/LocalLLaMA") == "_default"
+    assert engine._brand_key("Anthropic ships Claude") == "anthropic"
+    assert engine._brand_key("OpenAI GPT-5") == "openai"
+    assert engine._brand_key("Google Gemini update") == "google"
+    assert engine._brand_key("Meta releases Llama") == "meta"
+    assert engine._brand_key("Mistral large drops") == "mistral"
+    assert engine._brand_key("xAI Grok update") == "xai"
+    assert engine._brand_key("") == "_default"
+
+
+def test_brand_key_no_substring_false_positives():
+    # Word-boundary matching: brand keys must NOT match inside larger words.
+    assert engine._brand_key("a metaphor for scaling") == "_default"  # not "meta"
+    assert engine._brand_key("the googleplex tour") == "_default"     # not "google"
+    assert engine._brand_key("openairlock testing") == "_default"     # not "openai"
