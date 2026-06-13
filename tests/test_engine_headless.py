@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import subprocess
 from pathlib import Path
 
 from scripts.pipeline import engine
@@ -358,18 +359,63 @@ import pytest
 from scripts.pipeline.state import ItemState
 
 
+class _ClosableIter:
+    """An iterator wrapper that records whether .close() was called."""
+    def __init__(self, lines):
+        self._it = iter(lines)
+        self.closed = False
+
+    def __iter__(self):
+        return self
+
+    def __next__(self):
+        return next(self._it)
+
+    def close(self):
+        self.closed = True
+
+
 class _FakeProc:
     """Stand-in for subprocess.Popen with a fixed stdout + exit code.
-    Records whether terminate() was called so the cancel test can assert it."""
-    def __init__(self, lines, code):
-        self.stdout = iter(lines)
+    Records whether terminate()/kill() were called so cancel tests can assert.
+    Usable as a context manager (``with Popen(...) as proc:``) via __enter__/
+    __exit__, which mirrors the real subprocess.Popen context-manager API:
+    __exit__ closes stdout and sets returncode via wait()."""
+    def __init__(self, lines, code, *, timeout_on_first_wait=False):
+        self.stdout = _ClosableIter(lines)
         self._code = code
+        self.returncode = None
         self.terminated = False
+        self.killed = False
+        # When True, the first call to wait(timeout=…) raises TimeoutExpired
+        # (simulating a child that ignores SIGTERM); subsequent calls succeed.
+        self._timeout_on_first_wait = timeout_on_first_wait
+        self._wait_calls = 0
+
+    # --- context-manager protocol (mirrors subprocess.Popen) ---
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *args):
+        self.stdout.close()
+        if self.returncode is None:
+            self.wait()
+        return False   # do not suppress exceptions
 
     def terminate(self):
         self.terminated = True
 
+    def kill(self):
+        self.killed = True
+
     def wait(self, timeout=None):
+        call_n = self._wait_calls
+        self._wait_calls += 1
+        if (self._timeout_on_first_wait
+                and timeout is not None
+                and call_n == 0):
+            raise subprocess.TimeoutExpired(cmd=[], timeout=timeout)
+        self.returncode = self._code
         return self._code
 
 
@@ -428,7 +474,64 @@ def test_produce_cancel_terminates_child(tmp_path, monkeypatch):
     c = {"id": "abc", "title": "T", "format": "carousel", "warnings": []}
     with pytest.raises(engine.CancelledError):
         engine.produce(c, t, "carousel", print, cancel_event=ev)
-    assert proc.terminated is True  # the orchestrator child was killed
+    assert proc.terminated is True  # terminate() was called
+    # stdout must be closed by the `with Popen(...)` context manager
+    assert proc.stdout.closed is True
+
+
+def test_produce_cancel_kills_child_when_terminate_ignored(tmp_path, monkeypatch):
+    """I1/I2: when the child ignores SIGTERM (wait(timeout=5) raises
+    TimeoutExpired), produce() MUST escalate to kill() and still raise
+    CancelledError.  The mocked tests previously hid this because _FakeProc.wait()
+    always returned immediately."""
+    monkeypatch.setattr(engine, "AUTOPILOT_OUT", tmp_path)
+    monkeypatch.setattr(engine, "_write_config",
+                        lambda c, t, f, od, r: od / "cfg.yaml")
+    # timeout_on_first_wait=True: first wait(timeout=5) raises TimeoutExpired
+    proc = _FakeProc(["one\n", "two\n"], 0, timeout_on_first_wait=True)
+    monkeypatch.setattr(engine.subprocess, "Popen", lambda *a, **k: proc)
+
+    ev = threading.Event()
+    ev.set()
+    t = _tmpl("carousel-cover", "carousel", "make_carousel.py", "cover")
+    c = {"id": "abc", "title": "T", "format": "carousel", "warnings": []}
+    with pytest.raises(engine.CancelledError):
+        engine.produce(c, t, "carousel", print, cancel_event=ev)
+
+    assert proc.terminated is True   # terminate() was called first
+    assert proc.killed is True       # kill() was called after TimeoutExpired
+    assert proc.stdout.closed is True  # stdout was closed via `with` block
+
+
+def test_produce_stdout_closed_on_nonzero_exit(tmp_path, monkeypatch):
+    """I3: stdout must be closed even when the subprocess exits non-zero."""
+    monkeypatch.setattr(engine, "AUTOPILOT_OUT", tmp_path)
+    monkeypatch.setattr(engine, "_write_config",
+                        lambda c, t, f, od, r: od / "cfg.yaml")
+    proc = _FakeProc(["crash\n"], 1)
+    monkeypatch.setattr(engine.subprocess, "Popen", lambda *a, **k: proc)
+
+    t = _tmpl("carousel-cover", "carousel", "make_carousel.py", "cover")
+    c = {"id": "abc", "title": "T", "format": "carousel", "warnings": []}
+    with pytest.raises(RuntimeError):
+        engine.produce(c, t, "carousel", print)
+    assert proc.stdout.closed is True
+
+
+def test_download_media_video_missing_permalink_no_download(tmp_path, monkeypatch):
+    """M5: when permalink is empty, vid_url is '' and download should be skipped."""
+    calls = []
+    monkeypatch.setattr(engine, "download_video_ytdlp",
+                        lambda url, dd: calls.append(url) or None)
+    full_post = {"is_video": True, "is_gallery": False,
+                 "permalink": "",   # empty -> vid_url == ""
+                 "media_url": "", "gallery_urls": []}
+    warnings: list[str] = []
+    path = engine._download_media(full_post, tmp_path, print, warnings=warnings)
+    assert path is None
+    # download_video_ytdlp must NOT be called with an empty URL
+    assert calls == []
+    assert warnings == ["video couldn't download — used screenshot"]
 
 
 def _run_batch(items, templates_by_name, report):

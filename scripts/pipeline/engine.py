@@ -124,7 +124,7 @@ def _download_media(full_post: dict, out_dir: Path, report: Report,
     if full_post.get("is_video"):
         permalink = full_post.get("permalink", "")
         vid_url = f"https://www.reddit.com{permalink}" if permalink else ""
-        result = download_video_ytdlp(vid_url, media_dir)
+        result = download_video_ytdlp(vid_url, media_dir) if vid_url else None
         if result is None:
             if warnings is not None:
                 warnings.append("video couldn't download — used screenshot")
@@ -334,22 +334,24 @@ def produce(item_or_candidate, template: Template, fmt: str,
     cmd = _build_command(template, config_path, out_dir, ratio)
 
     report("produce", f"running {template.orchestrator}…", None)
-    proc = subprocess.Popen(
+    with subprocess.Popen(
         cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         text=True, bufsize=1, cwd=str(REPO_ROOT),
-    )
-    for line in proc.stdout:                 # line-buffered
-        if cancel_event is not None and cancel_event.is_set():
-            proc.terminate()
-            try:
-                proc.wait(timeout=5)
-            except Exception:  # noqa: BLE001 — best-effort kill
-                log.warning("orchestrator did not exit within 5s of terminate")
-            raise CancelledError(f"{template.orchestrator} cancelled")
-        report("produce", line.rstrip("\n"), None)
-    code = proc.wait()
-    if code != 0:
-        raise RuntimeError(f"{template.orchestrator} exited {code}")
+    ) as proc:
+        for line in proc.stdout:             # line-buffered; stdout closed by `with`
+            if cancel_event is not None and cancel_event.is_set():
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    log.warning("orchestrator ignored SIGTERM; killing")
+                    proc.kill()
+                    proc.wait()
+                raise CancelledError(f"{template.orchestrator} cancelled")
+            report("produce", line.rstrip("\n"), None)
+    # proc.returncode is set by the `with` block's __exit__ (which calls wait())
+    if proc.returncode != 0:
+        raise RuntimeError(f"{template.orchestrator} exited {proc.returncode}")
 
     candidate["output_dir"] = str(out_dir)
     report("done", "produced", 1.0)
