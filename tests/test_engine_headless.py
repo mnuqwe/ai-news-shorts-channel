@@ -83,3 +83,55 @@ def test_enrich_fetches_and_writes_post_json(tmp_path, monkeypatch):
     assert saved["title"] == "Hello"
     assert "_screenshot_bytes" not in saved  # popped before serialization
     assert ("enrich", "fetching post…", 0.2) in stages
+
+
+def test_download_media_image(tmp_path, monkeypatch):
+    out_dir = tmp_path
+    calls = []
+
+    def fake_download_file(url, dest):
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        dest.write_bytes(b"img")
+        calls.append((url, dest))
+        return dest
+
+    monkeypatch.setattr(engine, "download_file", fake_download_file)
+    full_post = {"is_video": False, "is_gallery": False,
+                 "media_url": "https://i.redd.it/x.jpg", "gallery_urls": []}
+    stages = []
+    path = engine._download_media(full_post, out_dir,
+                                  lambda s, m, p=None: stages.append((s, m, p)))
+    assert path == str(out_dir / "media" / "01.jpg")
+    assert calls[0][0] == "https://i.redd.it/x.jpg"
+    assert ("enrich", "downloading media…", 0.5) in stages
+
+
+def test_download_media_video_success(tmp_path, monkeypatch):
+    out_dir = tmp_path
+
+    def fake_ytdlp(url, dest_dir):
+        dest_dir.mkdir(parents=True, exist_ok=True)
+        f = dest_dir / "01.mp4"
+        f.write_bytes(b"vid")
+        return f
+
+    monkeypatch.setattr(engine, "download_video_ytdlp", fake_ytdlp)
+    full_post = {"is_video": True, "is_gallery": False,
+                 "permalink": "/r/x/comments/abc/hi/", "media_url": "",
+                 "gallery_urls": []}
+    warnings: list[str] = []
+    path = engine._download_media(full_post, out_dir, print, warnings=warnings)
+    assert path == str(out_dir / "media" / "01.mp4")
+    assert warnings == []
+
+
+def test_download_media_video_failure_is_warning(tmp_path, monkeypatch):
+    out_dir = tmp_path
+    monkeypatch.setattr(engine, "download_video_ytdlp", lambda url, dd: None)
+    full_post = {"is_video": True, "is_gallery": False,
+                 "permalink": "/r/x/comments/abc/hi/", "media_url": "",
+                 "gallery_urls": []}
+    warnings: list[str] = []
+    path = engine._download_media(full_post, out_dir, print, warnings=warnings)
+    assert path is None
+    assert warnings == ["video couldn't download — used screenshot"]
