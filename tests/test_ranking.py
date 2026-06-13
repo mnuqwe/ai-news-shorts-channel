@@ -231,3 +231,100 @@ def test_rank_templates_emits_report_stages(monkeypatch):
 
     assert rep.calls[0] == ("rank", "scoring 1 templates…", None)
     assert rep.calls[-1] == ("rank", "ranked: carousel-cover (5.0)", 1.0)
+
+
+class _FakeBlock:
+    def __init__(self, type_: str, input_: dict | None = None):
+        self.type = type_
+        self.input = input_ or {}
+
+
+class _FakeResp:
+    def __init__(self, blocks):
+        self.content = blocks
+
+
+class _FakeMessages:
+    def __init__(self, resp=None, exc=None):
+        self._resp = resp
+        self._exc = exc
+        self.create_kwargs = None
+
+    def create(self, **kwargs):
+        self.create_kwargs = kwargs
+        if self._exc is not None:
+            raise self._exc
+        return self._resp
+
+
+class _FakeAnthropic:
+    """Captures construction + returns a canned messages object."""
+
+    last_instance = None
+
+    def __init__(self, *, resp=None, exc=None):
+        self.messages = _FakeMessages(resp=resp, exc=exc)
+
+    @classmethod
+    def factory(cls, *, resp=None, exc=None):
+        def _make(api_key):  # signature matches Anthropic(api_key=...)
+            inst = cls(resp=resp, exc=exc)
+            cls.last_instance = inst
+            return inst
+        return _make
+
+
+def test_rank_templates_api_path_returns_model_rankings(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy-key")
+    a = _tpl("carousel-cover", "carousel")
+    b = _tpl("carousel-slide", "carousel")
+
+    tool_block = _FakeBlock(
+        "tool_use",
+        {
+            "rankings": [
+                {"template": "carousel-slide", "score": 4.0, "reason": "swipeable"},
+                {"template": "carousel-cover", "score": 2.0, "reason": "ok hero"},
+                {"template": "ghost-template", "score": 5.0, "reason": "not eligible"},
+            ]
+        },
+    )
+    resp = _FakeResp([_FakeBlock("text"), tool_block])
+
+    import anthropic
+    monkeypatch.setattr(anthropic, "Anthropic", _FakeAnthropic.factory(resp=resp))
+
+    cand = _candidate()
+    rep = _Recorder()
+    out = rank_templates(cand, [a, b], "carousel", rep)
+
+    # unknown "ghost-template" dropped; sorted DESCENDING by score
+    assert [r["template"] for r in out] == ["carousel-slide", "carousel-cover"]
+    assert out[0]["score"] == 4.0
+    assert out[0]["reason"] == "swipeable"
+    # the forced-tool call shape was used
+    kwargs = _FakeAnthropic.last_instance.messages.create_kwargs
+    assert kwargs["model"] == "claude-sonnet-4-5-20250514"
+    assert kwargs["tool_choice"] == {"type": "tool", "name": "rank_templates"}
+    # final report reflects the model's top pick
+    assert rep.calls[-1] == ("rank", "ranked: carousel-slide (4.0)", 1.0)
+
+
+def test_rank_templates_api_error_degrades_to_fallback(monkeypatch):
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy-key")
+    a = _tpl("carousel-cover", "carousel", media=["image"], text_length=["short"])
+    cand = _candidate(media_type="image", text_length="short")
+
+    import anthropic
+    monkeypatch.setattr(
+        anthropic,
+        "Anthropic",
+        _FakeAnthropic.factory(exc=RuntimeError("boom")),
+    )
+
+    rep = _Recorder()
+    out = rank_templates(cand, [a], "carousel", rep)
+
+    # graceful: identical to the deterministic fallback despite the key being set
+    assert out == _fallback_scores(cand, [a], "carousel")
+    assert out[0]["score"] == 5.0
