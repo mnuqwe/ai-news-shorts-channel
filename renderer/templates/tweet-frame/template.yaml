@@ -1,0 +1,12 @@
+name: tweet-frame
+kind: video
+orchestrator: make_simple_video.py
+ratios: [vertical]
+fits:
+  media: [image]
+  text_length: [short, medium, long]
+  best_for: "present a single screenshot as a polished gallery exhibit with an accent glow"
+inputs:
+  needs_media: true
+  needs_tts: false
+  multi_slide: false

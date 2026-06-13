@@ -1,0 +1,12 @@
+name: news-reel
+kind: video
+orchestrator: make_video.py
+ratios: [vertical]
+fits:
+  media: [image, none]
+  text_length: [medium, long]
+  best_for: "AI news short — full-card scene swaps with voiceover and word-by-word captions"
+inputs:
+  needs_media: false
+  needs_tts: true
+  multi_slide: false

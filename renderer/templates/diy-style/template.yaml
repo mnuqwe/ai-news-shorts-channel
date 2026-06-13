@@ -1,0 +1,12 @@
+name: diy-style
+kind: video
+orchestrator: make_video.py
+ratios: [vertical]
+fits:
+  media: [image, none]
+  text_length: [medium, long]
+  best_for: "premium explainer breakdown with a screenshot card + narration"
+inputs:
+  needs_media: false
+  needs_tts: true
+  multi_slide: false

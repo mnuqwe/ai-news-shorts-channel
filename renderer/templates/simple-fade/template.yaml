@@ -1,0 +1,12 @@
+name: simple-fade
+kind: video
+orchestrator: make_simple_video.py
+ratios: [vertical]
+fits:
+  media: [image]
+  text_length: [short, medium, long]
+  best_for: "minimal screenshot fade-in with Ken Burns drift and a music bed"
+inputs:
+  needs_media: true
+  needs_tts: false
+  multi_slide: false
