@@ -429,3 +429,104 @@ def test_produce_cancel_terminates_child(tmp_path, monkeypatch):
     with pytest.raises(engine.CancelledError):
         engine.produce(c, t, "carousel", print, cancel_event=ev)
     assert proc.terminated is True  # the orchestrator child was killed
+
+
+def _run_batch(items, templates_by_name, report):
+    """Mirror the headless --no-tui / TUI worker loop: sequential, cap 1.
+    A raised stage flips ONE item to error; the batch continues. This is the
+    exact contract under test — no production code imports this helper.
+    """
+    import time as _time
+    for it in items:
+        try:
+            it.stage = "enrich"
+            it.last_update = _time.monotonic()
+            engine.enrich(it.candidate, it.format, report)
+            it.warnings = list(it.candidate.get("warnings", []))
+            it.stage = "produce"
+            it.last_update = _time.monotonic()
+            tmpl = templates_by_name[it.template]
+            out = engine.produce(it, tmpl, it.format, report)
+            it.output_dir = str(out)
+            it.stage = "done"
+        except Exception as e:  # noqa: BLE001 — error isolation per spec §5.4
+            report("error", str(e), None)
+            it.stage = "error"
+
+
+def test_batch_stage_order_error_isolation_and_warning(tmp_path, monkeypatch):
+    monkeypatch.setattr(engine, "AUTOPILOT_OUT", tmp_path)
+
+    # --- stub all externals ---
+    def fake_fetch(url):
+        # item "bad" carries a (failing) video so we exercise the warning path
+        is_video = "bad" in (url or "")
+        return {
+            "title": "T", "selftext": "body", "subreddit": "LocalLLaMA",
+            "permalink": "/r/x/comments/abc/hi/",
+            "is_video": is_video, "is_gallery": False,
+            "media_url": "" if is_video else "https://i.redd.it/x.jpg",
+            "gallery_urls": [], "_screenshot_bytes": b"PNG",
+        }
+
+    monkeypatch.setattr(engine, "fetch_post_playwright", fake_fetch)
+    monkeypatch.setattr(engine, "download_file",
+                        lambda u, d: (d.parent.mkdir(parents=True, exist_ok=True),
+                                      d.write_bytes(b"i"), d)[-1])
+    monkeypatch.setattr(engine, "download_video_ytdlp", lambda u, dd: None)  # always fails
+    monkeypatch.setattr(engine, "draft_from_topic",
+                        lambda topic, text=None: {"hook": "H", "headline": "HL",
+                                                  "body_bullets": ["a", "b"]})
+
+    # subprocess: ok for "good"/"bad" items, exit 2 for the "fail" item
+    def fake_popen(cmd, **kw):
+        fail = any("failcfg" in str(a) for a in cmd)
+        return _FakeProc(["render line\n"], 2 if fail else 0)
+
+    monkeypatch.setattr(engine.subprocess, "Popen", fake_popen)
+
+    # force the failing item's config path to contain "failcfg"
+    orig_write = engine._write_config
+
+    def patched_write(c, t, f, od, r):
+        p = orig_write(c, t, f, od, r)
+        if c["id"] == "fail":
+            target = od / "failcfg.yaml"
+            target.write_text(p.read_text(), encoding="utf-8")
+            return target
+        return p
+
+    monkeypatch.setattr(engine, "_write_config", patched_write)
+
+    cover = _tmpl("carousel-cover", "carousel", "make_carousel.py", "cover")
+    templates = {"carousel-cover": cover}
+
+    good = ItemState(candidate={"id": "good", "url": "https://r/good",
+                                "title": "T", "body": "b", "warnings": []},
+                     format="carousel", template="carousel-cover")
+    warn = ItemState(candidate={"id": "bad", "url": "https://r/bad",
+                                "title": "T", "body": "b", "warnings": []},
+                     format="carousel", template="carousel-cover")
+    fail = ItemState(candidate={"id": "fail", "url": "https://r/fail",
+                                "title": "T", "body": "b", "warnings": []},
+                     format="carousel", template="carousel-cover")
+
+    stages = []
+    _run_batch([good, warn, fail], templates,
+               lambda s, m, p=None: stages.append((s, m, p)))
+
+    # (1) stage order: enrich steps precede produce, for the first item
+    stage_tokens = [s for (s, _m, _p) in stages]
+    first_enrich = stage_tokens.index("enrich")
+    first_produce = stage_tokens.index("produce")
+    assert first_enrich < first_produce
+
+    # (2) error isolation: fail flips to error, batch still finished good + warn
+    assert good.stage == "done"
+    assert warn.stage == "done"
+    assert fail.stage == "error"
+    assert ("error", "make_carousel.py exited 2", None) in stages
+
+    # (3) video-download failure became a warning, not an error
+    assert warn.warnings == ["video couldn't download — used screenshot"]
+    assert good.warnings == []
