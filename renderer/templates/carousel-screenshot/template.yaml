@@ -1,0 +1,13 @@
+name: carousel-screenshot
+kind: carousel
+orchestrator: make_carousel.py
+carousel_kind: screenshot
+ratios: [square, portrait, vertical]
+fits:
+  media: [image, video]
+  text_length: [short, medium, long]
+  best_for: "present a tweet/article/post screenshot as-is, framed and branded"
+inputs:
+  needs_media: true
+  needs_tts: false
+  multi_slide: true

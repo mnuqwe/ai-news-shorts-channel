@@ -1,0 +1,13 @@
+name: carousel-slide
+kind: carousel
+orchestrator: make_carousel.py
+carousel_kind: slide
+ratios: [square, portrait, vertical]
+fits:
+  media: [image, video]
+  text_length: [short, medium]
+  best_for: "swipeable inner content page — short body copy over a media card"
+inputs:
+  needs_media: true
+  needs_tts: false
+  multi_slide: true
