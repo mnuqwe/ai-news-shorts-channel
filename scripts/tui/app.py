@@ -1,0 +1,212 @@
+"""AutopilotApp — Textual application shell.
+
+Owns the RunState, mounts the persistent status footer (§4), loads the template
+registry once, wires background workers for the heavy engine stages, runs a 1s
+tick (stall detection + footer refresh), and routes between the five linear
+screens. The `engine` attr is injectable (default = the real pipeline.engine)
+so Pilot smoke tests can stub it; `initial_args` is the argparse.Namespace that
+Group F's autopilot.py passes (or None). (D5)
+"""
+from __future__ import annotations
+
+import threading
+import time
+from pathlib import Path
+
+from textual.app import App, ComposeResult
+
+from scripts.pipeline import engine as _real_engine
+from scripts.pipeline.registry import load_templates
+from scripts.tui.footer import StatusFooter
+from scripts.tui.reporting import make_report
+from scripts.tui.run_state import RunState
+from scripts.tui.screens.candidates import CandidatesScreen
+from scripts.tui.screens.dashboard import DashboardScreen
+from scripts.tui.screens.results import ResultsScreen
+from scripts.tui.screens.setup import SetupScreen
+from scripts.tui.screens.start import StartScreen
+
+# Active stages used for the persistent footer's "current item" lookup.
+_ACTIVE_STAGES = ("rank", "enrich", "produce")
+
+
+class AutopilotApp(App):
+    CSS = """
+    Screen { align: center top; }
+    #start-body, #setup-body { padding: 1 2; }
+    #start-title, #setup-title, #results-title { text-style: bold; }
+    StatusFooter { dock: bottom; height: 1; background: $panel; color: $text; }
+    .stalled { color: red; }
+    .working { color: yellow; }
+    """
+    TITLE = "Autopilot"
+
+    def __init__(self, engine=None, initial_args=None) -> None:
+        super().__init__()
+        # engine: the pipeline.engine module (or a stub in tests); default = real.
+        self.engine = engine if engine is not None else _real_engine
+        # initial_args: argparse.Namespace from autopilot.py (Group F), or None.
+        self.initial_args = initial_args
+        self.run_state = RunState()
+        self._setup_index = 0          # which queue item Screen 3 is configuring
+        self._cancel_events: dict[int, threading.Event] = {}  # queue index -> Event (D8)
+
+    def compose(self) -> ComposeResult:
+        # The persistent footer is mounted on the App so it spans all screens (§4).
+        yield StatusFooter("— idle", id="status-footer")
+
+    def on_mount(self) -> None:
+        # Load the template registry ONCE (cached on RunState) so screens never
+        # re-glob renderer/templates/ per item.
+        try:
+            self.run_state.templates = load_templates(Path(self.engine.TEMPLATES_DIR))
+        except Exception:  # noqa: BLE001 — never let a registry hiccup block boot
+            self.run_state.templates = []
+        # One tick: stall detection on the dashboard + persistent footer refresh.
+        self.set_interval(1.0, self._app_tick)
+        self.push_screen(StartScreen())
+
+    # ---- persistent footer + stall tick (§4 / §5.3 / D10) ----------------
+    def _active_item(self):
+        for item in self.run_state.queue:
+            if item.stage in _ACTIVE_STAGES:
+                return item
+        return None
+
+    def _app_tick(self) -> None:
+        now = time.monotonic()
+        footer = self.query_one("#status-footer", StatusFooter)
+        footer.update_status(self._active_item(), now)
+        # Let the dashboard refresh its own rows on the same beat.
+        scr = self.screen
+        if isinstance(scr, DashboardScreen):
+            scr.refresh_rows(now)
+
+    # ---- Screen 1 -> discovery ------------------------------------------
+    def begin_discovery(self, sources: dict) -> None:
+        self.run_state.sources = sources
+        self.push_screen(CandidatesScreen())
+        self._discover_worker(sources)
+
+    def _discover_worker(self, sources: dict):
+        from textual import work
+
+        @work(thread=True, exclusive=True, group="discover")
+        def _run(self=self, sources=sources):
+            report = self._discovery_report()
+            candidates = self.engine.discover(sources, report)
+            self.call_from_thread(self._on_candidates, candidates)
+
+        return _run()
+
+    def _discovery_report(self):
+        # Discovery has no single active item; forward to the candidates screen.
+        def report(stage: str, message: str, pct=None) -> None:
+            self.call_from_thread(self._discovery_status, message)
+
+        return report
+
+    def _discovery_status(self, message: str) -> None:
+        scr = self.screen
+        if isinstance(scr, CandidatesScreen):
+            scr.set_status(message)
+
+    def _on_candidates(self, candidates: list[dict]) -> None:
+        self.run_state.candidates = candidates
+        if isinstance(self.screen, CandidatesScreen):
+            self.screen.load_candidates(candidates)
+
+    # ---- Screen 2 -> queue + Screen 3 -----------------------------------
+    def queue_and_setup(self, indices: list[int]) -> None:
+        self.run_state.queue_from_candidates(indices)
+        self._setup_index = 0
+        self._cancel_events = {}
+        self._advance_setup()
+
+    def _advance_setup(self) -> None:
+        if self._setup_index >= len(self.run_state.queue):
+            self._begin_batch()
+            return
+        item = self.run_state.queue[self._setup_index]
+        self.push_screen(SetupScreen(item, self._setup_index))
+
+    def setup_confirmed(self, fmt: str, ratio: str, template_name: str, total_slides: int | None) -> None:
+        item = self.run_state.queue[self._setup_index]
+        item.format = fmt
+        item.template = template_name
+        # ratio + slide count travel on the candidate dict for produce()'s config.
+        # Canonical key is "ratio" (NO underscore): engine.produce() reads
+        # candidate.get("ratio"), so storing it under this exact key is what makes
+        # the Screen-3 ratio choice actually reach the renderer (fixes the
+        # "ratio silently dropped" handoff bug). "_total_slides" is consumed by
+        # engine._write_config()'s carousel branch (Group D, Task D.6).
+        item.candidate["ratio"] = ratio
+        if total_slides is not None:
+            item.candidate["_total_slides"] = total_slides
+        self._setup_index += 1
+        self.pop_screen()  # drop the SetupScreen we just confirmed
+        self._advance_setup()
+
+    def setup_skipped(self) -> None:
+        item = self.run_state.queue[self._setup_index]
+        item.stage = "cancelled"
+        self._setup_index += 1
+        self.pop_screen()
+        self._advance_setup()
+
+    # ---- Screen 4 -> sequential production ------------------------------
+    def _begin_batch(self) -> None:
+        self.push_screen(DashboardScreen())
+        self._produce_worker()
+
+    def _produce_worker(self):
+        from textual import work
+
+        @work(thread=True, exclusive=True, group="produce")
+        def _run(self=self):
+            for idx, item in enumerate(self.run_state.queue):
+                if item.stage == "cancelled" or item.template is None:
+                    continue
+                cancel_event = threading.Event()
+                self._cancel_events[idx] = cancel_event
+                report = make_report(item)
+                try:
+                    self.engine.enrich(item.candidate, item.format, report)
+                    template = self._resolve_template(item.template)
+                    # ratio lives on item.candidate["ratio"] (set in
+                    # setup_confirmed); produce() reads it from the candidate.
+                    out = self.engine.produce(
+                        item, template, item.format, report,
+                        cancel_event=cancel_event,
+                    )
+                    item.output_dir = str(out)
+                    report("done", "done", 1.0)
+                except self.engine.CancelledError:
+                    # Cancellation already flipped the item to 'cancelled' (D8).
+                    if item.stage != "cancelled":
+                        item.stage = "cancelled"
+                    item.warnings.append("cancelled by user")
+                except Exception as exc:  # noqa: BLE001 — one bad item never kills the run
+                    report("error", str(exc))
+                    item.stage = "error"
+            self.call_from_thread(self._on_batch_done)
+
+        return _run()
+
+    def _resolve_template(self, name: str):
+        # Use the registry cached once at startup (no per-item re-glob).
+        for t in self.run_state.templates:
+            if t.name == name:
+                return t
+        raise RuntimeError(f"template not found: {name}")
+
+    def request_cancel(self, queue_index: int) -> None:
+        """Dashboard 'c' action: set the active item's cancel Event so produce()
+        terminates its orchestrator subprocess, and cancel the worker group (D8)."""
+        event = self._cancel_events.get(queue_index)
+        if event is not None:
+            event.set()
+        self.workers.cancel_group(self, "produce")
+
+    def _on_batch_done(self) -> None:
+        self.push_screen(ResultsScreen())
