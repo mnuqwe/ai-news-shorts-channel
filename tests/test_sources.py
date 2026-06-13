@@ -368,3 +368,140 @@ def test_heartbeat_stops_immediately_when_already_set():
     report, calls = _capturing_report()
     _heartbeat(report, ev, "x")
     assert calls == []   # first wait() returns True -> no heartbeat emitted
+
+
+from scripts.pipeline.sources import (  # noqa: E402
+    _merge_dedup_sort,
+    discover,
+)
+
+
+def test_merge_dedup_sort_sorts_descending_by_score():
+    pool = _merge_dedup_sort(
+        [
+            {"url": "a", "score": 5, "num_comments": 0},
+            {"url": "b", "score": 50, "num_comments": 0},
+            {"url": "c", "score": 20, "num_comments": 0},
+        ]
+    )
+    assert [c["url"] for c in pool] == ["b", "c", "a"]
+
+
+def test_merge_dedup_sort_tiebreaks_on_num_comments():
+    pool = _merge_dedup_sort(
+        [
+            {"url": "a", "score": 10, "num_comments": 2},
+            {"url": "b", "score": 10, "num_comments": 99},
+        ]
+    )
+    assert [c["url"] for c in pool] == ["b", "a"]
+
+
+def test_merge_dedup_collapses_on_url_keeping_higher_engagement():
+    pool = _merge_dedup_sort(
+        [
+            {"url": "dup", "score": 5, "num_comments": 1},
+            {"url": "dup", "score": 80, "num_comments": 0},  # higher score wins
+            {"url": "other", "score": 1, "num_comments": 0},
+        ]
+    )
+    urls = [c["url"] for c in pool]
+    assert urls.count("dup") == 1
+    dup = next(c for c in pool if c["url"] == "dup")
+    assert dup["score"] == 80
+
+
+def test_merge_dedup_uses_id_when_no_url():
+    pool = _merge_dedup_sort(
+        [
+            {"id": "i1", "score": 3, "num_comments": 0},
+            {"id": "i1", "score": 9, "num_comments": 0},
+        ]
+    )
+    assert len(pool) == 1
+    assert pool[0]["score"] == 9
+
+
+def test_merge_dedup_empty_keys_are_never_merged():
+    # Two candidates with neither url nor id must both survive.
+    pool = _merge_dedup_sort(
+        [
+            {"title": "x", "score": 1, "num_comments": 0},
+            {"title": "y", "score": 2, "num_comments": 0},
+        ]
+    )
+    assert len(pool) == 2
+
+
+def test_discover_fans_out_merges_dedups_sorts(monkeypatch):
+    import scripts.pipeline.sources as sources_mod
+
+    monkeypatch.setattr(
+        sources_mod,
+        "read_reddit",
+        lambda subs, report: [
+            {"url": "r1", "score": 100, "num_comments": 0, "source": "reddit"},
+            {"url": "shared", "score": 10, "num_comments": 0, "source": "reddit"},
+        ],
+    )
+    monkeypatch.setattr(
+        sources_mod,
+        "read_rss",
+        lambda report: [
+            {"url": "rss1", "score": 50, "num_comments": 0, "source": "rss"},
+            {"url": "shared", "score": 70, "num_comments": 0, "source": "rss"},
+        ],
+    )
+    monkeypatch.setattr(
+        sources_mod,
+        "read_url",
+        lambda url, report: [
+            {"url": "u1", "score": 5, "num_comments": 0, "source": "url"}
+        ],
+    )
+
+    report, calls = _capturing_report()
+    pool = discover(
+        {
+            "reddit_subs": ["r/LocalLLaMA"],
+            "rss_feeds": True,
+            "pasted_url": "https://example.com/x",
+        },
+        report,
+    )
+
+    urls = [c["url"] for c in pool]
+    # shared collapsed once, sorted by score desc: r1(100) shared(70) rss1(50) u1(5)
+    assert urls == ["r1", "shared", "rss1", "u1"]
+    shared = next(c for c in pool if c["url"] == "shared")
+    assert shared["score"] == 70  # higher-engagement copy kept (rss)
+    # final summary report
+    assert calls[-1][0] == "discover"
+    assert calls[-1][2] == 1.0
+    assert "found 4 candidates" in calls[-1][1]
+
+
+def test_discover_respects_disabled_sources(monkeypatch):
+    import scripts.pipeline.sources as sources_mod
+
+    called = {"reddit": False, "rss": False, "url": False}
+
+    def reddit(subs, report):
+        called["reddit"] = True
+        return []
+
+    def rss(report):
+        called["rss"] = True
+        return []
+
+    def url(u, report):
+        called["url"] = True
+        return []
+
+    monkeypatch.setattr(sources_mod, "read_reddit", reddit)
+    monkeypatch.setattr(sources_mod, "read_rss", rss)
+    monkeypatch.setattr(sources_mod, "read_url", url)
+
+    report, _ = _capturing_report()
+    discover({"reddit_subs": [], "rss_feeds": False, "pasted_url": None}, report)
+    assert called == {"reddit": False, "rss": False, "url": False}
