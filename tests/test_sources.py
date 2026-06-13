@@ -325,3 +325,46 @@ def test_read_url_empty_on_failed_fetch(monkeypatch):
     monkeypatch.setattr(sources_mod, "fetch_post_playwright", lambda u: {})
     report, _ = _capturing_report()
     assert read_url("https://example.com/post", report) == []
+
+
+import threading  # noqa: E402
+
+from scripts.pipeline.sources import (  # noqa: E402
+    HEARTBEAT_INTERVAL_SECONDS,
+    _heartbeat,
+)
+
+
+def test_heartbeat_interval_is_about_two_seconds():
+    assert HEARTBEAT_INTERVAL_SECONDS == 2.0
+
+
+def test_heartbeat_emits_until_stopped(monkeypatch):
+    # Drive the loop without real sleeping: each Event.wait() call records the
+    # requested timeout and returns False twice (loop continues) then True (stop).
+    waits = []
+    returns = iter([False, False, True])
+
+    class FakeEvent:
+        def wait(self, timeout=None):
+            waits.append(timeout)
+            return next(returns)
+
+    report, calls = _capturing_report()
+    _heartbeat(report, FakeEvent(), "scanning r/LocalLLaMA…")
+
+    # Two heartbeats emitted (the two False returns); the True return stops it.
+    assert len(calls) == 2
+    assert all(stage == "discover" for stage, _, _ in calls)
+    assert all(pct is None for _, _, pct in calls)
+    assert all(msg == "scanning r/LocalLLaMA…" for _, msg, _ in calls)
+    # Each wait used the ~2s interval.
+    assert waits == [2.0, 2.0, 2.0]
+
+
+def test_heartbeat_stops_immediately_when_already_set():
+    ev = threading.Event()
+    ev.set()
+    report, calls = _capturing_report()
+    _heartbeat(report, ev, "x")
+    assert calls == []   # first wait() returns True -> no heartbeat emitted
