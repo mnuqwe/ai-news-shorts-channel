@@ -23,6 +23,10 @@ class RunState:
     candidates: list[dict] = field(default_factory=list)
     queue: list[ItemState] = field(default_factory=list)
     templates: list[Template] = field(default_factory=list)
+    # Cache for template rankings: (candidate_id, fmt, ratio) -> (rankings, rejected).
+    # Avoids re-calling Claude when navigating back and re-entering setup with the
+    # same selections.
+    rank_cache: dict = field(default_factory=dict)
 
     def queue_from_candidates(self, indices: list[int]) -> None:
         """Build the queue from selected candidate-pool indices (in order).

@@ -131,13 +131,22 @@ class SetupScreen(Screen):
     def _rank_worker(self):
         fmt = self._chosen_fmt()
         ratio = self._chosen_ratio()
+        cache_key = (self.item.candidate.get("id", ""), fmt, ratio)
+
+        # Check cache: avoids re-calling Claude when navigating back with the
+        # same candidate + format + ratio combination.
+        cached = self.app.run_state.rank_cache.get(cache_key)
+        if cached is not None:
+            rankings, rejected = cached
+            self._on_ranked(rankings, rejected)
+            return
 
         def _run():
-            # Registry is cached once on RunState (no per-toggle re-glob).
             templates = self.app.run_state.templates
             eligible, rejected = hard_filter(self.item.candidate, templates, fmt, ratio)
             report = self._rank_report()
             rankings = rank_templates(self.item.candidate, eligible, fmt, report)
+            self.app.run_state.rank_cache[cache_key] = (rankings, rejected)
             self.app.call_from_thread(self._on_ranked, rankings, rejected)
 
         self.app.run_worker(_run, thread=True, exclusive=True, group="rank")
