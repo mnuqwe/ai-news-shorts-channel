@@ -104,8 +104,8 @@ class SetupScreen(Screen):
                     yield RadioButton("vertical", value=(rec_ratio == "vertical"), id="ratio-vertical")
                     yield RadioButton("portrait", value=(rec_ratio == "portrait"), id="ratio-portrait")
                     yield RadioButton("square", value=(rec_ratio == "square"), id="ratio-square")
-            yield Label("Slides (carousel only):")
-            yield Input(value="3", id="slide-count")
+            yield Label("Slides (carousel only, auto = from AI draft bullets):")
+            yield Input(value="auto", id="slide-count")
             yield Label("⏳ RANKING TEMPLATES — please wait…", id="rank-status")
             yield OptionList(id="template-picker")
             yield Label("", id="rejected-list")
@@ -131,10 +131,13 @@ class SetupScreen(Screen):
         return pressed.label.plain if pressed else "vertical"
 
     def _slide_count(self) -> int | None:
-        """Slide count, carousel only; None for video. Defaults to 3, min 1."""
+        """Slide count, carousel only; None for video.
+        'auto' = let engine derive from body_bullets count."""
         if self._chosen_fmt() != "carousel":
             return None
-        raw = self.query_one("#slide-count", Input).value.strip()
+        raw = self.query_one("#slide-count", Input).value.strip().lower()
+        if raw == "auto" or raw == "":
+            return None  # engine will derive from draft
         try:
             return max(1, int(raw))
         except ValueError:

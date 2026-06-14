@@ -83,6 +83,12 @@ EMIT_VIDEO_DRAFT_TOOL = {
                 "maxItems": 3,
                 "description": "Words from the headline to color-highlight on screen.",
             },
+            "recommended_slides": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 6,
+                "description": "How many carousel slides this post deserves. 1 = single cover (memes, hot takes, one-liners). 3-5 = multi-slide (explainers, breakdowns, listicles). Match depth of content — don't pad thin posts.",
+            },
         },
     },
 }
@@ -120,6 +126,7 @@ def _default_system_prompt() -> str:
 7. key_stat: the single most impactful statistic as a short string.
 8. Match all length budgets from the voice doc.
 9. voiceover_script should be 60-120 words for a 30-45 second video.
+10. recommended_slides: be HONEST about depth. Memes, hot takes, one-image posts = 1. Multi-point explainers with substance = 3-5. NEVER pad — a forced 5-slide carousel from a one-liner post looks desperate.
 """
 
 

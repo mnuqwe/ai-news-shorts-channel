@@ -109,6 +109,9 @@ def enrich(candidate: dict, fmt: str, report: Report) -> dict:
         if candidate.get("media_type") == "none":
             candidate["media_type"] = "image"
 
+    # Deep enrichment: scrape comments + fetch linked articles for richer AI drafts
+    candidate["_deep_context"] = _deep_enrich(candidate, full_post, report)
+
     candidate["draft"] = _draft(candidate, full_post, report)
 
     (out_dir / "enriched.json").write_text(
@@ -194,9 +197,112 @@ def _download_media(full_post: dict, out_dir: Path, report: Report,
     return None
 
 
+def _scrape_comments(url: str, max_comments: int = 5) -> list[str]:
+    """Fetch top comments from a Reddit post page. Returns up to max_comments
+    comment texts. Never raises — returns [] on failure."""
+    if not url:
+        return []
+    try:
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            ctx = browser.new_context(
+                user_agent=(
+                    "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                    "AppleWebKit/537.36 (KHTML, like Gecko) "
+                    "Chrome/120.0.0.0 Safari/537.36"
+                )
+            )
+            page = ctx.new_page()
+            page.goto(url, wait_until="domcontentloaded", timeout=15000)
+            page.wait_for_timeout(3000)
+            # Reddit renders comments in <shreddit-comment> elements
+            comments = []
+            comment_els = page.locator("shreddit-comment [slot='comment'] p, "
+                                       "shreddit-comment .md p")
+            count = min(comment_els.count(), max_comments * 3)
+            seen = set()
+            for i in range(count):
+                try:
+                    text = comment_els.nth(i).inner_text(timeout=1000).strip()
+                    if text and len(text) > 20 and text not in seen:
+                        seen.add(text)
+                        comments.append(text)
+                        if len(comments) >= max_comments:
+                            break
+                except Exception:
+                    continue
+            browser.close()
+            return comments
+    except Exception as e:  # noqa: BLE001
+        log.warning("comment scrape failed: %s", e)
+        return []
+
+
+def _fetch_linked_article(content_href: str) -> str:
+    """If the post links to an external article, fetch its text content.
+    Returns up to 3000 chars of article text. Never raises."""
+    if not content_href:
+        return ""
+    # Skip reddit-internal links, image hosts, video hosts
+    skip_domains = ("reddit.com", "redd.it", "imgur.com", "v.redd.it",
+                    "youtube.com", "youtu.be", "twitter.com", "x.com")
+    if any(d in content_href for d in skip_domains):
+        return ""
+    try:
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            page = browser.new_page()
+            page.goto(content_href, wait_until="domcontentloaded", timeout=15000)
+            page.wait_for_timeout(2000)
+            # Extract main article text — try common article selectors
+            for selector in ("article", "main", "[role='main']", ".post-content", ".entry-content"):
+                el = page.locator(selector).first
+                if el.count() > 0:
+                    try:
+                        text = el.inner_text(timeout=3000)
+                        browser.close()
+                        return text[:3000]
+                    except Exception:
+                        continue
+            # Fallback: body text
+            text = page.locator("body").inner_text(timeout=3000)
+            browser.close()
+            return text[:3000]
+    except Exception as e:  # noqa: BLE001
+        log.warning("article fetch failed for %s: %s", content_href, e)
+        return ""
+
+
+def _deep_enrich(candidate: dict, full_post: dict, report: Report) -> str:
+    """Gather additional context: top comments + linked article text.
+    Returns a combined context string to feed to the AI draft."""
+    report("enrich", "gathering context (comments + links)…", 0.6)
+    extra_parts: list[str] = []
+
+    # Top comments — social proof, counterarguments, key facts
+    url = candidate.get("url", "")
+    comments = _scrape_comments(url, max_comments=5)
+    if comments:
+        extra_parts.append("Top comments (social context):")
+        for i, c in enumerate(comments, 1):
+            extra_parts.append(f"  {i}. {c[:300]}")
+
+    # Linked article — deeper source material
+    content_href = full_post.get("content_href", "")
+    article_text = _fetch_linked_article(content_href)
+    if article_text:
+        extra_parts.append(f"\nLinked article ({content_href[:80]}):")
+        extra_parts.append(article_text[:2000])
+
+    return "\n".join(extra_parts)
+
+
 def _draft(candidate: dict, full_post: dict, report: Report) -> dict:
-    """Call auto_draft.draft_from_topic with a topic built from the candidate
-    + fetched post. Never raises — on failure returns a minimal fallback dict.
+    """Call auto_draft.draft_from_topic with enriched context: title + body +
+    top comments + linked article. Never raises — on failure returns a minimal
+    fallback dict.
     """
     report("enrich", "drafting copy…", 0.8)
     title = candidate.get("title") or full_post.get("title", "")
@@ -208,6 +314,11 @@ def _draft(candidate: dict, full_post: dict, report: Report) -> dict:
         topic += f"\n\nContext: post from r/{sub}"
     if text:
         topic += f"\n\nPost body:\n{text[:2000]}"
+
+    # Deep enrichment: comments + linked article for more viral content
+    deep_context = candidate.get("_deep_context", "")
+    if deep_context:
+        topic += f"\n\n--- Additional context (use for richer, more engaging content) ---\n{deep_context}"
 
     try:
         return draft_from_topic(topic, text)
@@ -271,6 +382,51 @@ def _cover_media(candidate: dict) -> str | None:
     return candidate.get("media_path") or candidate.get("screenshot")
 
 
+def _media_is_dark(media_path: str | None) -> bool:
+    """Check if the top-right quadrant of an image is predominantly dark.
+    Used to decide whether a dark-mode or light-mode logo overlay works better.
+    Returns True if the area where the badge sits is dark (mean brightness < 128)."""
+    if not media_path or not Path(media_path).exists():
+        return True
+    try:
+        from PIL import Image
+        img = Image.open(media_path).convert("L")  # grayscale
+        w, h = img.size
+        # Sample the top-right quadrant (where badge sits)
+        box = (w // 2, 0, w, h // 2)
+        region = img.crop(box)
+        pixels = list(region.getdata())
+        mean_brightness = sum(pixels) / len(pixels) if pixels else 128
+        return mean_brightness < 128
+    except Exception:  # noqa: BLE001
+        return True
+
+
+def _resolve_logo(media_path: str | None) -> tuple[str, str]:
+    """Decide logo visibility and mode based on media brightness.
+    Returns (logo_path, logo_mode) where logo_mode is 'dark'|'light'|'hidden'.
+    - Dark media → dark logo (transparent badge, logo blends into dark bg)
+    - Light media → light logo (white badge circle for contrast)
+    - If no logo files exist → hidden
+    """
+    logo_dir = REPO_ROOT / "assets" / "brands" / "binaryfeed"
+    logo_dark = logo_dir / "logo-dark.png"
+    logo_light = logo_dir / "logo-light.png"
+    logo_default = logo_dir / "logo.png"
+
+    has_dark = logo_dark.exists()
+    has_light = logo_light.exists()
+    if not has_dark and not has_light and not logo_default.exists():
+        return ("", "hidden")
+
+    if _media_is_dark(media_path):
+        logo_file = str(logo_dark) if has_dark else str(logo_default)
+        return (logo_file, "dark")
+    else:
+        logo_file = str(logo_light) if has_light else str(logo_default)
+        return (logo_file, "light")
+
+
 def _write_config(candidate: dict, template: Template, fmt: str,
                   out_dir: Path, ratio: str | None) -> Path:
     """Write the orchestrator config YAML into out_dir and return its path.
@@ -290,6 +446,8 @@ def _write_config(candidate: dict, template: Template, fmt: str,
                 f"no media available for carousel — media_path={candidate.get('media_path')}, "
                 f"screenshot={candidate.get('screenshot')}"
             )
+        cover = _cover_media(candidate)
+        logo_path, logo_mode = _resolve_logo(cover)
         config: dict = {
             "slides_dir": str(slides_dir),
             "music": candidate.get("music", ""),
@@ -298,18 +456,25 @@ def _write_config(candidate: dict, template: Template, fmt: str,
             "brand": {
                 "name": candidate.get("brand_name", "BinaryFeed"),
                 "accent_color": candidate.get("accent_color", "#E91E63"),
-                "logo": candidate.get("logo", ""),
+                "logo": logo_path,
+                "logo_mode": logo_mode,
                 "handle": candidate.get("handle", "@binaryfeed"),
                 "verified": bool(candidate.get("verified", True)),
             },
         }
-        # Slide count chosen on Screen 3 (stored as candidate["_total_slides"] by
-        # AutopilotApp.setup_confirmed). make_carousel.py reads `total_slides` to
-        # draw the right number of carousel dots; only write it when present so the
-        # orchestrator's own default (count of slide files) still applies otherwise.
+        # Slide count priority:
+        # 1. Explicit user choice from Screen 3 (_total_slides)
+        # 2. AI's recommended_slides from the draft
+        # 3. Fallback: 1 (cover only)
         total_slides = candidate.get("_total_slides")
-        if total_slides is not None:
-            config["total_slides"] = int(total_slides)
+        if total_slides is None:
+            total_slides = draft.get("recommended_slides")
+        if total_slides is None:
+            total_slides = 1
+        else:
+            total_slides = int(total_slides)
+        candidate["_total_slides"] = total_slides
+        config["total_slides"] = total_slides
         if template.carousel_kind in ("cover", "static"):
             # D9: prefer the draft's headline field; fall back to hook, then title.
             headline = (draft.get("headline") or draft.get("hook") or title)[:80]
@@ -358,6 +523,72 @@ def _write_config(candidate: dict, template: Template, fmt: str,
     config_path.write_text(yaml.dump(config, default_flow_style=False),
                            encoding="utf-8")
     return config_path
+
+
+def _generate_inner_slides(candidate: dict, template: Template, out_dir: Path,
+                           ratio: str | None, report: Report,
+                           cancel_event: threading.Event | None,
+                           has_music: bool) -> None:
+    """After rendering the cover, generate inner carousel slides from body_bullets.
+    Each bullet becomes a separate slide image rendered via make_carousel.py --slide."""
+    draft = candidate.get("draft") or {}
+    bullets = draft.get("body_bullets") or []
+    total = int(candidate.get("_total_slides") or 1)
+    # Generate slides 2..N (slide 1 is the cover)
+    slides_to_make = bullets[:total - 1] if bullets else []
+    if not slides_to_make:
+        return
+
+    slides_dir = out_dir / "slides"
+    cover_media = _cover_media(candidate)
+
+    for i, bullet_text in enumerate(slides_to_make, start=2):
+        report("produce", f"rendering slide {i}/{total}…", None)
+        if cancel_event and cancel_event.is_set():
+            raise CancelledError("cancelled during slide generation")
+
+        # Write a per-slide config (absolute path for slides_dir)
+        slide_config: dict = {
+            "slides_dir": str(slides_dir.resolve()),
+            "music": "",
+            "duration": 5,
+            "ratio": ratio or "square",
+            "brand": {
+                "name": candidate.get("brand_name", "BinaryFeed"),
+                "accent_color": candidate.get("accent_color", "#E91E63"),
+                "logo": "",
+                "logo_mode": "hidden",
+                "handle": candidate.get("handle", "@binaryfeed"),
+                "verified": bool(candidate.get("verified", True)),
+            },
+            "total_slides": total,
+            "slide": {"body": [bullet_text] if isinstance(bullet_text, str) else bullet_text},
+        }
+        slide_cfg_path = out_dir / f"slide_{i}_config.yaml"
+        slide_cfg_path.write_text(yaml.dump(slide_config, default_flow_style=False),
+                                  encoding="utf-8")
+
+        slide_out = out_dir / f"slide_{i}"
+        slide_out.mkdir(parents=True, exist_ok=True)
+
+        cmd = [PYTHON, str(SCRIPTS / "make_carousel.py"),
+               "--config", str(slide_cfg_path),
+               "--output", str(slide_out),
+               "--slide"]
+        if ratio:
+            cmd += ["--ratio", ratio]
+
+        result = subprocess.run(cmd, capture_output=True, text=True,
+                                cwd=str(REPO_ROOT), timeout=60)
+        if result.returncode != 0:
+            log.warning("slide %d failed: %s", i, result.stdout[-200:] if result.stdout else "")
+            continue
+        # Find the generated cover.png in the slide output and rename to slide_N.png
+        slide_png = slide_out / "cover.png"
+        if slide_png.exists():
+            dest = out_dir / f"slide_{i}.png"
+            shutil.move(str(slide_png), str(dest))
+            log.info("generated %s", dest.name)
 
 
 def produce(item_or_candidate, template: Template, fmt: str,
@@ -409,6 +640,13 @@ def produce(item_or_candidate, template: Template, fmt: str,
         raise RuntimeError(
             f"{template.orchestrator} exited {proc.returncode}: {detail}"
         )
+
+    # Generate inner slides if this is a carousel cover with total_slides > 1
+    if (template.orchestrator == "make_carousel.py"
+            and template.carousel_kind in ("cover", "static")
+            and int(candidate.get("_total_slides") or 1) > 1):
+        _generate_inner_slides(candidate, template, out_dir, ratio, report,
+                               cancel_event, has_music)
 
     candidate["output_dir"] = str(out_dir)
     report("done", "produced", 1.0)

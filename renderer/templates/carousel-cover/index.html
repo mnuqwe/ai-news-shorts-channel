@@ -76,10 +76,9 @@
       left: 50%;
       width: 100%;
       height: 100%;
-      object-fit: cover;
+      object-fit: contain;
       transform: translate(-50%, -50%) scale(1.0);
       transform-origin: center center;
-      /* slight broadcast push: more contrast, a touch desaturated */
       filter: contrast(1.08) saturate(0.92) brightness(0.98);
       will-change: transform;
     }
@@ -136,24 +135,7 @@
       letter-spacing: 0.01em;
     }
 
-    /* carousel "next" chevron, right edge, centered on media */
-    .next-arrow {
-      position: absolute;
-      top: 34%;               /* vertically centered on the media band (~370 at 1080) */
-      right: 30px;
-      width: 64px;
-      height: 64px;
-      border-radius: 50%;
-      background: rgba(246, 244, 239, 0.92);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      z-index: 5;
-      opacity: 0;
-      will-change: transform, opacity;
-    }
-    .next-arrow svg { width: 28px; height: 28px; }
-    .next-arrow svg path { stroke: var(--ink); stroke-width: 3; fill: none; }
+    .next-arrow { display: none; }
 
     /* ====================================================================
        ZONE 2 — KICKER RULE (the chyron)
@@ -323,20 +305,22 @@
     // media
     document.getElementById("media-img").src = assets.media || "cover_media.png";
 
-    // badge: logo image if provided, else wordmark from brand name
+    // badge: AI-decided visibility via brand.logo_mode (dark|light|hidden)
     const logoSrc = assets.logo || brand.logo;
-    if (logoSrc) {
-      const img = document.getElementById("badge-logo");
-      img.src = logoSrc;
-      img.style.display = "block";
-      document.getElementById("badge-text").style.display = "none";
+    const logoMode = brand.logo_mode || (logoSrc ? "dark" : "hidden");
+    const badgeEl = document.querySelector(".badge");
+    if (logoMode === "hidden" || !logoSrc) {
+      badgeEl.style.display = "none";
     } else {
-      // wordmark: split brand name into up to 2 stacked tokens
-      const toks = String(brand.name || "SCI BOT").trim().split(/\s+/);
-      const top = toks[0] || "";
-      const bot = toks.slice(1).join(" ");
-      document.getElementById("badge-text").innerHTML =
-        bot ? `${top}<br>${bot}` : top;
+      const img = document.getElementById("badge-logo");
+      img.src = logoSrc; img.style.display = "block";
+      document.getElementById("badge-text").style.display = "none";
+      if (logoMode === "dark") {
+        badgeEl.style.background = "transparent";
+        badgeEl.style.boxShadow = "none";
+      } else {
+        badgeEl.style.background = "rgba(255,255,255,0.95)";
+      }
     }
 
     // kicker label — render "WORD [CHIP]" if the last token is short (<=3 chars),
