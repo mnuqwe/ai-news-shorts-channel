@@ -104,6 +104,14 @@ class SetupScreen(Screen):
     def on_radio_set_changed(self, event: RadioSet.Changed) -> None:
         # Re-rank whenever format OR ratio changes (§3.2: ratio fixed before rank).
         if event.radio_set.id in ("fmt", "ratio"):
+            # Clear stale results immediately so it's obvious a re-rank is in progress.
+            self._rankings = []
+            picker = self.query_one("#template-picker", OptionList)
+            picker.clear_options()
+            self.query_one("#rank-status", Label).update(
+                f"⏳ RE-RANKING for {self._chosen_fmt()} / {self._chosen_ratio()}…"
+            )
+            self.query_one("#rejected-list", Label).update("")
             self._rank_worker()
 
     def _rank_report(self):
