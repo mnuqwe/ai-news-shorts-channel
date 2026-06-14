@@ -90,15 +90,15 @@
       left: 0;
       right: 0;
       bottom: 0;
-      height: 58%;            /* rises into the lower media (~620 at 1080) */
+      height: 70%;
       z-index: 2;
       pointer-events: none;
       background: linear-gradient(
         to top,
         var(--ink) 0%,
-        var(--ink) 26%,
-        rgba(10, 10, 11, 0.86) 42%,
-        rgba(10, 10, 11, 0.4) 64%,
+        var(--ink) 32%,
+        rgba(10, 10, 11, 0.92) 48%,
+        rgba(10, 10, 11, 0.6) 68%,
         rgba(10, 10, 11, 0) 100%
       );
     }
@@ -210,18 +210,18 @@
        ==================================================================== */
     .headline {
       position: absolute;
-      left: 64px;
-      right: 64px;
+      left: 54px;
+      right: 54px;
       top: 772px;
       z-index: 6;
       font-family: var(--font-display);
-      font-weight: 400;       /* Anton is single-weight, already black */
-      font-size: 82px;
-      line-height: 0.98;
-      letter-spacing: 0.004em;
+      font-weight: 400;
+      font-size: 96px;
+      line-height: 0.94;
+      letter-spacing: -0.01em;
       text-transform: uppercase;
       color: var(--paper);
-      text-shadow: 0 2px 18px rgba(0, 0, 0, 0.55);
+      text-shadow: 0 4px 24px rgba(0, 0, 0, 0.7), 0 1px 3px rgba(0,0,0,0.9);
     }
     .headline .line {
       display: block;
@@ -379,7 +379,7 @@
     const AVAIL_W = 1080 - SIDE_PAD * 2;
 
     // candidate sizes, largest first
-    const SIZES = [86, 80, 74, 68, 62, 56, 50, 46];
+    const SIZES = [110, 100, 92, 84, 76, 68, 60, 52];
     const LH = 0.98;                  // line-height multiplier (matches CSS)
 
     // hidden probe to measure wrapped line count + width at a given size

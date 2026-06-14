@@ -42,6 +42,80 @@ Beyond the full ingest→rank→draft pipeline, three CLIs turn a topic or a scr
 
 Templates are auto-discovered from `renderer/templates/<name>/index.html` — adding one needs no Python changes. Data is injected into each template's `<script id="post-data">` block at render time.
 
+## Quickstart — Autopilot TUI
+
+The Autopilot TUI is an interactive terminal interface that drives the full pipeline: scrape → select → rank → produce.
+
+### Prerequisites
+
+| Dependency | Purpose | Install |
+|---|---|---|
+| Python 3.12+ | Runtime | `brew install python@3.14` (or your preference) |
+| Playwright + Chromium | Reddit scraping + screenshots | `pip install playwright && playwright install chromium` |
+| yt-dlp | Reddit video downloads | `brew install yt-dlp` (or `pip install yt-dlp`) |
+| Node.js 18+ | HyperFrames rendering | `brew install node` |
+| HyperFrames | HTML → PNG/MP4 render engine | `cd renderer && npm install` |
+| Kokoro TTS | Voiceover (video templates only) | Included in `requirements.txt` |
+| faster-whisper | Word-level captions (video) | Included in `requirements.txt` |
+| ffmpeg | Audio mixing + video muxing | `brew install ffmpeg` |
+| Anthropic API key | AI drafting + template ranking | `export ANTHROPIC_API_KEY=sk-...` |
+
+### Setup
+
+```bash
+# 1. Create venv and install Python deps
+python3 -m venv .venv
+.venv/bin/pip install -r requirements.txt
+
+# 2. Install Playwright's bundled Chromium
+.venv/bin/playwright install chromium
+
+# 3. Install HyperFrames renderer
+cd renderer && npm install && cd ..
+
+# 4. (Optional) Set API key for AI ranking/drafting
+export ANTHROPIC_API_KEY="sk-ant-..."
+# Without this, template ranking falls back to a rule-of-thumb scorer (still works).
+```
+
+### Running
+
+```bash
+# Real pipeline (live Reddit scrape + render)
+.venv/bin/python scripts/autopilot.py
+
+# Demo mode (fake data, no network — tests the UI itself)
+.venv/bin/python scripts/autopilot_demo.py
+.venv/bin/python scripts/autopilot_demo.py --slow   # with fake delays
+```
+
+### TUI Key Bindings
+
+| Screen | Key | Action |
+|---|---|---|
+| Start | `enter` (in input) | Add subreddit to list |
+| Start | `-` | Remove highlighted subreddit |
+| Start | `enter` / button | Start discovery |
+| Candidates | `space` | Toggle select |
+| Candidates | `a` | Select all |
+| Candidates | `l` | Open post in browser |
+| Candidates | `?` | Help popup (explains columns) |
+| Candidates | `enter` | Queue selected → Setup |
+| Setup | `enter` | Confirm template choice |
+| Setup | `s` | Skip this item |
+| Setup | `l` | Open post in browser |
+| Dashboard | `c` | Cancel current item |
+| Dashboard | `l` | Toggle log |
+| Results | `o` | Open output file |
+| Results | `q` | Quit |
+
+### Troubleshooting
+
+- **macOS Keychain popup** (Chrome Safe Storage): yt-dlp tries Chrome cookies for Reddit auth. Click "Always Allow" once, or log into Reddit on Safari (tried first, no Keychain prompt).
+- **`0C 0V` on all posts**: Playwright/Chromium not installed — run `playwright install chromium`.
+- **`make_carousel.py exited 2`**: Usually means no media was downloaded. Check that the post has an image and Playwright can reach it.
+- **Template ranking says "rule-of-thumb"**: No `ANTHROPIC_API_KEY` set. Still functional, just uses heuristic scores instead of Claude.
+
 ## How to run today's ingest
 
 ```bash

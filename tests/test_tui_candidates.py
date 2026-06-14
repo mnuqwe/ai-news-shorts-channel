@@ -20,7 +20,7 @@ def test_candidate_row_full():
         "source_handle": "r/LocalLLaMA",
         "title": "A new open model drops",
     }
-    sel, score, mtype, source, title = candidate_row(c, selected=True)
+    sel, score, mtype, elig, source, title = candidate_row(c, selected=True)
     assert sel == "[x]"
     assert score == "1234"
     assert mtype == "video"
@@ -29,17 +29,18 @@ def test_candidate_row_full():
 
 
 def test_candidate_row_defaults_and_unselected():
-    sel, score, mtype, source, title = candidate_row({}, selected=False)
+    sel, score, mtype, elig, source, title = candidate_row({}, selected=False)
     assert sel == "[ ]"
     assert score == "0"
     assert mtype == "none"
+    assert elig == ""
     assert source == ""
     assert title == "(untitled)"
 
 
 def test_candidate_row_truncates_long_title():
     c = {"title": "x" * 100}
-    _sel, _score, _mtype, _source, title = candidate_row(c, selected=False)
+    _sel, _score, _mtype, _elig, _source, title = candidate_row(c, selected=False)
     assert len(title) <= 60
     assert title.endswith("…")
 
@@ -89,4 +90,4 @@ async def test_selecting_a_row_shows_checkbox_not_blank():
         await pilot.pause()
         assert _cell_text(table.get_cell(key0, cols[0])) == "[x]"
         # Reddit tag in title preserved (not eaten as markup)
-        assert _cell_text(table.get_cell(key0, cols[4])) == "[D] Why transformers win"
+        assert _cell_text(table.get_cell(key0, cols[5])) == "[D] Why transformers win"

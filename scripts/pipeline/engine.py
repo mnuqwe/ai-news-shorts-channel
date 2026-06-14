@@ -78,7 +78,9 @@ def enrich(candidate: dict, fmt: str, report: Report) -> dict:
     candidate["output_dir"] = str(out_dir)
 
     report("enrich", "fetching post…", 0.2)
-    full_post = fetch_post_playwright(candidate.get("url", "")) or {}
+    url = candidate.get("url", "")
+    full_post = fetch_post_playwright(url) if url else {}
+    full_post = full_post or {}
 
     screenshot_bytes = full_post.pop("_screenshot_bytes", None)
     candidate["screenshot"] = None
@@ -86,6 +88,10 @@ def enrich(candidate: dict, fmt: str, report: Report) -> dict:
         ss_path = out_dir / "screenshot.png"
         ss_path.write_bytes(screenshot_bytes)
         candidate["screenshot"] = str(ss_path)
+    elif url:
+        # Fallback screenshot: if fetch_post_playwright didn't return one
+        # (e.g. page loaded but screenshot was empty), try a dedicated capture.
+        candidate["screenshot"] = _fallback_screenshot(url, out_dir)
 
     candidate["full_post"] = full_post
     (out_dir / "post.json").write_text(
@@ -95,6 +101,14 @@ def enrich(candidate: dict, fmt: str, report: Report) -> dict:
     candidate["media_path"] = _download_media(
         full_post, out_dir, report, warnings=candidate["warnings"]
     )
+
+    # Fallback: if media download failed but we have a screenshot, ensure
+    # has_screenshot is set so templates that need media can still use this post.
+    if not candidate["media_path"] and candidate["screenshot"]:
+        candidate["has_screenshot"] = True
+        if candidate.get("media_type") == "none":
+            candidate["media_type"] = "image"
+
     candidate["draft"] = _draft(candidate, full_post, report)
 
     (out_dir / "enriched.json").write_text(
@@ -106,6 +120,27 @@ def enrich(candidate: dict, fmt: str, report: Report) -> dict:
     )
     report("enrich", "enriched", 1.0)
     return candidate
+
+
+def _fallback_screenshot(url: str, out_dir: Path) -> str | None:
+    """Last-resort Playwright screenshot when fetch_post_playwright didn't
+    capture one. Returns the screenshot path or None on failure."""
+    try:
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            ctx = browser.new_context(viewport={"width": 1280, "height": 900})
+            page = ctx.new_page()
+            page.goto(url, wait_until="domcontentloaded", timeout=15000)
+            page.wait_for_timeout(3000)
+            ss_path = out_dir / "screenshot.png"
+            page.screenshot(path=str(ss_path), full_page=False)
+            browser.close()
+            if ss_path.exists() and ss_path.stat().st_size > 0:
+                return str(ss_path)
+    except Exception as e:  # noqa: BLE001
+        log.warning("fallback screenshot failed: %s", e)
+    return None
 
 
 def _download_media(full_post: dict, out_dir: Path, report: Report,
@@ -203,7 +238,7 @@ def _brand_key(text: str) -> str:
 
 
 def _build_command(template: Template, config_path: Path, out_dir: Path,
-                   ratio: str | None) -> list[str]:
+                   ratio: str | None, has_music: bool = False) -> list[str]:
     base = [PYTHON, str(SCRIPTS / template.orchestrator),
             "--config", str(config_path)]
     if template.orchestrator == "make_carousel.py":
@@ -214,7 +249,11 @@ def _build_command(template: Template, config_path: Path, out_dir: Path,
             base += ["--screenshot"]
         elif template.carousel_kind == "static":
             base += ["--static"]
-        # carousel_kind == "cover" -> no kind flag (default)
+        elif template.carousel_kind == "cover" and not has_music:
+            # Auto-downgrade to static when no music is available
+            base += ["--static"]
+            log.info("carousel-cover downgraded to static (no music)")
+        # carousel_kind == "cover" with music -> no flag (animated default)
         if ratio:
             base += ["--ratio", ratio]
     elif template.orchestrator == "make_video.py":
@@ -246,6 +285,11 @@ def _write_config(candidate: dict, template: Template, fmt: str,
         if cover and Path(cover).exists():
             ext = Path(cover).suffix or ".jpg"
             shutil.copyfile(cover, slides_dir / f"01{ext}")
+        else:
+            raise RuntimeError(
+                f"no media available for carousel — media_path={candidate.get('media_path')}, "
+                f"screenshot={candidate.get('screenshot')}"
+            )
         config: dict = {
             "slides_dir": str(slides_dir),
             "music": candidate.get("music", ""),
@@ -281,6 +325,11 @@ def _write_config(candidate: dict, template: Template, fmt: str,
 
     elif template.orchestrator == "make_video.py":
         screenshot = candidate.get("media_path") or candidate.get("screenshot") or ""
+        if not screenshot:
+            raise RuntimeError(
+                "no media/screenshot available for video template — "
+                "post may be text-only or screenshot capture failed"
+            )
         config = {
             "topic": title,
             "screenshot": screenshot,
@@ -331,14 +380,16 @@ def produce(item_or_candidate, template: Template, fmt: str,
     out_dir = _item_output_dir(candidate)
 
     config_path = _write_config(candidate, template, fmt, out_dir, ratio)
-    cmd = _build_command(template, config_path, out_dir, ratio)
+    has_music = bool(candidate.get("music"))
+    cmd = _build_command(template, config_path, out_dir, ratio, has_music=has_music)
 
     report("produce", f"running {template.orchestrator}…", None)
+    tail_lines: list[str] = []
     with subprocess.Popen(
         cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
         text=True, bufsize=1, cwd=str(REPO_ROOT),
     ) as proc:
-        for line in proc.stdout:             # line-buffered; stdout closed by `with`
+        for line in proc.stdout:
             if cancel_event is not None and cancel_event.is_set():
                 proc.terminate()
                 try:
@@ -348,10 +399,16 @@ def produce(item_or_candidate, template: Template, fmt: str,
                     proc.kill()
                     proc.wait()
                 raise CancelledError(f"{template.orchestrator} cancelled")
-            report("produce", line.rstrip("\n"), None)
-    # proc.returncode is set by the `with` block's __exit__ (which calls wait())
+            stripped = line.rstrip("\n")
+            report("produce", stripped, None)
+            tail_lines.append(stripped)
+            if len(tail_lines) > 10:
+                tail_lines.pop(0)
     if proc.returncode != 0:
-        raise RuntimeError(f"{template.orchestrator} exited {proc.returncode}")
+        detail = " | ".join(ln for ln in tail_lines if ln.strip()) or "no output"
+        raise RuntimeError(
+            f"{template.orchestrator} exited {proc.returncode}: {detail}"
+        )
 
     candidate["output_dir"] = str(out_dir)
     report("done", "produced", 1.0)

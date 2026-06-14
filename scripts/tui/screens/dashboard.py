@@ -8,6 +8,7 @@ import time
 
 from rich.text import Text
 from textual.app import ComposeResult
+from textual.binding import Binding
 from textual.containers import Vertical
 from textual.screen import Screen
 from textual.widgets import DataTable, Footer, Header, Log, ProgressBar
@@ -37,9 +38,13 @@ def timer_cell(item: ItemState, now: float, with_kind: bool = False):
     """Render the ⏱ cell for an item given `now` (monotonic seconds).
 
     Inactive items (done/queued/error/cancelled) -> "" (no live timer).
+    Error items show their message so users can see what went wrong.
     Active items -> stall_badge text, or spinner-stand-in + message when normal.
     Returns the cell string, or (cell, kind) when with_kind=True.
     """
+    if item.stage == "error":
+        cell = f"✗ {item.message}" if item.message else "✗ failed"
+        return (cell, "stalled") if with_kind else cell
     if item.stage not in _ACTIVE_STAGES:
         return ("", "normal") if with_kind else ""
     idle = now - item.last_update
@@ -50,9 +55,9 @@ def timer_cell(item: ItemState, now: float, with_kind: bool = False):
 
 class DashboardScreen(Screen):
     BINDINGS = [
-        ("l", "toggle_log", "Log"),
-        ("c", "cancel", "Cancel item"),
-        ("q", "quit", "Quit"),
+        Binding("l", "toggle_log", "Log", priority=True),
+        Binding("c", "cancel", "Cancel item", priority=True),
+        Binding("q", "quit", "Quit", priority=True),
     ]
 
     def __init__(self) -> None:

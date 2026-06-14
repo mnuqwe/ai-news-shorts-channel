@@ -183,14 +183,17 @@ def _tmpl(name, kind, orch, carousel_kind=None, ratios=None):
 def test_build_command_carousel_cover(tmp_path):
     t = _tmpl("carousel-cover", "carousel", "make_carousel.py", "cover")
     cfg = tmp_path / "cover.yaml"
-    cmd = engine._build_command(t, cfg, tmp_path / "out", "square")
+    # With music: animated cover, no kind flag
+    cmd = engine._build_command(t, cfg, tmp_path / "out", "square", has_music=True)
     assert cmd[0] == engine.PYTHON
     assert cmd[1] == str(engine.SCRIPTS / "make_carousel.py")
     assert "--config" in cmd and str(cfg) in cmd
     assert "--output" in cmd and str(tmp_path / "out") in cmd
     assert "--ratio" in cmd and "square" in cmd
-    # cover has NO kind flag
     assert "--static" not in cmd and "--slide" not in cmd and "--screenshot" not in cmd
+    # Without music: auto-downgrade to static
+    cmd_no_music = engine._build_command(t, cfg, tmp_path / "out", "square", has_music=False)
+    assert "--static" in cmd_no_music
 
 
 def test_build_command_carousel_kinds(tmp_path):
@@ -628,7 +631,8 @@ def test_batch_stage_order_error_isolation_and_warning(tmp_path, monkeypatch):
     assert good.stage == "done"
     assert warn.stage == "done"
     assert fail.stage == "error"
-    assert ("error", "make_carousel.py exited 2", None) in stages
+    error_reports = [(s, m) for (s, m, _p) in stages if s == "error"]
+    assert any("make_carousel.py exited 2" in m for (_, m) in error_reports)
 
     # (3) video-download failure became a warning, not an error
     assert warn.warnings == ["video couldn't download — used screenshot"]

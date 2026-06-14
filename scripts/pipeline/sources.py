@@ -279,18 +279,27 @@ def _scrape_subreddit(name: str, report: Report) -> list[dict]:
         title = attrs.get("post-title", "")
         if not title:
             continue
+        content_href = attrs.get("content-href", "")
+        post_type = attrs.get("post-type", "")
+        is_video = "is-video-post" in tag or post_type == "video"
+        is_gallery = post_type == "gallery"
+        media_url = None
+        if not is_video and not is_gallery:
+            if any(h in content_href for h in ("i.redd.it", "i.imgur.com", "preview.redd.it")):
+                media_url = content_href
+            elif post_type == "image":
+                media_url = content_href or None
         out.append(
             _normalize_reddit_post(
                 {
                     "post-title": title,
                     "subreddit": attrs.get("subreddit", name),
                     "author": attrs.get("author", ""),
-                    "score": attrs.get("score", "0"),          # STRING (scrape path)
+                    "score": attrs.get("score", "0"),
                     "num_comments": attrs.get("comment-count", "0"),
-                    "is_video": "is-video-post" in tag
-                    or attrs.get("post-type") == "video",
-                    "media_url": None,
-                    "gallery_urls": [],
+                    "is_video": is_video,
+                    "media_url": media_url,
+                    "gallery_urls": [] if not is_gallery else [content_href],
                     "permalink": attrs.get("permalink", ""),
                 }
             )

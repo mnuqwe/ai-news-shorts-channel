@@ -158,7 +158,9 @@ def _make_stub_engine(slow: bool) -> types.SimpleNamespace:
                     time.sleep(0.1)
         report("produce", "produced", 1.0)
         cand = getattr(item_or_candidate, "candidate", item_or_candidate)
-        return Path(f"/tmp/autopilot-demo/{cand.get('id', 'out')}")
+        out = Path(f"/tmp/autopilot-demo/{cand.get('id', 'out')}")
+        out.mkdir(parents=True, exist_ok=True)
+        return out
 
     return types.SimpleNamespace(
         discover=discover, enrich=enrich, produce=produce,

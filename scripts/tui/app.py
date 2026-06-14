@@ -9,9 +9,12 @@ Group F's autopilot.py passes (or None). (D5)
 """
 from __future__ import annotations
 
+import logging
 import threading
 import time
 from pathlib import Path
+
+log = logging.getLogger("tui.app")
 
 from textual.app import App, ComposeResult
 
@@ -89,17 +92,20 @@ class AutopilotApp(App):
         self._discover_worker(sources)
 
     def _discover_worker(self, sources: dict):
-        def _run():
-            report = self._discovery_report()
-            candidates = self.engine.discover(sources, report)
-            self.call_from_thread(self._on_candidates, candidates)
+        app = self
 
-        self.run_worker(_run, thread=True, exclusive=True, group="discover")
+        def _run():
+            report = app._discovery_report()
+            candidates = app.engine.discover(sources, report)
+            app.call_from_thread(app._on_candidates, candidates)
+
+        app.run_worker(_run, thread=True, exclusive=True, group="discover")
 
     def _discovery_report(self):
-        # Discovery has no single active item; forward to the candidates screen.
+        app = self
+
         def report(stage: str, message: str, pct=None) -> None:
-            self.call_from_thread(self._discovery_status, message)
+            app.call_from_thread(app._discovery_status, message)
 
         return report
 
@@ -168,44 +174,44 @@ class AutopilotApp(App):
         self._produce_worker()
 
     def _produce_worker(self):
+        app = self
+
         def _run():
-            for idx, item in enumerate(self.run_state.queue):
+            for idx, item in enumerate(app.run_state.queue):
                 if item.stage == "cancelled" or item.template is None:
                     continue
                 cancel_event = threading.Event()
-                self._cancel_events[idx] = cancel_event
+                app._cancel_events[idx] = cancel_event
                 report = make_report(item)
                 try:
-                    self.engine.enrich(item.candidate, item.format, report)
-                    # Merge enrich-produced warnings into ItemState so the
-                    # Results screen can surface them (e.g. video DL failure).
+                    app.engine.enrich(item.candidate, item.format, report)
                     for w in item.candidate.get("warnings", []):
                         if w not in item.warnings:
                             item.warnings.append(w)
-                    template = self._resolve_template(item.template)
-                    # ratio lives on item.candidate["ratio"] (set in
-                    # setup_confirmed); produce() reads it from the candidate.
-                    out = self.engine.produce(
+                    template = app._resolve_template(item.template)
+                    out = app.engine.produce(
                         item, template, item.format, report,
                         cancel_event=cancel_event,
                     )
                     item.output_dir = str(out)
-                    # Ensure stage is "done" even when the engine stub doesn't
-                    # emit report("done", ...) — the real engine does, but tests
-                    # use minimal stubs that may not.
                     if item.stage != "done":
                         item.stage = "done"
-                except self.engine.CancelledError:
-                    # Cancellation already flipped the item to 'cancelled' (D8).
+                except app.engine.CancelledError:
                     if item.stage != "cancelled":
                         item.stage = "cancelled"
                     item.warnings.append("cancelled by user")
                 except Exception as exc:  # noqa: BLE001 — one bad item never kills the run
-                    report("error", str(exc))
+                    import traceback
+                    err_msg = str(exc) or type(exc).__name__
+                    report("error", err_msg)
                     item.stage = "error"
-            self.call_from_thread(self._on_batch_done)
+                    item.warnings.append(f"error: {err_msg}")
+                    log.error("produce failed for %s:\n%s",
+                              item.candidate.get("title", "?"),
+                              traceback.format_exc())
+            app.call_from_thread(app._on_batch_done)
 
-        self.run_worker(_run, thread=True, exclusive=True, group="produce")
+        app.run_worker(_run, thread=True, exclusive=True, group="produce")
 
     def _resolve_template(self, name: str):
         # Use the registry cached once at startup (no per-item re-glob).
@@ -216,11 +222,12 @@ class AutopilotApp(App):
 
     def request_cancel(self, queue_index: int) -> None:
         """Dashboard 'c' action: set the active item's cancel Event so produce()
-        terminates its orchestrator subprocess, and cancel the worker group (D8)."""
+        terminates its orchestrator subprocess (D8). Does NOT kill the worker
+        group — the produce loop catches CancelledError and advances to the
+        next item."""
         event = self._cancel_events.get(queue_index)
         if event is not None:
             event.set()
-        self.workers.cancel_group(self, "produce")
 
     def _on_batch_done(self) -> None:
         self.push_screen(ResultsScreen())

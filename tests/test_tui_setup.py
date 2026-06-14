@@ -15,5 +15,5 @@ def test_ranked_label_missing_reason():
 
 def test_rejected_label_greys_with_reason():
     assert rejected_label("news-reel", "needs video, you chose carousel") == (
-        "✗ news-reel — needs video, you chose carousel"
+        "[red]✗ news-reel — needs video, you chose carousel[/red]"
     )

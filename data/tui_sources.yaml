@@ -1,0 +1,7 @@
+# Subreddits managed by the TUI — persisted across sessions.
+# Edit here or add/remove via the Start screen (+ / - keys).
+subreddits:
+  - r/MachineLearning
+  - r/singularity
+  - r/OpenAI
+  - r/LocalLLaMA
