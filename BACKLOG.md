@@ -4,7 +4,8 @@ Items to address — newest at top.
 
 ## Ranking / Discovery
 
-- [ ] Rank candidates by content-niche relevance (not just virality/engagement) — configurable per-channel so the product generalizes beyond BinaryFeed
+- [x] ~~Rank candidates by content-niche relevance~~ (partially done: AI recommendation on Setup screen)
+- [ ] Thematic grouping: AI clusters posts into themed bundles ("Top 5 AI games this week") — both auto-suggested on Candidates screen and available after manual multi-select
 
 ## Pipeline / Scraping
 

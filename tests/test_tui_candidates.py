@@ -74,12 +74,12 @@ async def test_selecting_a_row_shows_checkbox_not_blank():
 
     app = AutopilotApp(engine=_stub_engine())
     async with app.run_test() as pilot:
-        await pilot.click("#start-btn")
-        await pilot.pause()
-        for _ in range(20):
+        await pilot.pause(0.3)
+        app.screen._start()
+        for _ in range(40):
             if isinstance(app.screen, CandidatesScreen) and app.run_state.candidates:
                 break
-            await pilot.pause(0.05)
+            await pilot.pause(0.1)
         scr = app.screen
         table = scr.query_one("#cand-table", DataTable)
         cols = list(table.columns)

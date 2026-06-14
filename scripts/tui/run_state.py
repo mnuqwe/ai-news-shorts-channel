@@ -27,6 +27,8 @@ class RunState:
     # Avoids re-calling Claude when navigating back and re-entering setup with the
     # same selections.
     rank_cache: dict = field(default_factory=dict)
+    # Group title suggested by AI clustering (used as carousel headline override)
+    pending_group_title: str | None = None
 
     def queue_from_candidates(self, indices: list[int]) -> None:
         """Build the queue from selected candidate-pool indices (in order).

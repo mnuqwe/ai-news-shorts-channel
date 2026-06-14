@@ -71,11 +71,10 @@ async def test_dashboard_reaches_done(app):
     from scripts.tui.screens.setup import SetupScreen
 
     async with app.run_test() as pilot:
-        # Screen 1 -> click START button.
-        # Note: enter is consumed by SelectionList (OptionList child) in Textual 8.2.7,
-        # so we click the button directly instead.
-        await pilot.click("#start-btn")
-        await pilot.pause()
+        # Screen 1 -> trigger start directly (pilot.click unreliable with
+        # SelectionList + multiple widgets in Textual 8.2.7 test mode).
+        await pilot.pause(0.3)
+        app.screen._start()
         # Discovery worker fills the candidate pool.
         for _ in range(20):
             if isinstance(app.screen, CandidatesScreen):

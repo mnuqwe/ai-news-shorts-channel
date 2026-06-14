@@ -76,11 +76,39 @@ _HELP_CONTENT = """\
 
   space   Toggle select on current row
   a       Select all
+  g       AI group suggestions (press again to cycle groups)
   l       Open post URL in browser
   enter   Queue selected posts for processing
   ?       This help popup
   escape  Close this popup
 """
+
+
+class GroupingScreen(ModalScreen):
+    BINDINGS = [
+        Binding("escape", "abort", "Abort", priority=True),
+    ]
+    DEFAULT_CSS = """
+    GroupingScreen {
+        align: center middle;
+    }
+    #grouping-box {
+        width: 50;
+        height: 7;
+        background: $surface;
+        border: thick $accent;
+        padding: 1 2;
+        text-align: center;
+    }
+    """
+
+    def compose(self) -> ComposeResult:
+        with Vertical(id="grouping-box"):
+            yield Static("[bold red]\\[x] esc[/bold red]\n\n⏳ AI is finding thematic groups…\n\nPlease wait.")
+
+    def action_abort(self) -> None:
+        self.app.workers.cancel_group(self.app, "grouping")
+        self.app.pop_screen()
 
 
 class HelpScreen(ModalScreen):
@@ -113,6 +141,7 @@ class CandidatesScreen(Screen):
     BINDINGS = [
         ("space", "toggle", "Toggle"),
         ("a", "select_all", "All"),
+        ("g", "suggest_groups", "Groups"),
         ("l", "open_link", "Open link"),
         ("question_mark", "help", "Help"),
         Binding("enter", "queue", "Queue selection", priority=True),
@@ -190,6 +219,70 @@ class CandidatesScreen(Screen):
     def action_help(self) -> None:
         self.app.push_screen(HelpScreen())
 
+    def action_suggest_groups(self) -> None:
+        """g — ask AI to cluster candidates into themed groups. Press again to cycle."""
+        if hasattr(self, "_groups") and self._groups:
+            self._current_group = (self._current_group + 1) % len(self._groups)
+            self._select_group(self._current_group)
+            return
+
+        self.app.push_screen(GroupingScreen())
+
+        app = self.app
+
+        def _run():
+            from scripts.pipeline.grouping import suggest_groups
+            candidates = app.run_state.candidates
+            groups = suggest_groups(candidates)
+            app.call_from_thread(self._on_groups_ready, groups)
+
+        app.run_worker(_run, thread=True, exclusive=True, group="grouping")
+
+    def _on_groups_ready(self, groups: list[dict]) -> None:
+        """Dismiss the blocking modal and show results."""
+        if isinstance(self.app.screen, GroupingScreen):
+            self.app.pop_screen()
+        self._show_groups(groups)
+
+    def _show_groups(self, groups: list[dict]) -> None:
+        if not groups:
+            self.set_status("No natural groups found — posts are diverse enough to stand alone")
+            return
+        # Auto-select the posts in the first group and show all group options
+        lines = []
+        for i, g in enumerate(groups):
+            ids = g.get("post_ids", [])
+            lines.append(f"[bold]{i+1}. {g.get('title', '?')}[/bold] ({len(ids)} posts)")
+        self.set_status(
+            f"Found {len(groups)} groups — selecting group 1. Press g again to cycle."
+        )
+        # Store groups for cycling
+        self._groups = groups
+        self._current_group = 0
+        self._select_group(0)
+
+    def _select_group(self, group_idx: int) -> None:
+        """Select all posts belonging to a group."""
+        if not hasattr(self, "_groups") or not self._groups:
+            return
+        group = self._groups[group_idx]
+        post_ids = set(group.get("post_ids", []))
+        self._selected = set()
+        for i, c in enumerate(self.app.run_state.candidates):
+            if c.get("id") in post_ids:
+                self._selected.add(i)
+        for idx in range(len(self._row_keys)):
+            self._refresh_row(idx)
+        title = group.get("title", "?")
+        n = len(self._selected)
+        total = len(self._groups)
+        self.set_status(
+            f"Group {group_idx+1}/{total}: \"{title}\" ({n} posts selected) — "
+            f"g=next group, enter=queue"
+        )
+        # Store group title for the carousel
+        self.app.run_state.pending_group_title = title
+
     def action_queue(self) -> None:
         indices = sorted(self._selected) or (
             [self._cursor_index()] if self._cursor_index() is not None else []
@@ -197,4 +290,15 @@ class CandidatesScreen(Screen):
         if not indices:
             self.set_status("select at least one post (space), then enter")
             return
+        # If 2+ posts selected manually (not via g), try to find a theme.
+        # This is a quick Claude call (~2s) — acceptable since user just hit enter.
+        if len(indices) >= 2 and not self.app.run_state.pending_group_title:
+            selected = [self.app.run_state.candidates[i] for i in indices]
+            try:
+                from scripts.pipeline.grouping import find_theme
+                theme = find_theme(selected)
+                if theme and theme.get("title"):
+                    self.app.run_state.pending_group_title = theme["title"]
+            except Exception:
+                pass
         self.app.queue_and_setup(indices)

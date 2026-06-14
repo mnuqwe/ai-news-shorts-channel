@@ -24,17 +24,20 @@ def assemble_sources(
     reddit_subs: list[str],
     rss_enabled: bool,
     pasted_url: str,
+    pasted_urls: list[str] | None = None,
 ) -> dict:
     """Build the engine `sources` dict (Screen-1 contract).
 
-    Returns {"reddit_subs": [...], "rss_feeds": bool, "pasted_url": str|None}.
-    A blank/whitespace URL becomes None.
+    Returns {"reddit_subs": [...], "rss_feeds": bool, "pasted_url": str|None,
+             "pasted_urls": [str, ...]}.
     """
     url = (pasted_url or "").strip()
+    urls = [u.strip() for u in (pasted_urls or []) if u.strip()]
     return {
         "reddit_subs": list(reddit_subs),
         "rss_feeds": bool(rss_enabled),
         "pasted_url": url or None,
+        "pasted_urls": urls,
     }
 
 
@@ -117,7 +120,9 @@ class StartScreen(Screen):
             )
             yield Input(placeholder="Type subreddit to add (e.g. r/artificial)", id="add-sub-input")
             yield Checkbox("Include RSS (latest data/raw/*.jsonl)", value=False, id="rss-toggle")
-            yield Input(placeholder="Paste a URL (optional)", id="url-input")
+            yield Label("URLs (paste link + enter to add, each becomes a candidate):")
+            yield SelectionList[str](id="url-list")
+            yield Input(placeholder="Paste URL (Reddit post, article, etc.)", id="url-input")
             yield Button("▶ START", variant="success", id="start-btn")
         yield Footer()
 
@@ -125,6 +130,9 @@ class StartScreen(Screen):
         if event.input.id == "add-sub-input":
             event.stop()
             self._add_sub_from_input()
+        elif event.input.id == "url-input":
+            event.stop()
+            self._add_url_from_input()
 
     def action_add_sub(self) -> None:
         self._add_sub_from_input()
@@ -158,10 +166,32 @@ class StartScreen(Screen):
         subs = [sub_list.get_option_at_index(i).value for i in range(sub_list.option_count)]
         _save_tui_sources(subs)
 
+    def _add_url_from_input(self) -> None:
+        inp = self.query_one("#url-input", Input)
+        raw = inp.value.strip()
+        if not raw or not (raw.startswith("http://") or raw.startswith("https://")):
+            return
+        url_list = self.query_one("#url-list", SelectionList)
+        existing = {url_list.get_option_at_index(i).value for i in range(url_list.option_count)}
+        if raw in existing:
+            inp.value = ""
+            return
+        label = raw[:60] + "…" if len(raw) > 60 else raw
+        url_list.add_option(Selection(label, raw, True))
+        inp.value = ""
+
     def action_start(self) -> None:
         focused = self.app.focused
         if isinstance(focused, Input) and focused.id == "add-sub-input":
-            return
+            raw = self.query_one("#add-sub-input", Input).value.strip()
+            if raw:
+                self._add_sub_from_input()
+                return
+        if isinstance(focused, Input) and focused.id == "url-input":
+            raw = self.query_one("#url-input", Input).value.strip()
+            if raw:
+                self._add_url_from_input()
+                return
         self._start()
 
     def on_button_pressed(self, event: Button.Pressed) -> None:
@@ -170,11 +200,16 @@ class StartScreen(Screen):
 
     def _start(self) -> None:
         sub_list = self.query_one("#sub-list", SelectionList)
+        url_list = self.query_one("#url-list", SelectionList)
         rss = self.query_one("#rss-toggle", Checkbox)
-        url = self.query_one("#url-input", Input)
+        try:
+            urls = list(url_list.selected)
+        except Exception:
+            urls = []
         sources = assemble_sources(
             reddit_subs=list(sub_list.selected),
             rss_enabled=bool(rss.value),
-            pasted_url=url.value,
+            pasted_url="",
+            pasted_urls=urls,
         )
         self.app.begin_discovery(sources)

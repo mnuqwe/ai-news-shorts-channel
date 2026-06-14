@@ -1,0 +1,380 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>BinaryFeed Template Gallery</title>
+<style>
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+    background: #0a0a0f;
+    color: #e8e8e8;
+    padding: 40px 24px;
+    line-height: 1.5;
+  }
+  h1 {
+    text-align: center;
+    font-size: 32px;
+    margin-bottom: 8px;
+    background: linear-gradient(135deg, #E91E63, #FF6B35);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+  }
+  .subtitle {
+    text-align: center;
+    color: #888;
+    margin-bottom: 48px;
+    font-size: 14px;
+  }
+  .section-title {
+    font-size: 20px;
+    font-weight: 700;
+    margin: 48px 0 24px;
+    padding-bottom: 8px;
+    border-bottom: 1px solid #333;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+  }
+  .section-title .badge {
+    font-size: 11px;
+    padding: 2px 8px;
+    border-radius: 4px;
+    font-weight: 600;
+  }
+  .badge-carousel { background: #1a3a5c; color: #5dade2; }
+  .badge-video { background: #3a1a3c; color: #d35db1; }
+  .grid {
+    display: grid;
+    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
+    gap: 24px;
+  }
+  .card {
+    background: #151520;
+    border-radius: 12px;
+    overflow: hidden;
+    border: 1px solid #2a2a3a;
+    transition: border-color 0.2s;
+  }
+  .card:hover { border-color: #E91E63; }
+  .card-preview {
+    position: relative;
+    width: 100%;
+    aspect-ratio: 1;
+    background: #0d0d14;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    overflow: hidden;
+  }
+  .card-preview.vertical { aspect-ratio: 9/16; max-height: 400px; }
+  .card-preview img {
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+  }
+  .card-preview .placeholder {
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    gap: 12px;
+    color: #555;
+    font-size: 13px;
+  }
+  .card-preview .placeholder .icon { font-size: 48px; }
+  .card-body {
+    padding: 16px 20px 20px;
+  }
+  .card-name {
+    font-size: 16px;
+    font-weight: 700;
+    margin-bottom: 6px;
+    color: #fff;
+  }
+  .card-desc {
+    font-size: 13px;
+    color: #aaa;
+    margin-bottom: 12px;
+  }
+  .meta-row {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 6px;
+    margin-bottom: 8px;
+  }
+  .tag {
+    font-size: 11px;
+    padding: 2px 7px;
+    border-radius: 4px;
+    background: #1e1e2e;
+    color: #ccc;
+    border: 1px solid #333;
+  }
+  .tag-green { background: #0d2818; color: #4caf50; border-color: #1b5e20; }
+  .tag-blue { background: #0d1b2a; color: #5dade2; border-color: #1a3a5c; }
+  .tag-purple { background: #1a0d2a; color: #b388ff; border-color: #4a148c; }
+  .tag-orange { background: #2a1a0d; color: #ffab40; border-color: #5c3a1a; }
+  table {
+    width: 100%;
+    font-size: 12px;
+    border-collapse: collapse;
+    margin-top: 10px;
+  }
+  table th {
+    text-align: left;
+    color: #666;
+    font-weight: 500;
+    padding: 4px 0;
+    border-bottom: 1px solid #222;
+  }
+  table td {
+    padding: 4px 0;
+    color: #bbb;
+  }
+  .footer {
+    text-align: center;
+    margin-top: 64px;
+    color: #555;
+    font-size: 12px;
+  }
+</style>
+</head>
+<body>
+
+<h1>BinaryFeed Template Gallery</h1>
+<p class="subtitle">All available templates for the Autopilot TUI pipeline. Open this file in a browser.</p>
+
+<!-- CAROUSEL TEMPLATES -->
+<div class="section-title">
+  Carousel Templates
+  <span class="badge badge-carousel">Instagram Carousels</span>
+</div>
+
+<div class="grid">
+
+  <!-- carousel-cover -->
+  <div class="card">
+    <div class="card-preview">
+      <img src="../output/autopilot/0b3af3d5957f/cover.png" alt="carousel-cover example"
+           onerror="this.parentElement.innerHTML='<div class=placeholder><span class=icon>&#x1F3A8;</span>Animated cover with headline</div>'">
+    </div>
+    <div class="card-body">
+      <div class="card-name">carousel-cover</div>
+      <div class="card-desc">Scroll-stopping animated carousel cover. Heavy condensed headline over a full-bleed photo with Ken Burns zoom + GSAP entrance.</div>
+      <div class="meta-row">
+        <span class="tag tag-green">animated</span>
+        <span class="tag tag-blue">needs music</span>
+        <span class="tag">square / portrait / vertical</span>
+      </div>
+      <table>
+        <tr><th>Media</th><td>image, video</td></tr>
+        <tr><th>Text</th><td>short, medium</td></tr>
+        <tr><th>TTS</th><td>No</td></tr>
+        <tr><th>Output</th><td>MP4 (5-8s loop)</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <!-- carousel-static -->
+  <div class="card">
+    <div class="card-preview">
+      <img src="../output/autopilot/514cc0108128/cover.png" alt="carousel-static example"
+           onerror="this.parentElement.innerHTML='<div class=placeholder><span class=icon>&#x1F5BC;</span>Frozen cover — no motion</div>'">
+    </div>
+    <div class="card-body">
+      <div class="card-name">carousel-static</div>
+      <div class="card-desc">Identical layout to carousel-cover but frozen (no animation). Exports as PNG. Used when no music is available — carousel-cover auto-downgrades to this.</div>
+      <div class="meta-row">
+        <span class="tag tag-orange">still image</span>
+        <span class="tag">no music needed</span>
+        <span class="tag">square / portrait / vertical</span>
+      </div>
+      <table>
+        <tr><th>Media</th><td>image, video</td></tr>
+        <tr><th>Text</th><td>short, medium</td></tr>
+        <tr><th>TTS</th><td>No</td></tr>
+        <tr><th>Output</th><td>PNG</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <!-- carousel-slide -->
+  <div class="card">
+    <div class="card-preview">
+      <img src="../output/carousel-slide/cover.png" alt="carousel-slide example"
+           onerror="this.parentElement.innerHTML='<div class=placeholder><span class=icon>&#x1F4C4;</span>Inner content slide</div>'">
+    </div>
+    <div class="card-body">
+      <div class="card-name">carousel-slide</div>
+      <div class="card-desc">Swipeable inner content page. Short body copy over the media card. Used for slides 2-N in a multi-slide carousel (each bullet becomes a slide).</div>
+      <div class="meta-row">
+        <span class="tag tag-orange">still image</span>
+        <span class="tag">square / portrait / vertical</span>
+      </div>
+      <table>
+        <tr><th>Media</th><td>image, video</td></tr>
+        <tr><th>Text</th><td>short, medium (body_bullets)</td></tr>
+        <tr><th>TTS</th><td>No</td></tr>
+        <tr><th>Output</th><td>PNG per slide</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <!-- carousel-screenshot -->
+  <div class="card">
+    <div class="card-preview">
+      <div class="placeholder">
+        <span class="icon">&#x1F4F1;</span>
+        Screenshot presented as-is, framed + branded
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="card-name">carousel-screenshot</div>
+      <div class="card-desc">Presents a tweet/article/post screenshot as-is, framed with brand accent border and logo. No headline overlay — the screenshot IS the content.</div>
+      <div class="meta-row">
+        <span class="tag tag-orange">still image</span>
+        <span class="tag">square / portrait / vertical</span>
+      </div>
+      <table>
+        <tr><th>Media</th><td>image, video</td></tr>
+        <tr><th>Text</th><td>short, medium, long</td></tr>
+        <tr><th>TTS</th><td>No</td></tr>
+        <tr><th>Output</th><td>PNG</td></tr>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<!-- VIDEO TEMPLATES -->
+<div class="section-title">
+  Video Templates
+  <span class="badge badge-video">Reels / YouTube Shorts</span>
+</div>
+
+<div class="grid">
+
+  <!-- diy-style -->
+  <div class="card">
+    <div class="card-preview vertical">
+      <div class="placeholder">
+        <span class="icon">&#x1F3AC;</span>
+        Premium explainer<br>Dark particle bg + floating card<br>+ narration + captions
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="card-name">diy-style</div>
+      <div class="card-desc">Premium explainer breakdown inspired by @DIYSmartCode. Dark particle background, floating elevated screenshot card with glow, chaptered progress bar, colored word emphasis, additive section reveals.</div>
+      <div class="meta-row">
+        <span class="tag tag-purple">video</span>
+        <span class="tag tag-blue">TTS narration</span>
+        <span class="tag">vertical only (9:16)</span>
+      </div>
+      <table>
+        <tr><th>Media</th><td>image (screenshot card)</td></tr>
+        <tr><th>Text</th><td>medium, long</td></tr>
+        <tr><th>TTS</th><td>Yes (Kokoro)</td></tr>
+        <tr><th>Output</th><td>MP4 (30-45s)</td></tr>
+        <tr><th>Features</th><td>Word captions, progress bar, section labels</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <!-- news-reel -->
+  <div class="card">
+    <div class="card-preview vertical">
+      <div class="placeholder">
+        <span class="icon">&#x1F4F0;</span>
+        AI news short<br>Full-card scene swaps<br>+ voiceover + word captions
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="card-name">news-reel</div>
+      <div class="card-desc">AI news short format. Full-card scene swaps with voiceover narration and word-by-word highlighted captions. Each section is a distinct scene with entrance animations.</div>
+      <div class="meta-row">
+        <span class="tag tag-purple">video</span>
+        <span class="tag tag-blue">TTS narration</span>
+        <span class="tag">vertical only (9:16)</span>
+      </div>
+      <table>
+        <tr><th>Media</th><td>image (screenshot)</td></tr>
+        <tr><th>Text</th><td>medium, long</td></tr>
+        <tr><th>TTS</th><td>Yes (Kokoro)</td></tr>
+        <tr><th>Output</th><td>MP4 (30-45s)</td></tr>
+        <tr><th>Features</th><td>Scene transitions, word captions, music bed</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <!-- simple-fade -->
+  <div class="card">
+    <div class="card-preview vertical">
+      <div class="placeholder">
+        <span class="icon">&#x2728;</span>
+        Minimal fade-in<br>Ken Burns drift<br>+ music bed
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="card-name">simple-fade</div>
+      <div class="card-desc">Minimal screenshot fade-in with Ken Burns drift and a music bed. No narration, no captions. The simplest video template — just atmosphere.</div>
+      <div class="meta-row">
+        <span class="tag tag-purple">video</span>
+        <span class="tag tag-green">no TTS</span>
+        <span class="tag">vertical only (9:16)</span>
+      </div>
+      <table>
+        <tr><th>Media</th><td>image</td></tr>
+        <tr><th>Text</th><td>short, medium, long</td></tr>
+        <tr><th>TTS</th><td>No</td></tr>
+        <tr><th>Output</th><td>MP4 (15-20s)</td></tr>
+        <tr><th>Features</th><td>Ken Burns zoom, fade, music only</td></tr>
+      </table>
+    </div>
+  </div>
+
+  <!-- tweet-frame -->
+  <div class="card">
+    <div class="card-preview vertical">
+      <div class="placeholder">
+        <span class="icon">&#x1F5BC;</span>
+        Gallery exhibit<br>Screenshot + accent glow<br>+ ambient music
+      </div>
+    </div>
+    <div class="card-body">
+      <div class="card-name">tweet-frame</div>
+      <div class="card-desc">Present a single screenshot as a polished gallery exhibit with an accent glow border. Minimal motion — the screenshot is the star. Good for viral tweets, announcements.</div>
+      <div class="meta-row">
+        <span class="tag tag-purple">video</span>
+        <span class="tag tag-green">no TTS</span>
+        <span class="tag">vertical only (9:16)</span>
+      </div>
+      <table>
+        <tr><th>Media</th><td>image</td></tr>
+        <tr><th>Text</th><td>short, medium, long</td></tr>
+        <tr><th>TTS</th><td>No</td></tr>
+        <tr><th>Output</th><td>MP4 (10-15s)</td></tr>
+        <tr><th>Features</th><td>Accent glow, gentle float, music bed</td></tr>
+      </table>
+    </div>
+  </div>
+
+</div>
+
+<!-- DECISION GUIDE -->
+<div class="section-title">Quick Decision Guide</div>
+<table style="max-width: 700px; margin: 0 auto;">
+  <tr><th style="width:40%">If the post is...</th><th>Use this template</th></tr>
+  <tr><td>A meme / one-liner hot take + image</td><td><strong>carousel-static</strong> (1 slide, bold headline)</td></tr>
+  <tr><td>A multi-point breakdown + image</td><td><strong>carousel-cover</strong> + <strong>carousel-slide</strong> (multi-slide)</td></tr>
+  <tr><td>A tweet/screenshot worth framing</td><td><strong>carousel-screenshot</strong> or <strong>tweet-frame</strong></td></tr>
+  <tr><td>A deep explainer with narration potential</td><td><strong>diy-style</strong> or <strong>news-reel</strong></td></tr>
+  <tr><td>Quick atmosphere, just music + screenshot</td><td><strong>simple-fade</strong></td></tr>
+</table>
+
+<div class="footer">
+  BinaryFeed &mdash; AI News Shorts Pipeline<br>
+  Open with: <code>open docs/template-gallery.html</code>
+</div>
+
+</body>
+</html>

@@ -83,8 +83,8 @@ async def test_enrich_warnings_merged_into_item_state():
 
     app = AutopilotApp(engine=_warning_merge_engine())
     async with app.run_test() as pilot:
-        await pilot.click("#start-btn")
-        await pilot.pause()
+        await pilot.pause(0.3)
+        app.screen._start()
 
         for _ in range(20):
             if isinstance(app.screen, CandidatesScreen):

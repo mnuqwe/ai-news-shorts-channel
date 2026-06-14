@@ -369,6 +369,8 @@ def discover(sources: dict, report: Report) -> list[dict]:
     pasted_url = sources.get("pasted_url")
     if pasted_url:
         pool.extend(read_url(pasted_url, report))
+    for url in (sources.get("pasted_urls") or []):
+        pool.extend(read_url(url, report))
     pool = _merge_dedup_sort(pool)
     report("discover", f"found {len(pool)} candidates", 1.0)
     return pool

@@ -476,10 +476,11 @@ def _write_config(candidate: dict, template: Template, fmt: str,
         candidate["_total_slides"] = total_slides
         config["total_slides"] = total_slides
         if template.carousel_kind in ("cover", "static"):
-            # D9: prefer the draft's headline field; fall back to hook, then title.
-            headline = (draft.get("headline") or draft.get("hook") or title)[:80]
+            # Group title (from AI clustering) overrides draft headline
+            group_title = candidate.get("_group_title")
+            headline = (group_title or draft.get("headline") or draft.get("hook") or title)[:80]
             config["cover"] = {
-                "headline": headline.upper(),  # carousel-cover expects condensed caps
+                "headline": headline.upper(),
                 "hook": draft.get("cta", "SWIPE FOR MORE →"),
             }
         elif template.carousel_kind == "slide":
