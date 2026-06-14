@@ -151,6 +151,17 @@ class AutopilotApp(App):
         self.pop_screen()
         self._advance_setup()
 
+    def setup_back(self) -> None:
+        """Go back to the Candidates screen to change selection.
+
+        Pops the current SetupScreen (which was pushed over CandidatesScreen),
+        clears the queue so the user can re-select, and lands on the still-loaded
+        CandidatesScreen.
+        """
+        self.run_state.queue.clear()
+        self._setup_index = 0
+        self.pop_screen()
+
     # ---- Screen 4 -> sequential production ------------------------------
     def _start_batch_run(self) -> None:
         self.push_screen(DashboardScreen())

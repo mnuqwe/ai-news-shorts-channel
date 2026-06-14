@@ -44,6 +44,8 @@ class SetupScreen(Screen):
     BINDINGS = [
         Binding("enter", "confirm", "Confirm", priority=True),
         ("s", "skip", "Skip item"),
+        ("b", "back", "Back"),
+        ("escape", "back", "Back"),
         ("question_mark", "explain", "Why greyed?"),
     ]
 
@@ -70,7 +72,7 @@ class SetupScreen(Screen):
             # Slide count (carousel only; writes total_slides into the produce config).
             yield Label("Slides (carousel only):")
             yield Input(value="3", id="slide-count")
-            yield Label("Ranking templates…", id="rank-status")
+            yield Label("⏳ RANKING TEMPLATES — please wait…", id="rank-status")
             yield OptionList(id="template-picker")
             yield Label("", id="rejected-list")
             yield Label("", id="reject-detail")
@@ -116,7 +118,7 @@ class SetupScreen(Screen):
         return report
 
     def _set_rank_status(self, message: str) -> None:
-        self.query_one("#rank-status", Label).update(message)
+        self.query_one("#rank-status", Label).update(f"⏳ {message}")
 
     def _rank_worker(self):
         fmt = self._chosen_fmt()
@@ -142,7 +144,7 @@ class SetupScreen(Screen):
         if rankings:
             picker.highlighted = 0  # top pre-selected
         status = self.query_one("#rank-status", Label)
-        status.update(f"{len(rankings)} templates ranked — ↑↓ override, enter confirm, ? why greyed")
+        status.update(f"✓ {len(rankings)} templates ranked — ↑↓ override, enter confirm, ? why greyed, b back")
         rej_lines = [rejected_label(t.name, reason) for (t, reason) in rejected]
         self.query_one("#rejected-list", Label).update("\n".join(rej_lines))
 
@@ -154,6 +156,11 @@ class SetupScreen(Screen):
         return self._rankings[idx]["template"]
 
     def action_confirm(self) -> None:
+        if not self._rankings:
+            self.query_one("#rank-status", Label).update(
+                "⚠ Still ranking — cannot confirm yet. Please wait…"
+            )
+            return
         name = self._selected_template()
         if name is None:
             self.query_one("#rank-status", Label).update("no eligible template — press s to skip")
@@ -167,6 +174,10 @@ class SetupScreen(Screen):
 
     def action_skip(self) -> None:
         self.app.setup_skipped()
+
+    def action_back(self) -> None:
+        """Go back to the Candidates screen to change selection."""
+        self.app.setup_back()
 
     def action_explain(self) -> None:
         """? — show the first rejected template's filter reason (§4 / D10)."""
