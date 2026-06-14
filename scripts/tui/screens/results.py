@@ -4,6 +4,7 @@ from __future__ import annotations
 import subprocess
 import sys
 
+from rich.text import Text
 from textual.app import ComposeResult
 from textual.screen import Screen
 from textual.widgets import DataTable, Footer, Header, Label
@@ -47,7 +48,9 @@ class ResultsScreen(Screen):
     def on_mount(self) -> None:
         table = self.query_one("#results-table", DataTable)
         for item in self.app.run_state.queue:
-            key = table.add_row(*result_row(item))
+            # Wrap as Rich Text so brackets in a title/warning render literally
+            # instead of being parsed as console markup.
+            key = table.add_row(*(Text(cell) for cell in result_row(item)))
             self._row_keys.append(key)
 
     def action_open(self) -> None:

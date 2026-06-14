@@ -1,6 +1,7 @@
 """Screen 2 — Candidate pool. Multi-select the deduped, engagement-sorted pool."""
 from __future__ import annotations
 
+from rich.text import Text
 from textual.app import ComposeResult
 from textual.binding import Binding
 from textual.screen import Screen
@@ -17,6 +18,13 @@ def candidate_row(c: dict, selected: bool) -> tuple[str, str, str, str, str]:
     if len(title) > 60:
         title = title[:59] + "…"
     return (sel, score, mtype, source, title)
+
+
+def _row_cells(c: dict, selected: bool) -> tuple[Text, Text, Text, Text, Text]:
+    """Wrap candidate_row's strings as Rich Text so brackets (the '[x]' checkbox,
+    and Reddit tags like '[D]'/'[R]') render literally instead of being parsed as
+    Rich console markup (which would make '[x]' disappear)."""
+    return tuple(Text(cell) for cell in candidate_row(c, selected))
 
 
 class CandidatesScreen(Screen):
@@ -48,14 +56,14 @@ class CandidatesScreen(Screen):
         self._row_keys = []
         self._selected = set()
         for i, c in enumerate(candidates):
-            key = table.add_row(*candidate_row(c, selected=False))
+            key = table.add_row(*_row_cells(c, selected=False))
             self._row_keys.append(key)
         self.set_status(f"{len(candidates)} candidates — space to select, enter to queue")
 
     def _refresh_row(self, idx: int) -> None:
         table = self.query_one("#cand-table", DataTable)
         c = self.app.run_state.candidates[idx]
-        cells = candidate_row(c, selected=idx in self._selected)
+        cells = _row_cells(c, selected=idx in self._selected)
         key = self._row_keys[idx]
         for col, value in zip(table.columns, cells):
             table.update_cell(key, col, value)

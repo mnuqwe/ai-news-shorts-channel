@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import time
 
+from rich.text import Text
 from textual.app import ComposeResult
 from textual.containers import Vertical
 from textual.screen import Screen
@@ -81,16 +82,18 @@ class DashboardScreen(Screen):
         # Render once immediately; the App's 1s tick drives subsequent refreshes.
         self.refresh_rows(time.monotonic())
 
-    def _row_cells(self, item: ItemState, now: float) -> tuple[str, str, str, str, str]:
+    def _row_cells(self, item: ItemState, now: float) -> tuple[Text, Text, Text, Text, Text]:
+        # Wrap as Rich Text so brackets in a title (e.g. Reddit "[D]" tags) and the
+        # glyph cells render literally instead of being parsed as console markup.
         title = item.candidate.get("title") or "(untitled)"
         if len(title) > 40:
             title = title[:39] + "…"
         return (
-            glyph_for(item.stage),
-            title,
-            item.format or "?",
-            item.stage,
-            timer_cell(item, now=now),
+            Text(glyph_for(item.stage)),
+            Text(title),
+            Text(item.format or "?"),
+            Text(item.stage),
+            Text(str(timer_cell(item, now=now))),
         )
 
     def refresh_rows(self, now: float) -> None:
