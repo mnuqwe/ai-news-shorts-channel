@@ -205,6 +205,8 @@ class _Recorder:
 
 def test_rank_templates_uses_fallback_without_api_key(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    # No `claude` CLI either -> the deterministic offline fallback.
+    monkeypatch.setattr("scripts.pipeline.ranking.shutil.which", lambda _: None)
     a = _tpl("carousel-cover", "carousel", media=["image"], text_length=["short"])
     b = _tpl("carousel-slide", "carousel", media=["video"], text_length=["long"])
     cand = _candidate(media_type="image", text_length="short")
@@ -221,6 +223,7 @@ def test_rank_templates_uses_fallback_without_api_key(monkeypatch):
 
 def test_rank_templates_emits_report_stages(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setattr("scripts.pipeline.ranking.shutil.which", lambda _: None)
     a = _tpl("carousel-cover", "carousel", media=["image"], text_length=["short"])
     cand = _candidate(media_type="image", text_length="short")
     rep = _Recorder()
@@ -229,6 +232,66 @@ def test_rank_templates_emits_report_stages(monkeypatch):
 
     assert rep.calls[0] == ("rank", "scoring 1 templates…", None)
     assert rep.calls[-1] == ("rank", "ranked: carousel-cover (5.0)", 1.0)
+
+
+class _FakeProc:
+    def __init__(self, stdout="", stderr="", returncode=0):
+        self.stdout = stdout
+        self.stderr = stderr
+        self.returncode = returncode
+
+
+def test_rank_templates_uses_claude_cli_when_no_api_key(monkeypatch):
+    # No API key, but `claude` IS on PATH -> use the CLI subprocess path.
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setattr("scripts.pipeline.ranking.shutil.which", lambda _: "/usr/bin/claude")
+
+    a = _tpl("carousel-cover", "carousel", media=["image"], text_length=["short"])
+    b = _tpl("carousel-slide", "carousel", media=["video"], text_length=["long"])
+    cand = _candidate(media_type="image", text_length="short")
+
+    captured = {}
+
+    def fake_run(cmd, capture_output, text, check):
+        captured["cmd"] = cmd
+        # CLI returns a bare JSON array (with a stray markdown fence to prove we strip it).
+        payload = (
+            '```json\n'
+            '[{"template": "carousel-slide", "score": 4.5, "reason": "cli pick"},'
+            ' {"template": "carousel-cover", "score": 2.0, "reason": "meh"},'
+            ' {"template": "ghost", "score": 9, "reason": "not eligible"}]\n'
+            '```'
+        )
+        return _FakeProc(stdout=payload, returncode=0)
+
+    monkeypatch.setattr("scripts.pipeline.ranking.subprocess.run", fake_run)
+    rep = _Recorder()
+
+    out = rank_templates(cand, [a, b], "carousel", rep)
+
+    # invoked `claude -p`
+    assert captured["cmd"][0] == "claude" and captured["cmd"][1] == "-p"
+    # ghost (not eligible) dropped; sorted DESC by score
+    assert [r["template"] for r in out] == ["carousel-slide", "carousel-cover"]
+    assert out[0]["score"] == 4.5 and out[0]["reason"] == "cli pick"
+    assert rep.calls[-1] == ("rank", "ranked: carousel-slide (4.5)", 1.0)
+
+
+def test_rank_templates_cli_error_degrades_to_fallback(monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setattr("scripts.pipeline.ranking.shutil.which", lambda _: "/usr/bin/claude")
+    monkeypatch.setattr(
+        "scripts.pipeline.ranking.subprocess.run",
+        lambda *a, **k: _FakeProc(stdout="not json", stderr="boom", returncode=1),
+    )
+    a = _tpl("carousel-cover", "carousel", media=["image"], text_length=["short"])
+    cand = _candidate(media_type="image", text_length="short")
+    rep = _Recorder()
+
+    out = rank_templates(cand, [a], "carousel", rep)
+
+    # graceful: identical to the deterministic fallback despite `claude` being present
+    assert out == _fallback_scores(cand, [a], "carousel")
 
 
 class _FakeBlock:
@@ -310,6 +373,9 @@ def test_rank_templates_api_path_returns_model_rankings(monkeypatch):
 
 def test_rank_templates_api_error_degrades_to_fallback(monkeypatch):
     monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy-key")
+    # No `claude` CLI either, so an API error cascades straight to the
+    # deterministic fallback (not to the CLI path).
+    monkeypatch.setattr("scripts.pipeline.ranking.shutil.which", lambda _: None)
     a = _tpl("carousel-cover", "carousel", media=["image"], text_length=["short"])
     cand = _candidate(media_type="image", text_length="short")
 
@@ -330,6 +396,7 @@ def test_rank_templates_api_error_degrades_to_fallback(monkeypatch):
 
 def test_filter_then_rank_pipeline_offline(monkeypatch):
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setattr("scripts.pipeline.ranking.shutil.which", lambda _: None)
     # a video template (wrong kind), a media-needing carousel (post has media),
     # and a media-needing carousel for a media-less post variant.
     video = _tpl("diy-style", "video")

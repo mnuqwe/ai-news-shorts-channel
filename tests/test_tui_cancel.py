@@ -21,6 +21,14 @@ import pytest
 from scripts.pipeline.state import ItemState
 from scripts.tui.app import AutopilotApp
 
+
+@pytest.fixture(autouse=True)
+def _offline_ranking(monkeypatch):
+    """Force the deterministic offline ranker (no real `claude` CLI / API call),
+    so Screen 3 ranking is instant and deterministic regardless of host setup."""
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setattr("scripts.pipeline.ranking.shutil.which", lambda _: None)
+
 REPO_ROOT = Path(__file__).resolve().parents[1]
 REAL_TEMPLATES = REPO_ROOT / "renderer" / "templates"
 

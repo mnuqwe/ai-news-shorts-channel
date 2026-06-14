@@ -1,8 +1,11 @@
 # scripts/pipeline/ranking.py
 from __future__ import annotations
 
+import json
 import logging
 import os
+import shutil
+import subprocess
 from typing import Any
 
 from . import Report
@@ -156,13 +159,15 @@ def rank_templates(
         {"template": str, "score": float, "reason": str}   # score in 0.0-5.0
     Sorted DESCENDING by score (UI pre-selects index 0).
 
-    Path:
-      - If ANTHROPIC_API_KEY set: one Anthropic call with RANK_TEMPLATES_TOOL
-        (tool_choice forced), read tool_use.input["rankings"].
-      - Else (or on any API error): _fallback_scores(...) — deterministic.
+    Path (first available wins; any failure cascades to the next):
+      1. ANTHROPIC_API_KEY set -> one Anthropic call with RANK_TEMPLATES_TOOL
+         (tool_choice forced), read tool_use.input["rankings"].
+      2. `claude` CLI on PATH -> `claude -p` subprocess (Claude Code subscription),
+         parse a JSON rankings array from stdout. Mirrors auto_draft.draft_from_cli.
+      3. Else (or on any error above): _fallback_scores(...) — deterministic, offline.
     Emits report("rank", "scoring N templates…", None) then
     report("rank", "ranked: <top> (<score>)", 1.0).
-    Never raises — API failure degrades to fallback.
+    Never raises — any AI failure degrades to the next path.
     """
     report("rank", f"scoring {len(templates)} templates…", None)
 
@@ -170,8 +175,15 @@ def rank_templates(
     if os.environ.get("ANTHROPIC_API_KEY"):
         try:
             rankings = _rank_via_api(candidate, templates, fmt)
-        except Exception as e:  # any API error -> deterministic fallback
-            log.warning("rank_templates API failed, using fallback: %s", e)
+        except Exception as e:  # any API error -> next path
+            log.warning("rank_templates API failed, trying CLI/fallback: %s", e)
+            rankings = None
+
+    if rankings is None and shutil.which("claude"):
+        try:
+            rankings = _rank_via_cli(candidate, templates, fmt)
+        except Exception as e:  # any CLI error -> deterministic fallback
+            log.warning("rank_templates CLI failed, using fallback: %s", e)
             rankings = None
 
     if rankings is None:
@@ -204,8 +216,49 @@ def _rank_via_api(candidate: dict, templates: list[Template], fmt: str) -> list[
         ],
     )
     tool_use = next(b for b in resp.content if b.type == "tool_use")
-    raw = tool_use.input["rankings"]
+    return _normalize_rankings(tool_use.input["rankings"], templates)
 
+
+def _rank_via_cli(candidate: dict, templates: list[Template], fmt: str) -> list[dict]:
+    """Rank via the `claude` CLI subprocess (Claude Code subscription, no API key).
+
+    Mirrors auto_draft.draft_from_cli: builds the rank prompt, asks for a bare JSON
+    rankings array, and parses it (tolerating ```json fences). Returns the same
+    normalized {template, score, reason} dicts as _rank_via_api. Raises on any
+    failure (caller degrades to the deterministic fallback).
+    """
+    prompt = (
+        _build_rank_prompt(candidate, templates, fmt)
+        + "\n\nRespond with ONLY a JSON array (no markdown fences, no prose) of "
+        'objects: [{"template": <name>, "score": <0-5 number>, "reason": <string>}]. '
+        "Include one object per eligible template listed above."
+    )
+    proc = subprocess.run(
+        ["claude", "-p", prompt],
+        capture_output=True,
+        text=True,
+        check=False,
+    )
+    if proc.returncode != 0:
+        raise RuntimeError(f"claude CLI failed (exit {proc.returncode}): {proc.stderr[:300]}")
+
+    out = proc.stdout.strip()
+    if "```json" in out:
+        out = out.split("```json", 1)[1].split("```", 1)[0].strip()
+    elif "```" in out:
+        out = out.split("```", 1)[1].split("```", 1)[0].strip()
+    raw = json.loads(out)
+    if not isinstance(raw, list):
+        raise RuntimeError("claude CLI did not return a JSON array of rankings")
+    return _normalize_rankings(raw, templates)
+
+
+def _normalize_rankings(raw: list[dict], templates: list[Template]) -> list[dict]:
+    """Restrict rankings to eligible template names, coerce types, sort DESC by score.
+
+    Shared by the API and CLI paths so both yield identical {template, score, reason}
+    dicts in the same order.
+    """
     valid_names = {t.name for t in templates}
     cleaned: list[dict] = []
     for r in raw:
