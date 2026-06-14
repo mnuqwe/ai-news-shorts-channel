@@ -251,7 +251,11 @@ def _scrape_subreddit(name: str, report: Report) -> list[dict]:
     try:
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
-            ctx = browser.new_context()
+            ctx = browser.new_context(user_agent=(
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) "
+                "Chrome/120.0.0.0 Safari/537.36"
+            ))
             page = ctx.new_page()
             try:
                 page.goto(
@@ -259,7 +263,7 @@ def _scrape_subreddit(name: str, report: Report) -> list[dict]:
                     wait_until="domcontentloaded",
                     timeout=20000,
                 )
-                page.wait_for_timeout(3000)
+                page.wait_for_timeout(5000)
                 html = page.content()
             except Exception as e:  # network/timeout — skip this sub, keep going
                 log.warning("failed to load %s: %s", handle, e)
