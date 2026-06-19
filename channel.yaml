@@ -1,0 +1,25 @@
+# channel.yaml — defines what this channel covers, for relevance judging.
+# The relevance judge (scripts/pipeline/relevance.py) reads this as its rubric.
+# Edit this prose to change the niche; no code changes needed.
+name: BinaryFeed
+audience: "Builders, ML engineers, and AI-curious developers"
+
+# Master kill switch. true = LLM relevance filter runs in discovery.
+# false (or this file absent/malformed) = today's behavior (engagement-only sort).
+relevance_filter: true
+
+niche: |
+  AI and machine learning news for people who build. Model releases,
+  research breakthroughs, dev tools, agentic systems, open-weights drops,
+  benchmarks, and the occasional sharp industry take.
+in_scope:
+  - New model / product releases (any lab)
+  - Research papers with a concrete result
+  - Dev tools, agent frameworks, open-source AI
+  - Benchmarks, capability demos, "built with X" showcases
+out_of_scope:
+  - Crypto / web3 / token noise
+  - Generic startup or VC drama with no AI substance
+  - Pure memes with no informational hook
+  - Politics, unless it's directly AI policy
+tone_fit: "Substance over hype. A post should give us something real to say."
