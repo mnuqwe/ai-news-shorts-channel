@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>AI-News IG Templates (stics.ai / theaifield / evolving.ai) — placeholder kit</title>
+<!-- Condensed bold + clean sans, closest free match to the fonts these pages use -->
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<!--
+  FONTS — the AI-news pages bake headlines INTO the image, so the exact font isn't in the DOM.
+  Identified visually from captured screenshots; mapped to closest FREE Google Fonts below.
+  Headline (heavy condensed all-caps): real-world likely "Druk Wide / Druk Condensed" (Commercial Type, paid)
+    or "Compacta". FREE matches: Anton (closest single-weight), Archivo Black/Expanded, Oswald, Bebas Neue (thinner).
+  Body/caption (clean grotesque): Inter / Helvetica Now / SF Pro. FREE match: Inter.
+-->
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@400;600;700;800;900&family=Archivo+Black&family=Oswald:wght@500;600;700&family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<style>
+  /* ============================================================
+     DESIGN TOKENS  — tweak these to re-skin every template
+     ============================================================ */
+  :root {
+    /* Canvas */
+    --w-portrait: 1080px;   /* IG carousel 4:5 -> 1080x1350 */
+    --h-portrait: 1350px;
+    --w-reel: 1080px;       /* IG Reel/Short 9:16 -> 1080x1920 */
+    --h-reel: 1920px;
+
+    /* Brand */
+    --brand-wordmark: "BRANDNAME";   /* e.g. STICS / TAF / EVOLVING AI */
+    --ink: #ffffff;
+    --bg-dark: #050608;              /* near-black body background */
+    --rule: rgba(255,255,255,.85);   /* the thin divider line */
+    --scrim: linear-gradient(to top, rgba(0,0,0,.92) 0%, rgba(0,0,0,.78) 28%, rgba(0,0,0,0) 62%);
+    --accent: #f5b301;               /* optional accent (gold), used sparingly */
+
+    /* Type */
+    --headline-font: "Anton", "Archivo", sans-serif; /* condensed, heavy, all-caps */
+    --body-font: "Inter", system-ui, sans-serif;
+  }
+
+  /* page chrome (not part of the templates) */
+  * { box-sizing: border-box; }
+  body { margin: 0; background:#11141a; color:#e8eef5; font-family: var(--body-font); padding: 32px; }
+  h1.page { font-family: var(--body-font); font-weight:800; font-size: 28px; margin: 0 0 4px; }
+  .sub { color:#8b97a7; margin: 0 0 28px; max-width: 880px; line-height:1.6; }
+  h2.section { font-size: 20px; margin: 40px 0 6px; color:#9fd0ff; border-bottom:1px solid #243044; padding-bottom:8px; }
+  .note { color:#8b97a7; font-size: 13px; margin: 0 0 16px; max-width: 760px; line-height:1.6; }
+  .row { display:flex; flex-wrap:wrap; gap:28px; align-items:flex-start; }
+  .label { font-size:12px; text-transform:uppercase; letter-spacing:.08em; color:#8b97a7; margin:10px 0 6px; }
+  code.ph { background:#1c2433; color:#79c0ff; padding:1px 6px; border-radius:4px; font-size:12px; }
+  .ph-list { background:#161b22; border:1px solid #243044; border-radius:8px; padding:14px 18px; font-size:13px; line-height:1.9; max-width:880px; }
+
+  /* ============================================================
+     SCALING WRAPPER
+     Real export size is 1080px wide. We scale down to preview.
+     To EXPORT at full res: screenshot the .slide element itself,
+     or set --preview-scale: 1 and render at 1080.
+     ============================================================ */
+  :root { --preview-scale: 0.30; }            /* 1080 * .30 = 324px preview */
+  .stage {
+    width: calc(var(--w-portrait) * var(--preview-scale));
+    height: calc(var(--h-portrait) * var(--preview-scale));
+    overflow: hidden; border-radius: 10px; box-shadow: 0 10px 30px rgba(0,0,0,.5);
+  }
+  .stage.reel {
+    width: calc(var(--w-reel) * var(--preview-scale));
+    height: calc(var(--h-reel) * var(--preview-scale));
+  }
+  .slide {
+    width: var(--w-portrait); height: var(--h-portrait);
+    transform: scale(var(--preview-scale)); transform-origin: top left;
+    position: relative; overflow: hidden; background: var(--bg-dark);
+    font-family: var(--body-font); color: var(--ink);
+  }
+  .slide.reel { width: var(--w-reel); height: var(--h-reel); }
+
+  /* ============================================================
+     SHARED COMPONENTS
+     ============================================================ */
+  /* hero image fills frame */
+  .hero {
+    position:absolute; inset:0; background-size:cover; background-position:center;
+    /* PLACEHOLDER background image */
+    background-image: var(--hero-img, linear-gradient(135deg,#1a2330,#0a0d12 70%));
+  }
+  /* big composited brand/product logo on cover (Gmail/Reddit/OpenAI style) */
+  .composited-logo {
+    position:absolute; top:120px; right:90px; width:360px; height:360px;
+    background: var(--logo-img, radial-gradient(circle at 50% 50%, #ff4500 0 60%, transparent 61%));
+    background-size:contain; background-repeat:no-repeat; background-position:center;
+    border-radius:50%;
+  }
+  /* bottom dark gradient scrim for headline legibility */
+  .scrim { position:absolute; inset:0; background: var(--scrim); }
+
+  /* wordmark-on-divider — the signature element on EVERY slide */
+  .wordmark-rule {
+    position:absolute; left:60px; right:60px; bottom:430px;
+    display:flex; align-items:center; gap:18px;
+  }
+  .wordmark-rule::before, .wordmark-rule::after {
+    content:""; flex:1; height:2px; background:var(--rule);
+  }
+  .wordmark {
+    font-family: var(--headline-font); font-size:30px; letter-spacing:.18em;
+    color:var(--ink); white-space:nowrap; text-transform:uppercase;
+    /* boxed variant for stics-style */
+  }
+  .wordmark.boxed { border:3px solid var(--ink); padding:6px 16px; font-size:26px; letter-spacing:.1em; }
+
+  /* headline block, bottom anchored */
+  .headline {
+    position:absolute; left:60px; right:60px; bottom:150px;
+    font-family: var(--headline-font); font-weight:400;
+    font-size:104px; line-height:1.0; letter-spacing:.005em;
+    text-transform:uppercase; color:var(--ink);
+    text-shadow: 0 4px 24px rgba(0,0,0,.65);
+  }
+  .headline .accent { color: var(--accent); }
+
+  /* swipe CTA */
+  .swipe {
+    position:absolute; left:0; right:0; bottom:64px; text-align:center;
+    font-family: var(--headline-font); font-size:30px; letter-spacing:.22em;
+    text-transform:uppercase; color:var(--ink); opacity:.92;
+  }
+  .swipe .arrows { letter-spacing:0; }
+
+  /* small corner watermark for body slides */
+  .corner-mark {
+    position:absolute; top:54px; right:60px;
+    font-family:var(--headline-font); font-size:26px; letter-spacing:.16em;
+    text-transform:uppercase; color:var(--ink); opacity:.9;
+  }
+  .corner-mark.boxed { border:2px solid var(--ink); padding:4px 12px; }
+
+  /* body copy beats */
+  .body-copy {
+    position:absolute; left:80px; right:80px; top:50%;
+    transform:translateY(-50%);
+    display:flex; flex-direction:column; gap:40px;
+  }
+  .beat { font-size:46px; line-height:1.28; font-weight:600; color:var(--ink); }
+  .beat.small { font-size:38px; font-weight:500; opacity:.92; }
+
+  /* final CTA slide */
+  .cta-wrap {
+    position:absolute; inset:0; display:flex; flex-direction:column;
+    align-items:center; justify-content:center; text-align:center; padding:0 90px; gap:46px;
+  }
+  .cta-q { font-size:60px; font-family:var(--headline-font); text-transform:uppercase; line-height:1.06; }
+  .cta-follow {
+    font-size:40px; font-weight:700; background:var(--ink); color:#000;
+    padding:22px 46px; border-radius:60px;
+  }
+  .cta-sub { font-size:34px; opacity:.8; }
+
+  /* subtle gold streak texture for stics body slides */
+  .streak {
+    position:absolute; inset:0; pointer-events:none;
+    background:
+      linear-gradient(115deg, transparent 38%, rgba(245,179,1,.14) 47%, transparent 52%),
+      linear-gradient(115deg, transparent 60%, rgba(245,179,1,.10) 66%, transparent 70%);
+  }
+
+  /* reel-specific: caption bar + progress dots */
+  .reel .headline { bottom:360px; font-size:120px; }
+  .reel .wordmark-rule { bottom:640px; }
+  .reel .swipe { bottom:230px; }
+  .reel-creator-credit {
+    position:absolute; left:0; right:0; bottom:120px; text-align:center;
+    font-family:var(--body-font); font-size:30px; opacity:.8;
+  }
+</style>
+</head>
+<body>
+
+<h1 class="page">AI-News Instagram Template Kit — placeholder HTML</h1>
+<p class="sub">
+Reverse-engineered from <b>@stics.ai</b>, <b>@theaifield</b>, and <b>@evolving.ai</b>. Each block below is a
+self-contained, placeholder-driven slide template. Previews are scaled down via <code class="ph">--preview-scale</code>;
+the real export canvas is <b>1080×1350</b> (carousel) / <b>1080×1920</b> (reel). To export full-res, screenshot the
+<code class="ph">.slide</code> node, or set <code class="ph">--preview-scale: 1</code>.
+</p>
+
+<div class="ph-list">
+<b>Global placeholders (edit in <code class="ph">:root</code> or per-slide <code class="ph">style="…"</code>):</b><br/>
+<code class="ph">--brand-wordmark</code> brand text (STICS / TAF / EVOLVING AI) ·
+<code class="ph">--hero-img</code> cover background image url ·
+<code class="ph">--logo-img</code> composited brand/product logo url ·
+<code class="ph">--accent</code> accent color ·
+<code class="ph">{{HEADLINE}}</code> ·
+<code class="ph">{{BEAT_1..N}}</code> body paragraphs ·
+<code class="ph">{{QUESTION}}</code> ·
+<code class="ph">{{CREDIT}}</code> ·
+<code class="ph">{{SWIPE_CTA}}</code> (SWIPE FOR MORE / READ THE CAPTION)
+</div>
+
+<!-- ============================================================
+     FONTS — identification, mapping, specimens
+     ============================================================ -->
+<h2 class="section">Fonts used (identification + free substitutes)</h2>
+<p class="note">
+These accounts render headlines as flattened pixels inside the cover image, so the typeface isn't extractable from HTML —
+the identification below is <b>visual</b> from the captured screenshots. Two type roles exist: a <b>heavy condensed all-caps display</b>
+face for headlines/wordmarks, and a <b>clean grotesque</b> for captions/body. The likely commercial fonts are noted, each with a
+free Google Fonts substitute that's loaded in this file.
+</p>
+
+<table style="border-collapse:collapse; width:100%; max-width:980px; font-size:13px; margin-bottom:10px;">
+  <thead>
+    <tr style="background:#1c2433; color:#9fd0ff; text-align:left;">
+      <th style="padding:8px 10px; border:1px solid #243044;">Role</th>
+      <th style="padding:8px 10px; border:1px solid #243044;">What it looks like</th>
+      <th style="padding:8px 10px; border:1px solid #243044;">Likely real font (paid)</th>
+      <th style="padding:8px 10px; border:1px solid #243044;">Free substitute (loaded here)</th>
+    </tr>
+  </thead>
+  <tbody style="color:#cdd6e0;">
+    <tr>
+      <td style="padding:8px 10px; border:1px solid #243044;">Headline — <b>stics.ai</b></td>
+      <td style="padding:8px 10px; border:1px solid #243044;">Heavy, slightly condensed, all-caps, tight leading, near-rectangular terminals</td>
+      <td style="padding:8px 10px; border:1px solid #243044;">Druk Wide / Druk Condensed Super (Commercial Type) or Compacta</td>
+      <td style="padding:8px 10px; border:1px solid #243044;"><code class="ph">Anton</code> (or Archivo Black / Archivo Expanded 900)</td>
+    </tr>
+    <tr>
+      <td style="padding:8px 10px; border:1px solid #243044;">Headline — <b>theaifield (TAF)</b></td>
+      <td style="padding:8px 10px; border:1px solid #243044;">Condensed bold all-caps, a touch narrower than stics</td>
+      <td style="padding:8px 10px; border:1px solid #243044;">Druk Condensed / Anton-like grotesque</td>
+      <td style="padding:8px 10px; border:1px solid #243044;"><code class="ph">Anton</code> or <code class="ph">Oswald 700</code></td>
+    </tr>
+    <tr>
+      <td style="padding:8px 10px; border:1px solid #243044;">Headline — <b>evolving.ai</b></td>
+      <td style="padding:8px 10px; border:1px solid #243044;">Heavy condensed all-caps, very tight, biggest type of the three</td>
+      <td style="padding:8px 10px; border:1px solid #243044;">Druk Wide Bold / Heavy</td>
+      <td style="padding:8px 10px; border:1px solid #243044;"><code class="ph">Anton</code> / <code class="ph">Archivo Black</code></td>
+    </tr>
+    <tr>
+      <td style="padding:8px 10px; border:1px solid #243044;">Wordmark badge (STICS/TAF/EVOLVING AI)</td>
+      <td style="padding:8px 10px; border:1px solid #243044;">Same display face, wide letter-spacing, often boxed/outlined</td>
+      <td style="padding:8px 10px; border:1px solid #243044;">Druk / custom logotype</td>
+      <td style="padding:8px 10px; border:1px solid #243044;"><code class="ph">Anton</code> + <code class="ph">letter-spacing</code></td>
+    </tr>
+    <tr>
+      <td style="padding:8px 10px; border:1px solid #243044;">Body / caption</td>
+      <td style="padding:8px 10px; border:1px solid #243044;">Neutral humanist grotesque, medium weight</td>
+      <td style="padding:8px 10px; border:1px solid #243044;">Helvetica Now / SF Pro / Inter</td>
+      <td style="padding:8px 10px; border:1px solid #243044;"><code class="ph">Inter</code></td>
+    </tr>
+  </tbody>
+</table>
+
+<p class="note">
+Swap the display face globally by changing <code class="ph">--headline-font</code> in <code class="ph">:root</code> — try
+<code class="ph">"Anton"</code>, <code class="ph">"Archivo Black"</code>, or <code class="ph">"Oswald"</code>. If you license the real
+<b>Druk</b> family, drop a <code class="ph">@font-face</code> block and point <code class="ph">--headline-font</code> at it.
+</p>
+
+<div class="label">Specimens (free substitutes, rendered live)</div>
+<div class="row" style="gap:18px;">
+  <div style="background:#050608; padding:22px 26px; border-radius:10px; min-width:260px;">
+    <div style="font-size:11px; color:#8b97a7; letter-spacing:.08em;">ANTON — headline (closest to Druk Wide)</div>
+    <div style="font-family:'Anton',sans-serif; font-size:40px; line-height:.98; color:#fff; text-transform:uppercase; letter-spacing:.01em;">AI JUST CHANGED<br/>EVERYTHING</div>
+  </div>
+  <div style="background:#050608; padding:22px 26px; border-radius:10px; min-width:260px;">
+    <div style="font-size:11px; color:#8b97a7; letter-spacing:.08em;">ARCHIVO BLACK — heavier alt</div>
+    <div style="font-family:'Archivo Black',sans-serif; font-size:34px; line-height:1.0; color:#fff; text-transform:uppercase;">AI JUST CHANGED EVERYTHING</div>
+  </div>
+  <div style="background:#050608; padding:22px 26px; border-radius:10px; min-width:260px;">
+    <div style="font-size:11px; color:#8b97a7; letter-spacing:.08em;">OSWALD 700 — narrower alt (TAF feel)</div>
+    <div style="font-family:'Oswald',sans-serif; font-weight:700; font-size:38px; line-height:1.0; color:#fff; text-transform:uppercase;">AI JUST CHANGED EVERYTHING</div>
+  </div>
+  <div style="background:#050608; padding:22px 26px; border-radius:10px; min-width:260px;">
+    <div style="font-size:11px; color:#8b97a7; letter-spacing:.08em;">INTER — body / caption</div>
+    <div style="font-family:'Inter',sans-serif; font-weight:600; font-size:20px; line-height:1.4; color:#fff;">Google automatically turned on AI features in Gmail, Chat, and Meet for many users in late 2025.</div>
+  </div>
+</div>
+
+<!-- ============================================================
+     TEMPLATE 1 — UNIVERSAL CAROUSEL COVER
+     (the shared formula across all 3 accounts)
+     ============================================================ -->
+<h2 class="section">Template 1 — Universal carousel COVER (shared formula)</h2>
+<p class="note">Full-bleed hero + bottom scrim + wordmark-on-divider + ALL-CAPS curiosity-gap headline + swipe CTA. This is the core scroll-stopper all three accounts use.</p>
+<div class="row">
+  <div class="stage">
+    <div class="slide" style="
+        --hero-img: linear-gradient(135deg,#3a1d10,#0a0d12 65%);
+        --accent:#f5b301;">
+      <div class="hero"></div>
+      <div class="composited-logo" style="--logo-img: radial-gradient(circle,#d93025 0 58%, transparent 59%);"></div>
+      <div class="scrim"></div>
+      <div class="wordmark-rule"><span class="wordmark boxed">BRANDNAME</span></div>
+      <div class="headline">{{HEADLINE — 3–5 LINES, ALL CAPS, CURIOSITY GAP}}</div>
+      <div class="swipe">SWIPE FOR MORE</div>
+    </div>
+  </div>
+  <div>
+    <div class="label">Placeholders</div>
+    <div class="ph-list" style="font-size:12px;">
+      <code class="ph">--hero-img</code>: cover photo (cinematic / AI-render)<br/>
+      <code class="ph">--logo-img</code>: big composited product logo (optional)<br/>
+      <code class="ph">.wordmark</code> text → brand<br/>
+      <code class="ph">{{HEADLINE}}</code> → e.g. "IF YOU USE GMAIL, GOOGLE'S AI IS READING YOUR EMAILS — HERE'S HOW TO TURN IT OFF"<br/>
+      <code class="ph">{{SWIPE_CTA}}</code> → "SWIPE FOR MORE" / "READ THE CAPTION"
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     TEMPLATE 2 — stics.ai COVER (premium / boxed wordmark)
+     ============================================================ -->
+<h2 class="section">Template 2 — stics.ai cover (premium tech-magazine)</h2>
+<p class="note">Color-graded cinematic hero, <b>boxed</b> wordmark centered on the rule, tight condensed headline. Often utility/listicle headlines with numbers.</p>
+<div class="row">
+  <div class="stage">
+    <div class="slide" style="--hero-img: linear-gradient(160deg,#0e2b34,#3a1a0a 90%);">
+      <div class="hero"></div>
+      <div class="scrim"></div>
+      <div class="wordmark-rule"><span class="wordmark boxed">STICS</span></div>
+      <div class="headline" style="font-size:96px;">CHATGPT WAS TRAINED TO AGREE WITH YOU. THESE <span class="accent">6 PROMPTS</span> FORCE HONEST ANSWERS</div>
+      <div class="swipe">SWIPE FOR MORE</div>
+    </div>
+  </div>
+  <div>
+    <div class="label">Notes</div>
+    <div class="ph-list" style="font-size:12px;">
+      Headline tip: <b>number + contrarian/utility</b>.<br/>
+      Use <code class="ph">.accent</code> span to color a key number.<br/>
+      Teal/orange split-tone hero is on-brand for stics.
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     TEMPLATE 3 — theaifield COVER (news-wire / TAF monogram)
+     ============================================================ -->
+<h2 class="section">Template 3 — theaifield cover (news-wire / meme-desk)</h2>
+<p class="note">Same skeleton; wordmark <b>"TAF"</b> sits just above the headline (not boxed). Often "READ THE CAPTION" when the story lives in the caption. Headlines are breaking-news / big-number framed.</p>
+<div class="row">
+  <div class="stage">
+    <div class="slide" style="--hero-img: linear-gradient(135deg,#7a0d12,#160405 70%);">
+      <div class="hero"></div>
+      <div class="scrim"></div>
+      <div class="wordmark-rule" style="bottom:470px;"><span class="wordmark">TAF</span></div>
+      <div class="headline">CHINA ELIMINATES <span class="accent">12,000</span> "OBSOLETE" UNIVERSITY DEGREES IN PUSH FOR THE AI ERA</div>
+      <div class="swipe">READ THE CAPTION</div>
+    </div>
+  </div>
+  <div>
+    <div class="label">Notes</div>
+    <div class="ph-list" style="font-size:12px;">
+      Monogram wordmark (TAF).<br/>
+      Caption carries the full mini-article + source credit + newsletter CTA.<br/>
+      Cover can also be a single meme/character mashup.
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     TEMPLATE 4 — evolving.ai COVER (big composited logo)
+     ============================================================ -->
+<h2 class="section">Template 4 — evolving.ai cover (logo-led, comment-bait)</h2>
+<p class="note">Photo + a <b>large circular composited logo</b> (Reddit/SpaceX/Anthropic) top-right; "EVOLVING AI" wordmark on the rule; relatable/absurd headline engineered for comments.</p>
+<div class="row">
+  <div class="stage">
+    <div class="slide" style="--hero-img: linear-gradient(135deg,#20242c,#070809 70%);">
+      <div class="hero"></div>
+      <div class="composited-logo" style="top:150px; right:80px; --logo-img: radial-gradient(circle,#ff4500 0 58%, transparent 59%);"></div>
+      <div class="scrim"></div>
+      <div class="wordmark-rule"><span class="wordmark">EVOLVING&nbsp;AI</span></div>
+      <div class="headline" style="font-size:98px;">REDDIT USER CLAIMS HE CAN NOW RUN CHATGPT IN HIS HEAD AND PREDICT ITS EXACT ANSWERS</div>
+      <div class="swipe">SWIPE FOR MORE</div>
+    </div>
+  </div>
+  <div>
+    <div class="label">Notes</div>
+    <div class="ph-list" style="font-size:12px;">
+      <code class="ph">--logo-img</code> = the story's source brand logo, large + circular.<br/>
+      Caption always closes with <b>"What are your thoughts on this? 🤔💬"</b>.
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     TEMPLATE 5 — BODY SLIDE (interior, dark)
+     ============================================================ -->
+<h2 class="section">Template 5 — Interior BODY slide (slides 2…N-1)</h2>
+<p class="note">Pure dark background, small corner wordmark, 2–4 short white "beats" centered. stics adds a faint gold streak texture.</p>
+<div class="row">
+  <div class="stage">
+    <div class="slide" style="background:#050608;">
+      <div class="streak"></div>
+      <div class="corner-mark boxed">BRANDNAME</div>
+      <div class="body-copy">
+        <div class="beat">{{BEAT_1 — one idea, 1–2 sentences}}</div>
+        <div class="beat">{{BEAT_2 — the nuance or tension}}</div>
+        <div class="beat small">{{BEAT_3 — the "so what / how to" line}}</div>
+      </div>
+    </div>
+  </div>
+  <div>
+    <div class="label">Notes</div>
+    <div class="ph-list" style="font-size:12px;">
+      Each <code class="ph">.beat</code> = one paragraph block.<br/>
+      Remove <code class="ph">.streak</code> for theaifield/evolving (flat black).<br/>
+      Corner mark: <code class="ph">.boxed</code> for stics, plain for others.
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     TEMPLATE 6 — FINAL CTA SLIDE
+     ============================================================ -->
+<h2 class="section">Template 6 — Final CTA slide (last slide)</h2>
+<p class="note">Engagement question + follow pill + newsletter/sister-account nudge.</p>
+<div class="row">
+  <div class="stage">
+    <div class="slide" style="background:#050608;">
+      <div class="corner-mark">BRANDNAME</div>
+      <div class="cta-wrap">
+        <div class="cta-q">{{QUESTION — e.g. WOULD YOU TURN THIS OFF?}}</div>
+        <div class="cta-follow">Follow @brandname</div>
+        <div class="cta-sub">{{CTA_SUB — "Join 18,000+ readers of our newsletter ↗"}}</div>
+      </div>
+    </div>
+  </div>
+  <div>
+    <div class="label">Notes</div>
+    <div class="ph-list" style="font-size:12px;">
+      Always end on a question (comment bait) + a single clear follow/funnel CTA.
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     TEMPLATE 7 — REEL / SHORT COVER (9:16)
+     ============================================================ -->
+<h2 class="section">Template 7 — Reel / Short cover (9:16, evolving.ai style)</h2>
+<p class="note">Same hook formula on a 1080×1920 canvas for AI-video Reels; creator credit at the bottom. Used by the largest account as the reach lever.</p>
+<div class="row">
+  <div class="stage reel">
+    <div class="slide reel" style="--hero-img: linear-gradient(135deg,#241016,#060406 70%);">
+      <div class="hero"></div>
+      <div class="scrim"></div>
+      <div class="wordmark-rule"><span class="wordmark">EVOLVING&nbsp;AI</span></div>
+      <div class="headline">{{HEADLINE — SHORT, PUNCHY, ALL CAPS}}</div>
+      <div class="swipe">WATCH TILL THE END</div>
+      <div class="reel-creator-credit">{{CREDIT — 🎥 @originalcreator}}</div>
+    </div>
+  </div>
+  <div>
+    <div class="label">Notes</div>
+    <div class="ph-list" style="font-size:12px;">
+      9:16 canvas. Aggregated AI video → add branding + credit the source creator.<br/>
+      Caption ends with the standard engagement question.
+    </div>
+  </div>
+</div>
+
+<!-- ============================================================
+     CAPTION TEMPLATE (text, not a slide)
+     ============================================================ -->
+<h2 class="section">Caption template (text)</h2>
+<div class="ph-list">
+<pre style="white-space:pre-wrap; font-family:var(--body-font); font-size:13px; line-height:1.7; margin:0;">{{EMOJI}} {{BOLD_ONE_LINE_HEADLINE}}
+
+{{BEAT_1 — context, 1–2 sentences}}
+{{BEAT_2 — nuance / tension}}
+{{BEAT_3 — payoff / what it means}}
+
+{{QUESTION — "What are your thoughts on this? 🤔💬"}}
+{{FUNNEL_CTA — "Follow for more ⚡" / "Join our newsletter ↗"}}
+Source: {{CREDIT — @handle | platform}}   #{{brandtag}}</pre>
+</div>
+
+<p class="sub" style="margin-top:36px;">
+<b>How to use:</b> duplicate a <code class="ph">.slide</code> block, swap the placeholders, set <code class="ph">--hero-img:url('…')</code> and <code class="ph">--logo-img:url('…')</code> to real images, then screenshot the node at <code class="ph">--preview-scale:1</code> for a 1080-wide export. Build a carousel as: <b>Template (1–4) cover → Template 5 ×(N-2) → Template 6 final</b>.
+</p>
+
+</body>
+</html>

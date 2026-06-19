@@ -2,379 +2,580 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>BinaryFeed Template Gallery</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BinaryFeed — Transmission Console</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@500;600;700;800;900&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
 <style>
-  * { box-sizing: border-box; margin: 0; padding: 0; }
-  body {
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
-    background: #0a0a0f;
-    color: #e8e8e8;
-    padding: 40px 24px;
-    line-height: 1.5;
+  :root{
+    --void:#06070a;
+    --panel:#0c0e14;
+    --panel-2:#10131c;
+    --line:#1c2230;
+    --line-hot:#283247;
+    --ink:#e7ecf3;
+    --dim:#76829a;
+    --dimmer:#454e60;
+    --cyan:#34e7e4;
+    --cyan-deep:#0c8c8a;
+    --magenta:#ff2d78;
+    --amber:#ffb13d;
+    --green:#39d98a;
+    --grid:rgba(52,231,228,.035);
+    --shadow:0 24px 80px -20px rgba(0,0,0,.85);
   }
-  h1 {
-    text-align: center;
-    font-size: 32px;
-    margin-bottom: 8px;
-    background: linear-gradient(135deg, #E91E63, #FF6B35);
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
+
+  *{box-sizing:border-box;margin:0;padding:0}
+  html{scroll-behavior:smooth}
+
+  body{
+    background:var(--void);
+    color:var(--ink);
+    font-family:"Space Mono",ui-monospace,monospace;
+    line-height:1.5;
+    -webkit-font-smoothing:antialiased;
+    overflow-x:hidden;
+    position:relative;
   }
-  .subtitle {
-    text-align: center;
-    color: #888;
-    margin-bottom: 48px;
-    font-size: 14px;
+
+  body::before{
+    content:"";position:fixed;inset:0;z-index:0;pointer-events:none;
+    background:
+      radial-gradient(120% 80% at 50% -10%, rgba(255,45,120,.10), transparent 55%),
+      radial-gradient(90% 70% at 90% 110%, rgba(52,231,228,.08), transparent 60%),
+      linear-gradient(var(--grid) 1px,transparent 1px),
+      linear-gradient(90deg,var(--grid) 1px,transparent 1px);
+    background-size:auto,auto,44px 44px,44px 44px;
   }
-  .section-title {
-    font-size: 20px;
-    font-weight: 700;
-    margin: 48px 0 24px;
-    padding-bottom: 8px;
-    border-bottom: 1px solid #333;
-    display: flex;
-    align-items: center;
-    gap: 10px;
+  body::after{
+    content:"";position:fixed;inset:0;z-index:9999;pointer-events:none;opacity:.5;
+    background:repeating-linear-gradient(0deg,rgba(0,0,0,.18) 0,rgba(0,0,0,.18) 1px,transparent 1px,transparent 3px);
+    mix-blend-mode:multiply;
   }
-  .section-title .badge {
-    font-size: 11px;
-    padding: 2px 8px;
-    border-radius: 4px;
-    font-weight: 600;
+
+  .wrap{position:relative;z-index:1;max-width:1280px;margin:0 auto;padding:0 28px 120px}
+
+  /* ===================== MASTHEAD ===================== */
+  header{padding:64px 0 40px;border-bottom:1px solid var(--line);position:relative}
+  .eyebrow{
+    display:flex;align-items:center;gap:14px;
+    font-size:12px;letter-spacing:.34em;text-transform:uppercase;color:var(--dim);
+    margin-bottom:26px;
   }
-  .badge-carousel { background: #1a3a5c; color: #5dade2; }
-  .badge-video { background: #3a1a3c; color: #d35db1; }
-  .grid {
-    display: grid;
-    grid-template-columns: repeat(auto-fill, minmax(320px, 1fr));
-    gap: 24px;
+  .onair{
+    display:inline-flex;align-items:center;gap:8px;
+    color:var(--void);background:var(--magenta);
+    font-weight:700;font-size:11px;letter-spacing:.2em;
+    padding:5px 10px 4px;border-radius:3px;
+    box-shadow:0 0 0 1px rgba(255,45,120,.4),0 0 24px -2px rgba(255,45,120,.6);
   }
-  .card {
-    background: #151520;
-    border-radius: 12px;
-    overflow: hidden;
-    border: 1px solid #2a2a3a;
-    transition: border-color 0.2s;
+  .onair .dot{width:7px;height:7px;border-radius:50%;background:var(--void);animation:blink 1.4s steps(1) infinite}
+  @keyframes blink{50%{opacity:.25}}
+  .eyebrow .feedline{flex:1;height:1px;background:linear-gradient(90deg,var(--line-hot),transparent)}
+
+  h1{
+    font-family:"Anton",sans-serif;font-weight:400;
+    font-size:clamp(50px,8.5vw,118px);line-height:.86;letter-spacing:.01em;
+    text-transform:uppercase;
+    background:linear-gradient(180deg,#fff 0%,#aeb8c8 78%,#5b6577 100%);
+    -webkit-background-clip:text;background-clip:text;-webkit-text-fill-color:transparent;
+    position:relative;
   }
-  .card:hover { border-color: #E91E63; }
-  .card-preview {
-    position: relative;
-    width: 100%;
-    aspect-ratio: 1;
-    background: #0d0d14;
-    display: flex;
-    align-items: center;
-    justify-content: center;
-    overflow: hidden;
+  h1 .glitch{color:var(--cyan);-webkit-text-fill-color:var(--cyan);text-shadow:0 0 28px rgba(52,231,228,.45)}
+  .tagline{margin-top:22px;max-width:760px;font-size:14.5px;color:var(--dim)}
+  .tagline b{color:var(--ink);font-weight:700}
+
+  .status-strip{display:flex;flex-wrap:wrap;gap:10px;margin-top:34px}
+  .chip{
+    display:inline-flex;align-items:center;gap:8px;
+    background:var(--panel);border:1px solid var(--line);
+    padding:8px 13px;border-radius:6px;font-size:11.5px;color:var(--dim);letter-spacing:.04em;
   }
-  .card-preview.vertical { aspect-ratio: 9/16; max-height: 400px; }
-  .card-preview img {
-    width: 100%;
-    height: 100%;
-    object-fit: contain;
+  .chip b{color:var(--ink);font-weight:700}
+  .chip .led{width:8px;height:8px;border-radius:50%}
+  .led-cyan{background:var(--cyan);box-shadow:0 0 10px var(--cyan)}
+  .led-magenta{background:var(--magenta);box-shadow:0 0 10px var(--magenta)}
+  .led-amber{background:var(--amber);box-shadow:0 0 10px var(--amber)}
+
+  /* ===================== SECTION HEADERS ===================== */
+  .band{display:flex;align-items:baseline;gap:18px;margin:78px 0 28px}
+  .band .num{font-family:"Anton",sans-serif;font-size:13px;color:var(--magenta);letter-spacing:.2em}
+  .band h2{
+    font-family:"Archivo",sans-serif;font-weight:900;
+    font-size:clamp(22px,3vw,30px);letter-spacing:-.01em;text-transform:uppercase;color:var(--ink);white-space:nowrap;
   }
-  .card-preview .placeholder {
-    display: flex;
-    flex-direction: column;
-    align-items: center;
-    gap: 12px;
-    color: #555;
-    font-size: 13px;
+  .band .rule{flex:1;height:1px;background:var(--line);transform:translateY(-4px)}
+  .band .kind{font-size:11px;letter-spacing:.18em;text-transform:uppercase;color:var(--dim);border:1px solid var(--line);padding:5px 10px;border-radius:5px}
+
+  /* ===================== RACK + HORIZONTAL CHANNELS ===================== */
+  .rack{display:grid;gap:22px;grid-template-columns:repeat(2,1fr)}
+
+  .channel{
+    display:grid;grid-template-columns:248px 1fr;
+    background:linear-gradient(180deg,var(--panel-2),var(--panel));
+    border:1px solid var(--line);border-radius:14px;overflow:hidden;position:relative;
+    transition:transform .35s cubic-bezier(.2,.8,.2,1),border-color .35s,box-shadow .35s;
+    opacity:0;transform:translateY(22px);animation:rise .6s cubic-bezier(.2,.8,.2,1) forwards;
   }
-  .card-preview .placeholder .icon { font-size: 48px; }
-  .card-body {
-    padding: 16px 20px 20px;
+  .channel.tall{grid-template-columns:228px 1fr}
+  @keyframes rise{to{opacity:1;transform:none}}
+  .channel:hover{transform:translateY(-5px);border-color:var(--line-hot);box-shadow:var(--shadow),0 0 0 1px rgba(52,231,228,.18)}
+  .channel:hover .scan{opacity:1}
+  .channel:hover .monitor video{opacity:1}
+  .channel:hover .monitor .poster{opacity:0}
+
+  /* monitor (left) */
+  .monitor{position:relative;background:#000;overflow:hidden;display:flex;align-items:center;justify-content:center;border-right:1px solid var(--line)}
+  .monitor.sq{aspect-ratio:1/1}
+  .monitor.vert{height:100%;min-height:405px}
+  .monitor .poster,.monitor video{position:absolute;inset:0;width:100%;height:100%;object-fit:contain;transition:opacity .4s}
+  .monitor video{opacity:0}
+  .monitor .poster{opacity:1;z-index:1}
+  .monitor.has-video::after{
+    content:"▶ HOVER";position:absolute;z-index:3;bottom:10px;left:10px;
+    font-size:9px;letter-spacing:.18em;color:var(--cyan);
+    background:rgba(6,7,10,.7);border:1px solid rgba(52,231,228,.3);
+    padding:4px 7px;border-radius:4px;backdrop-filter:blur(4px);transition:opacity .3s;
   }
-  .card-name {
-    font-size: 16px;
-    font-weight: 700;
-    margin-bottom: 6px;
-    color: #fff;
+  .channel:hover .monitor.has-video::after{opacity:0}
+
+  .nosig{
+    position:absolute;inset:0;z-index:2;display:flex;flex-direction:column;
+    align-items:center;justify-content:center;gap:14px;text-align:center;padding:18px;color:var(--dimmer);
+    background:repeating-linear-gradient(45deg,#0a0c11 0 12px,#0c0f15 12px 24px);
   }
-  .card-desc {
-    font-size: 13px;
-    color: #aaa;
-    margin-bottom: 12px;
+  .nosig .bars{display:flex;gap:4px;height:30px;align-items:flex-end}
+  .nosig .bars i{width:5px;background:var(--dimmer);border-radius:1px;animation:eq 1s ease-in-out infinite}
+  .nosig .bars i:nth-child(2){animation-delay:.15s}
+  .nosig .bars i:nth-child(3){animation-delay:.3s}
+  .nosig .bars i:nth-child(4){animation-delay:.45s}
+  .nosig .bars i:nth-child(5){animation-delay:.6s}
+  @keyframes eq{0%,100%{height:7px}50%{height:30px}}
+  .nosig .label{font-size:10px;letter-spacing:.2em;text-transform:uppercase}
+  .nosig .desc{font-size:10.5px;color:var(--dim);max-width:180px;line-height:1.6}
+
+  .scan{
+    position:absolute;inset:0;z-index:3;pointer-events:none;opacity:0;transition:opacity .3s;
+    background:linear-gradient(180deg,transparent 0%,rgba(52,231,228,.10) 50%,transparent 100%);
+    background-size:100% 220%;animation:sweep 2.6s linear infinite;
   }
-  .meta-row {
-    display: flex;
-    flex-wrap: wrap;
-    gap: 6px;
-    margin-bottom: 8px;
+  @keyframes sweep{0%{background-position:0 -110%}100%{background-position:0 110%}}
+
+  .monitor .tick{position:absolute;z-index:4;width:13px;height:13px;border:1.5px solid rgba(52,231,228,.5)}
+  .tick.tl{top:9px;left:9px;border-right:none;border-bottom:none}
+  .tick.tr{top:9px;right:9px;border-left:none;border-bottom:none}
+  .tick.bl{bottom:9px;left:9px;border-right:none;border-top:none}
+  .tick.br{bottom:9px;right:9px;border-left:none;border-top:none}
+  .fmt{
+    position:absolute;top:9px;left:50%;transform:translateX(-50%);z-index:4;
+    font-size:8.5px;letter-spacing:.2em;color:var(--ink);
+    background:rgba(6,7,10,.78);border:1px solid var(--line-hot);padding:3px 8px;border-radius:20px;backdrop-filter:blur(4px);white-space:nowrap;
   }
-  .tag {
-    font-size: 11px;
-    padding: 2px 7px;
-    border-radius: 4px;
-    background: #1e1e2e;
-    color: #ccc;
-    border: 1px solid #333;
+
+  /* meta (right) */
+  .meta{padding:20px 22px 18px;display:flex;flex-direction:column}
+  .meta .toprow{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+  .meta .name{font-family:"Archivo",sans-serif;font-weight:800;font-size:19px;letter-spacing:-.01em;color:#fff}
+  .meta .name .dotsep{color:var(--magenta)}
+  .meta .freq{font-size:10px;color:var(--dimmer);letter-spacing:.12em;white-space:nowrap}
+
+  .meta .lede{font-size:13px;color:var(--ink);line-height:1.6;margin-bottom:11px}
+  .meta .body{font-size:12px;color:var(--dim);line-height:1.66;margin-bottom:14px}
+
+  /* "best for" callout */
+  .bestfor{
+    display:flex;gap:10px;align-items:flex-start;
+    border-left:2px solid var(--magenta);background:rgba(255,45,120,.05);
+    padding:9px 12px;border-radius:0 6px 6px 0;margin-bottom:13px;
   }
-  .tag-green { background: #0d2818; color: #4caf50; border-color: #1b5e20; }
-  .tag-blue { background: #0d1b2a; color: #5dade2; border-color: #1a3a5c; }
-  .tag-purple { background: #1a0d2a; color: #b388ff; border-color: #4a148c; }
-  .tag-orange { background: #2a1a0d; color: #ffab40; border-color: #5c3a1a; }
-  table {
-    width: 100%;
-    font-size: 12px;
-    border-collapse: collapse;
-    margin-top: 10px;
+  .bestfor .tag{font-size:9px;letter-spacing:.18em;text-transform:uppercase;color:var(--magenta);font-weight:700;padding-top:1px;white-space:nowrap}
+  .bestfor .txt{font-size:11.5px;color:var(--ink);line-height:1.55}
+
+  /* example output sample */
+  .sample{
+    background:#070a10;border:1px solid var(--line);border-radius:8px;
+    padding:11px 13px;margin-bottom:14px;position:relative;
   }
-  table th {
-    text-align: left;
-    color: #666;
-    font-weight: 500;
-    padding: 4px 0;
-    border-bottom: 1px solid #222;
+  .sample::before{
+    content:"SAMPLE OUTPUT";position:absolute;top:-7px;left:11px;
+    font-size:8px;letter-spacing:.2em;color:var(--cyan-deep);background:var(--panel);padding:0 6px;
   }
-  table td {
-    padding: 4px 0;
-    color: #bbb;
+  .sample .hl{font-family:"Archivo",sans-serif;font-weight:800;text-transform:uppercase;color:#fff;font-size:15px;line-height:1.08;letter-spacing:-.01em}
+  .sample .hl em{color:var(--cyan);font-style:normal}
+  .sample .sub{font-size:10.5px;color:var(--dim);margin-top:5px;letter-spacing:.04em}
+
+  /* spec grid */
+  .specs{margin-top:auto;border-top:1px dashed var(--line);padding-top:13px;display:grid;grid-template-columns:1fr 1fr;gap:8px 18px}
+  .specs .row{display:flex;gap:9px;font-size:11px;align-items:baseline}
+  .specs .k{color:var(--dimmer);width:54px;flex:0 0 auto;letter-spacing:.05em;text-transform:uppercase;font-size:9.5px}
+  .specs .v{color:var(--ink);line-height:1.45}
+  .specs .row.wide{grid-column:1/-1}
+
+  .pills{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:13px}
+  .pill{display:inline-block;font-size:10px;letter-spacing:.05em;padding:3px 9px;border-radius:20px;border:1px solid;line-height:1.6}
+  .p-cyan{color:var(--cyan);border-color:rgba(52,231,228,.35);background:rgba(52,231,228,.07)}
+  .p-mag{color:var(--magenta);border-color:rgba(255,45,120,.35);background:rgba(255,45,120,.07)}
+  .p-amber{color:var(--amber);border-color:rgba(255,177,61,.3);background:rgba(255,177,61,.07)}
+  .p-green{color:var(--green);border-color:rgba(57,217,138,.3);background:rgba(57,217,138,.07)}
+  .p-mute{color:var(--dim);border-color:var(--line)}
+
+  /* ===================== DECISION MATRIX ===================== */
+  .matrix{border:1px solid var(--line);border-radius:14px;overflow:hidden;background:linear-gradient(180deg,var(--panel-2),var(--panel))}
+  .matrix .mrow{display:grid;grid-template-columns:1.25fr 1fr;border-bottom:1px solid var(--line)}
+  .matrix .mrow:last-child{border-bottom:none}
+  .matrix .mrow:hover{background:rgba(52,231,228,.03)}
+  .matrix .mh{background:var(--void)}
+  .matrix .cell{padding:15px 20px;font-size:13px}
+  .matrix .cell.cond{color:var(--dim);border-right:1px solid var(--line)}
+  .matrix .mh .cell{color:var(--dimmer);font-size:10.5px;letter-spacing:.2em;text-transform:uppercase}
+  .matrix .cell.pick{color:var(--ink)}
+  .matrix .cell.pick b{color:var(--cyan);font-weight:700}
+  .matrix .cell.pick .plus{color:var(--magenta)}
+
+  /* ===================== FOOTER ===================== */
+  footer{margin-top:80px;padding-top:30px;border-top:1px solid var(--line);display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:16px;color:var(--dimmer);font-size:11px;letter-spacing:.08em}
+  footer code{color:var(--cyan);background:var(--panel);border:1px solid var(--line);padding:3px 9px;border-radius:5px;font-size:11px}
+  footer .mono-id{color:var(--dim)}
+
+  .channel:nth-child(odd){animation-delay:.04s}
+  .channel:nth-child(even){animation-delay:.12s}
+
+  @media(max-width:980px){
+    .rack{grid-template-columns:1fr}
   }
-  .footer {
-    text-align: center;
-    margin-top: 64px;
-    color: #555;
-    font-size: 12px;
+  @media(max-width:560px){
+    .channel,.channel.tall{grid-template-columns:1fr}
+    .monitor.vert{min-height:0;aspect-ratio:9/16}
+    .monitor{border-right:none;border-bottom:1px solid var(--line)}
+    .specs{grid-template-columns:1fr}
+    .matrix .mrow{grid-template-columns:1fr}
+    .matrix .cell.cond{border-right:none;border-bottom:1px solid var(--line)}
   }
 </style>
 </head>
 <body>
+<div class="wrap">
 
-<h1>BinaryFeed Template Gallery</h1>
-<p class="subtitle">All available templates for the Autopilot TUI pipeline. Open this file in a browser.</p>
+  <!-- ============ MASTHEAD ============ -->
+  <header>
+    <div class="eyebrow">
+      <span class="onair"><span class="dot"></span>ON AIR</span>
+      <span>RENDER&nbsp;TEMPLATE&nbsp;CATALOG</span>
+      <span class="feedline"></span>
+      <span>v2 · 8 CHANNELS</span>
+    </div>
 
-<!-- CAROUSEL TEMPLATES -->
-<div class="section-title">
-  Carousel Templates
-  <span class="badge badge-carousel">Instagram Carousels</span>
+    <h1>Binary<span class="glitch">Feed</span><br>Transmission<br>Console</h1>
+
+    <p class="tagline">
+      Every render template the Autopilot pipeline can broadcast — <b>carousel</b> stills
+      for the feed, <b>motion</b> reels for Reels &amp; Shorts. Each channel below carries a
+      <b>real render</b> from the pipeline, a sample of the copy it produces, and the exact
+      inputs it expects. Hover any motion channel to roll tape.
+    </p>
+
+    <div class="status-strip">
+      <span class="chip"><span class="led led-cyan"></span>4 <b>CAROUSEL</b> &nbsp;·&nbsp; Instagram feed</span>
+      <span class="chip"><span class="led led-magenta"></span>4 <b>MOTION</b> &nbsp;·&nbsp; Reels / Shorts</span>
+      <span class="chip"><span class="led led-amber"></span>1080p &nbsp;·&nbsp; 30fps &nbsp;·&nbsp; H.264</span>
+      <span class="chip">ratios &nbsp;<b>1:1 · 4:5 · 9:16</b></span>
+      <span class="chip">engine &nbsp;<b>HyperFrames + ffmpeg</b></span>
+    </div>
+  </header>
+
+  <!-- ============ CAROUSEL ============ -->
+  <div class="band">
+    <span class="num">CH 01–04</span>
+    <h2>Carousel&nbsp;Stills</h2>
+    <span class="rule"></span>
+    <span class="kind">swipeable · feed</span>
+  </div>
+
+  <div class="rack">
+
+    <!-- carousel-cover -->
+    <article class="channel">
+      <div class="monitor sq has-video">
+        <span class="fmt">MP4 · 5–8s LOOP</span>
+        <img class="poster" src="../output/autopilot/0b3af3d5957f/cover.png" alt="carousel-cover render"
+             onerror="this.closest('.monitor').querySelector('.nosig').style.display='flex'">
+        <video src="../output/carousel/cover.mp4" muted loop playsinline preload="none"
+               onmouseover="this.play()" onmouseout="this.pause()"></video>
+        <div class="nosig" style="display:none"><div class="bars"><i></i><i></i><i></i><i></i><i></i></div><div class="label">No Signal</div><div class="desc">Animated cover · headline over full-bleed media</div></div>
+        <span class="tick tl"></span><span class="tick tr"></span><span class="tick bl"></span><span class="tick br"></span>
+        <div class="scan"></div>
+      </div>
+      <div class="meta">
+        <div class="toprow"><span class="name">carousel<span class="dotsep">·</span>cover</span><span class="freq">88.1 ANIM</span></div>
+        <p class="lede">The scroll-stopper that opens a set.</p>
+        <p class="body">A heavy condensed headline punches over a full-bleed photo while a slow Ken&nbsp;Burns push and a staggered GSAP entrance pull the eye in. The brand badge auto-switches dark/light against whatever sits behind it. This is slide&nbsp;1 — the frame that earns the swipe.</p>
+        <div class="bestfor"><span class="tag">Best for</span><span class="txt">A punchy take or announcement where one bold line does the work.</span></div>
+        <div class="sample"><div class="hl"><em>OWN</em> YOUR WEIGHTS</div><div class="sub">SOURCE LINKED. DECIDE FOR YOURSELF.</div></div>
+        <div class="pills"><span class="pill p-cyan">animated</span><span class="pill p-mag">needs music</span><span class="pill p-mute">GSAP + Ken Burns</span></div>
+        <div class="specs">
+          <div class="row"><span class="k">media</span><span class="v">image / video</span></div>
+          <div class="row"><span class="k">text</span><span class="v">short · medium</span></div>
+          <div class="row"><span class="k">audio</span><span class="v">music bed</span></div>
+          <div class="row"><span class="k">output</span><span class="v">MP4 loop</span></div>
+          <div class="row wide"><span class="k">ratios</span><span class="v">1:1 square · 4:5 portrait · 9:16 vertical</span></div>
+        </div>
+      </div>
+    </article>
+
+    <!-- carousel-static -->
+    <article class="channel">
+      <div class="monitor sq">
+        <span class="fmt">PNG · STILL</span>
+        <img class="poster" src="../output/autopilot/514cc0108128/cover.png" alt="carousel-static render"
+             onerror="this.closest('.monitor').querySelector('.nosig').style.display='flex'">
+        <div class="nosig" style="display:none"><div class="bars"><i></i><i></i><i></i><i></i><i></i></div><div class="label">No Signal</div><div class="desc">Frozen cover · no motion</div></div>
+        <span class="tick tl"></span><span class="tick tr"></span><span class="tick bl"></span><span class="tick br"></span>
+        <div class="scan"></div>
+      </div>
+      <div class="meta">
+        <div class="toprow"><span class="name">carousel<span class="dotsep">·</span>static</span><span class="freq">88.2 FRZ</span></div>
+        <p class="lede">The cover, frozen to a crisp still.</p>
+        <p class="body">Pixel-for-pixel the same composition as <i>cover</i> — same headline weight, same scrim, same badge logic — but rendered as a single PNG with zero motion. The pipeline auto-falls-back to this whenever a post has no music bed, so a carousel never stalls waiting on audio.</p>
+        <div class="bestfor"><span class="tag">Best for</span><span class="txt">Memes, hot takes, and one-liners where stillness reads as confidence.</span></div>
+        <div class="sample"><div class="hl">OWNERSHIP IS A <em>LICENSE</em></div><div class="sub">SOURCE LINKED. DECIDE FOR YOURSELF.</div></div>
+        <div class="pills"><span class="pill p-amber">still PNG</span><span class="pill p-green">no music needed</span><span class="pill p-mute">instant fallback</span></div>
+        <div class="specs">
+          <div class="row"><span class="k">media</span><span class="v">image / video</span></div>
+          <div class="row"><span class="k">text</span><span class="v">short · medium</span></div>
+          <div class="row"><span class="k">audio</span><span class="v">none</span></div>
+          <div class="row"><span class="k">output</span><span class="v">PNG</span></div>
+          <div class="row wide"><span class="k">ratios</span><span class="v">1:1 square · 4:5 portrait · 9:16 vertical</span></div>
+        </div>
+      </div>
+    </article>
+
+    <!-- carousel-slide -->
+    <article class="channel">
+      <div class="monitor sq has-video">
+        <span class="fmt">PNG / MP4 · INNER</span>
+        <img class="poster" src="../output/autopilot/fable_carousel/slide_2.png" alt="carousel-slide render"
+             onerror="this.closest('.monitor').querySelector('.nosig').style.display='flex'">
+        <video src="../output/autopilot/fable_carousel/slide_2.mp4" muted loop playsinline preload="none"
+               onmouseover="this.play()" onmouseout="this.pause()"></video>
+        <div class="nosig" style="display:none"><div class="bars"><i></i><i></i><i></i><i></i><i></i></div><div class="label">No Signal</div><div class="desc">Inner page · title over media card</div></div>
+        <span class="tick tl"></span><span class="tick tr"></span><span class="tick bl"></span><span class="tick br"></span>
+        <div class="scan"></div>
+      </div>
+      <div class="meta">
+        <div class="toprow"><span class="name">carousel<span class="dotsep">·</span>slide</span><span class="freq">88.3 PG</span></div>
+        <p class="lede">The swipeable interior pages.</p>
+        <p class="body">A title line rides above a rounded media card that holds an image <i>or</i> a looping video. These are slides 2…N — one per beat of the story — and the AI decides how many a post actually deserves so thin posts never get padded out. Branding stays minimal here; the cover already introduced the channel.</p>
+        <div class="bestfor"><span class="tag">Best for</span><span class="txt">Multi-point breakdowns and "5 things people built" round-ups.</span></div>
+        <div class="sample"><div class="hl">Minecraft built from <em>scratch</em></div><div class="sub">with Claude Fable — video plays in-card</div></div>
+        <div class="pills"><span class="pill p-cyan">video in-card</span><span class="pill p-mute">title + media</span><span class="pill p-mute">AI slide count</span></div>
+        <div class="specs">
+          <div class="row"><span class="k">media</span><span class="v">image / video</span></div>
+          <div class="row"><span class="k">text</span><span class="v">body bullets</span></div>
+          <div class="row"><span class="k">audio</span><span class="v">optional bed</span></div>
+          <div class="row"><span class="k">output</span><span class="v">PNG / MP4</span></div>
+          <div class="row wide"><span class="k">ratios</span><span class="v">1:1 square · 4:5 portrait · 9:16 vertical</span></div>
+        </div>
+      </div>
+    </article>
+
+    <!-- carousel-screenshot -->
+    <article class="channel">
+      <div class="monitor sq">
+        <span class="fmt">PNG · AS-IS</span>
+        <img class="poster" src="../output/carousel-screenshot/cover.png" alt="carousel-screenshot render"
+             onerror="this.closest('.monitor').querySelector('.nosig').style.display='flex'">
+        <div class="nosig" style="display:none"><div class="bars"><i></i><i></i><i></i><i></i><i></i></div><div class="label">No Signal</div><div class="desc">Tweet / article framed as-is</div></div>
+        <span class="tick tl"></span><span class="tick tr"></span><span class="tick bl"></span><span class="tick br"></span>
+        <div class="scan"></div>
+      </div>
+      <div class="meta">
+        <div class="toprow"><span class="name">carousel<span class="dotsep">·</span>screenshot</span><span class="freq">88.4 SRC</span></div>
+        <p class="lede">The source, presented verbatim.</p>
+        <p class="body">Drops a tweet, post, or article screenshot in untouched — no overlay headline, no paraphrase — then frames it with the brand accent and logo so it reads as a curated exhibit rather than a re-host. When the screenshot itself carries the punchline, this gets out of its way.</p>
+        <div class="bestfor"><span class="tag">Best for</span><span class="txt">A viral tweet or receipt that's funnier or sharper left exactly as-is.</span></div>
+        <div class="sample"><div class="hl">"AI BILLS KEEP <em>RISING</em>…"</div><div class="sub">@MadisonMills22 · framed + branded, no edits</div></div>
+        <div class="pills"><span class="pill p-amber">still PNG</span><span class="pill p-mute">source-true</span><span class="pill p-mute">accent frame</span></div>
+        <div class="specs">
+          <div class="row"><span class="k">media</span><span class="v">image / video</span></div>
+          <div class="row"><span class="k">text</span><span class="v">short → long</span></div>
+          <div class="row"><span class="k">audio</span><span class="v">none</span></div>
+          <div class="row"><span class="k">output</span><span class="v">PNG</span></div>
+          <div class="row wide"><span class="k">ratios</span><span class="v">1:1 square · 4:5 portrait · 9:16 vertical</span></div>
+        </div>
+      </div>
+    </article>
+
+  </div>
+
+  <!-- ============ MOTION ============ -->
+  <div class="band">
+    <span class="num">CH 05–08</span>
+    <h2>Motion&nbsp;Reels</h2>
+    <span class="rule"></span>
+    <span class="kind">9:16 · narrated</span>
+  </div>
+
+  <div class="rack">
+
+    <!-- diy-style -->
+    <article class="channel tall">
+      <div class="monitor vert has-video">
+        <span class="fmt">MP4 · 30–45s</span>
+        <img class="poster" src="gallery-assets/diy-style.jpg" alt="diy-style render"
+             onerror="this.closest('.monitor').querySelector('.nosig').style.display='flex'">
+        <video src="../output/claude-opus-4-8-launched-improvements-in-coding-agentic/final.mp4" muted loop playsinline preload="none"
+               onmouseover="this.play()" onmouseout="this.pause()"></video>
+        <div class="nosig" style="display:none"><div class="bars"><i></i><i></i><i></i><i></i><i></i></div><div class="label">No Signal</div><div class="desc">Premium explainer · particle bg + floating card</div></div>
+        <span class="tick tl"></span><span class="tick tr"></span><span class="tick bl"></span><span class="tick br"></span>
+        <div class="scan"></div>
+      </div>
+      <div class="meta">
+        <div class="toprow"><span class="name">diy<span class="dotsep">·</span>style</span><span class="freq">96.5 FM</span></div>
+        <p class="lede">The premium explainer, in the @DIYSmartCode vein.</p>
+        <p class="body">A dark particle field, a glowing floating screenshot card, and a chaptered progress bar carry the viewer through the story. Section labels fade in additively, key words light up in the brand cyan, and word-by-word captions track the Kokoro voiceover. The most produced look in the catalog — built to feel like a channel, not a clip.</p>
+        <div class="bestfor"><span class="tag">Best for</span><span class="txt">A deep launch or explainer with enough substance for narration.</span></div>
+        <div class="sample"><div class="hl">ANTHROPIC'S BEST MODEL JUST SHIPPED A <em>POINT RELEASE</em></div><div class="sub">THE NEWS → WHY IT MATTERS → THE TAKE</div></div>
+        <div class="pills"><span class="pill p-mag">motion</span><span class="pill p-cyan">TTS voiceover</span><span class="pill p-mute">word captions</span><span class="pill p-mute">progress bar</span></div>
+        <div class="specs">
+          <div class="row"><span class="k">media</span><span class="v">image card</span></div>
+          <div class="row"><span class="k">text</span><span class="v">medium · long</span></div>
+          <div class="row"><span class="k">audio</span><span class="v">TTS + bed</span></div>
+          <div class="row"><span class="k">output</span><span class="v">MP4 30–45s</span></div>
+          <div class="row wide"><span class="k">ratio</span><span class="v">9:16 vertical only</span></div>
+        </div>
+      </div>
+    </article>
+
+    <!-- news-reel -->
+    <article class="channel tall">
+      <div class="monitor vert has-video">
+        <span class="fmt">MP4 · 30–45s</span>
+        <img class="poster" src="gallery-assets/news-reel.jpg" alt="news-reel render"
+             onerror="this.closest('.monitor').querySelector('.nosig').style.display='flex'">
+        <video src="../output/tweet1/final.mp4" muted loop playsinline preload="none"
+               onmouseover="this.play()" onmouseout="this.pause()"></video>
+        <div class="nosig" style="display:none"><div class="bars"><i></i><i></i><i></i><i></i><i></i></div><div class="label">No Signal</div><div class="desc">AI news short · scene swaps + voiceover</div></div>
+        <span class="tick tl"></span><span class="tick tr"></span><span class="tick bl"></span><span class="tick br"></span>
+        <div class="scan"></div>
+      </div>
+      <div class="meta">
+        <div class="toprow"><span class="name">news<span class="dotsep">·</span>reel</span><span class="freq">96.6 FM</span></div>
+        <p class="lede">The flagship AI-news short.</p>
+        <p class="body">Full-card scene swaps move the story forward one section at a time, each with its own entrance animation, while a voiceover narrates and word-by-word captions keep silent-autoplay viewers locked in. A music bed sits underneath, ducked under the voice. Faster-cut and more "broadcast" than diy-style.</p>
+        <div class="bestfor"><span class="tag">Best for</span><span class="txt">Daily news drops that need pace and a clear beginning-to-payoff arc.</span></div>
+        <div class="sample"><div class="hl">CORPORATE AMERICA ENTERS ITS <em>AI RECKONING</em></div><div class="sub">scene 1 of 5 · voiceover + word-sync captions</div></div>
+        <div class="pills"><span class="pill p-mag">motion</span><span class="pill p-cyan">TTS voiceover</span><span class="pill p-mute">scene swaps</span><span class="pill p-mute">music bed</span></div>
+        <div class="specs">
+          <div class="row"><span class="k">media</span><span class="v">screenshot</span></div>
+          <div class="row"><span class="k">text</span><span class="v">medium · long</span></div>
+          <div class="row"><span class="k">audio</span><span class="v">TTS + bed</span></div>
+          <div class="row"><span class="k">output</span><span class="v">MP4 30–45s</span></div>
+          <div class="row wide"><span class="k">ratio</span><span class="v">9:16 vertical only</span></div>
+        </div>
+      </div>
+    </article>
+
+    <!-- simple-fade -->
+    <article class="channel tall">
+      <div class="monitor vert has-video">
+        <span class="fmt">MP4 · 15–20s</span>
+        <img class="poster" src="gallery-assets/simple-fade.jpg" alt="simple-fade render"
+             onerror="this.closest('.monitor').querySelector('.nosig').style.display='flex'">
+        <video src="../output/simple-fade/final.mp4" muted loop playsinline preload="none"
+               onmouseover="this.play()" onmouseout="this.pause()"></video>
+        <div class="nosig" style="display:none"><div class="bars"><i></i><i></i><i></i><i></i><i></i></div><div class="label">No Signal</div><div class="desc">Minimal fade + Ken Burns + music</div></div>
+        <span class="tick tl"></span><span class="tick tr"></span><span class="tick bl"></span><span class="tick br"></span>
+        <div class="scan"></div>
+      </div>
+      <div class="meta">
+        <div class="toprow"><span class="name">simple<span class="dotsep">·</span>fade</span><span class="freq">96.7 FM</span></div>
+        <p class="lede">The minimalist — atmosphere over production.</p>
+        <p class="body">A single screenshot fades up and drifts with a slow Ken&nbsp;Burns move over a music bed. No narration, no captions, no scene logic — just one image given room to breathe. It's the fastest motion render in the catalog and the cheapest to produce, so it's the safe default when a post is thin but deserves motion.</p>
+        <div class="bestfor"><span class="tag">Best for</span><span class="txt">A clean screenshot you want moving on the feed without a full production.</span></div>
+        <div class="sample"><div class="hl">ONE FRAME, <em>SLOW DRIFT</em></div><div class="sub">no voiceover · music bed only</div></div>
+        <div class="pills"><span class="pill p-mag">motion</span><span class="pill p-green">no TTS</span><span class="pill p-mute">Ken Burns</span><span class="pill p-mute">fastest render</span></div>
+        <div class="specs">
+          <div class="row"><span class="k">media</span><span class="v">image</span></div>
+          <div class="row"><span class="k">text</span><span class="v">short → long</span></div>
+          <div class="row"><span class="k">audio</span><span class="v">music bed</span></div>
+          <div class="row"><span class="k">output</span><span class="v">MP4 15–20s</span></div>
+          <div class="row wide"><span class="k">ratio</span><span class="v">9:16 vertical only</span></div>
+        </div>
+      </div>
+    </article>
+
+    <!-- tweet-frame -->
+    <article class="channel tall">
+      <div class="monitor vert has-video">
+        <span class="fmt">MP4 · 10–15s</span>
+        <img class="poster" src="gallery-assets/tweet-frame.jpg" alt="tweet-frame render"
+             onerror="this.closest('.monitor').querySelector('.nosig').style.display='flex'">
+        <video src="../output/tweet-frame/final.mp4" muted loop playsinline preload="none"
+               onmouseover="this.play()" onmouseout="this.pause()"></video>
+        <div class="nosig" style="display:none"><div class="bars"><i></i><i></i><i></i><i></i><i></i></div><div class="label">No Signal</div><div class="desc">Gallery exhibit · accent glow</div></div>
+        <span class="tick tl"></span><span class="tick tr"></span><span class="tick bl"></span><span class="tick br"></span>
+        <div class="scan"></div>
+      </div>
+      <div class="meta">
+        <div class="toprow"><span class="name">tweet<span class="dotsep">·</span>frame</span><span class="freq">96.8 FM</span></div>
+        <p class="lede">A single screenshot, treated like a museum piece.</p>
+        <p class="body">The source sits centered behind a soft accent-glow border with a gentle float and an ambient music bed — minimal motion, maximum focus. Where <i>carousel-screenshot</i> frames a source for the feed, this gives one exceptional tweet the full vertical spotlight of a Reel.</p>
+        <div class="bestfor"><span class="tag">Best for</span><span class="txt">The single best screenshot of the day that earns its own post.</span></div>
+        <div class="sample"><div class="hl">ONE TWEET. <em>FULL FRAME.</em></div><div class="sub">accent glow · gentle float · ambient bed</div></div>
+        <div class="pills"><span class="pill p-mag">motion</span><span class="pill p-green">no TTS</span><span class="pill p-mute">accent glow</span><span class="pill p-mute">float</span></div>
+        <div class="specs">
+          <div class="row"><span class="k">media</span><span class="v">image</span></div>
+          <div class="row"><span class="k">text</span><span class="v">short → long</span></div>
+          <div class="row"><span class="k">audio</span><span class="v">music bed</span></div>
+          <div class="row"><span class="k">output</span><span class="v">MP4 10–15s</span></div>
+          <div class="row wide"><span class="k">ratio</span><span class="v">9:16 vertical only</span></div>
+        </div>
+      </div>
+    </article>
+
+  </div>
+
+  <!-- ============ DECISION MATRIX ============ -->
+  <div class="band">
+    <span class="num">ROUTING</span>
+    <h2>Signal&nbsp;Routing</h2>
+    <span class="rule"></span>
+    <span class="kind">pick by post</span>
+  </div>
+
+  <div class="matrix">
+    <div class="mrow mh">
+      <div class="cell cond">Incoming signal</div>
+      <div class="cell">Route to</div>
+    </div>
+    <div class="mrow">
+      <div class="cell cond">Meme / one-liner hot take + image</div>
+      <div class="cell pick"><b>carousel·static</b> — single bold-headline still</div>
+    </div>
+    <div class="mrow">
+      <div class="cell cond">Multi-point breakdown or round-up + images</div>
+      <div class="cell pick"><b>carousel·cover</b> <span class="plus">+</span> <b>carousel·slide</b> — full set</div>
+    </div>
+    <div class="mrow">
+      <div class="cell cond">Tweet / screenshot worth framing as-is</div>
+      <div class="cell pick"><b>carousel·screenshot</b> <span class="plus">or</span> <b>tweet·frame</b></div>
+    </div>
+    <div class="mrow">
+      <div class="cell cond">Deep explainer with narration potential</div>
+      <div class="cell pick"><b>diy·style</b> <span class="plus">or</span> <b>news·reel</b></div>
+    </div>
+    <div class="mrow">
+      <div class="cell cond">Quick atmosphere — just music + a screenshot</div>
+      <div class="cell pick"><b>simple·fade</b></div>
+    </div>
+  </div>
+
+  <footer>
+    <span class="mono-id">BINARYFEED · AI NEWS SHORTS · RENDER PIPELINE</span>
+    <span>open with <code>open docs/template-gallery.html</code></span>
+  </footer>
+
 </div>
-
-<div class="grid">
-
-  <!-- carousel-cover -->
-  <div class="card">
-    <div class="card-preview">
-      <img src="../output/autopilot/0b3af3d5957f/cover.png" alt="carousel-cover example"
-           onerror="this.parentElement.innerHTML='<div class=placeholder><span class=icon>&#x1F3A8;</span>Animated cover with headline</div>'">
-    </div>
-    <div class="card-body">
-      <div class="card-name">carousel-cover</div>
-      <div class="card-desc">Scroll-stopping animated carousel cover. Heavy condensed headline over a full-bleed photo with Ken Burns zoom + GSAP entrance.</div>
-      <div class="meta-row">
-        <span class="tag tag-green">animated</span>
-        <span class="tag tag-blue">needs music</span>
-        <span class="tag">square / portrait / vertical</span>
-      </div>
-      <table>
-        <tr><th>Media</th><td>image, video</td></tr>
-        <tr><th>Text</th><td>short, medium</td></tr>
-        <tr><th>TTS</th><td>No</td></tr>
-        <tr><th>Output</th><td>MP4 (5-8s loop)</td></tr>
-      </table>
-    </div>
-  </div>
-
-  <!-- carousel-static -->
-  <div class="card">
-    <div class="card-preview">
-      <img src="../output/autopilot/514cc0108128/cover.png" alt="carousel-static example"
-           onerror="this.parentElement.innerHTML='<div class=placeholder><span class=icon>&#x1F5BC;</span>Frozen cover — no motion</div>'">
-    </div>
-    <div class="card-body">
-      <div class="card-name">carousel-static</div>
-      <div class="card-desc">Identical layout to carousel-cover but frozen (no animation). Exports as PNG. Used when no music is available — carousel-cover auto-downgrades to this.</div>
-      <div class="meta-row">
-        <span class="tag tag-orange">still image</span>
-        <span class="tag">no music needed</span>
-        <span class="tag">square / portrait / vertical</span>
-      </div>
-      <table>
-        <tr><th>Media</th><td>image, video</td></tr>
-        <tr><th>Text</th><td>short, medium</td></tr>
-        <tr><th>TTS</th><td>No</td></tr>
-        <tr><th>Output</th><td>PNG</td></tr>
-      </table>
-    </div>
-  </div>
-
-  <!-- carousel-slide -->
-  <div class="card">
-    <div class="card-preview">
-      <img src="../output/carousel-slide/cover.png" alt="carousel-slide example"
-           onerror="this.parentElement.innerHTML='<div class=placeholder><span class=icon>&#x1F4C4;</span>Inner content slide</div>'">
-    </div>
-    <div class="card-body">
-      <div class="card-name">carousel-slide</div>
-      <div class="card-desc">Swipeable inner content page. Short body copy over the media card. Used for slides 2-N in a multi-slide carousel (each bullet becomes a slide).</div>
-      <div class="meta-row">
-        <span class="tag tag-orange">still image</span>
-        <span class="tag">square / portrait / vertical</span>
-      </div>
-      <table>
-        <tr><th>Media</th><td>image, video</td></tr>
-        <tr><th>Text</th><td>short, medium (body_bullets)</td></tr>
-        <tr><th>TTS</th><td>No</td></tr>
-        <tr><th>Output</th><td>PNG per slide</td></tr>
-      </table>
-    </div>
-  </div>
-
-  <!-- carousel-screenshot -->
-  <div class="card">
-    <div class="card-preview">
-      <div class="placeholder">
-        <span class="icon">&#x1F4F1;</span>
-        Screenshot presented as-is, framed + branded
-      </div>
-    </div>
-    <div class="card-body">
-      <div class="card-name">carousel-screenshot</div>
-      <div class="card-desc">Presents a tweet/article/post screenshot as-is, framed with brand accent border and logo. No headline overlay — the screenshot IS the content.</div>
-      <div class="meta-row">
-        <span class="tag tag-orange">still image</span>
-        <span class="tag">square / portrait / vertical</span>
-      </div>
-      <table>
-        <tr><th>Media</th><td>image, video</td></tr>
-        <tr><th>Text</th><td>short, medium, long</td></tr>
-        <tr><th>TTS</th><td>No</td></tr>
-        <tr><th>Output</th><td>PNG</td></tr>
-      </table>
-    </div>
-  </div>
-
-</div>
-
-<!-- VIDEO TEMPLATES -->
-<div class="section-title">
-  Video Templates
-  <span class="badge badge-video">Reels / YouTube Shorts</span>
-</div>
-
-<div class="grid">
-
-  <!-- diy-style -->
-  <div class="card">
-    <div class="card-preview vertical">
-      <div class="placeholder">
-        <span class="icon">&#x1F3AC;</span>
-        Premium explainer<br>Dark particle bg + floating card<br>+ narration + captions
-      </div>
-    </div>
-    <div class="card-body">
-      <div class="card-name">diy-style</div>
-      <div class="card-desc">Premium explainer breakdown inspired by @DIYSmartCode. Dark particle background, floating elevated screenshot card with glow, chaptered progress bar, colored word emphasis, additive section reveals.</div>
-      <div class="meta-row">
-        <span class="tag tag-purple">video</span>
-        <span class="tag tag-blue">TTS narration</span>
-        <span class="tag">vertical only (9:16)</span>
-      </div>
-      <table>
-        <tr><th>Media</th><td>image (screenshot card)</td></tr>
-        <tr><th>Text</th><td>medium, long</td></tr>
-        <tr><th>TTS</th><td>Yes (Kokoro)</td></tr>
-        <tr><th>Output</th><td>MP4 (30-45s)</td></tr>
-        <tr><th>Features</th><td>Word captions, progress bar, section labels</td></tr>
-      </table>
-    </div>
-  </div>
-
-  <!-- news-reel -->
-  <div class="card">
-    <div class="card-preview vertical">
-      <div class="placeholder">
-        <span class="icon">&#x1F4F0;</span>
-        AI news short<br>Full-card scene swaps<br>+ voiceover + word captions
-      </div>
-    </div>
-    <div class="card-body">
-      <div class="card-name">news-reel</div>
-      <div class="card-desc">AI news short format. Full-card scene swaps with voiceover narration and word-by-word highlighted captions. Each section is a distinct scene with entrance animations.</div>
-      <div class="meta-row">
-        <span class="tag tag-purple">video</span>
-        <span class="tag tag-blue">TTS narration</span>
-        <span class="tag">vertical only (9:16)</span>
-      </div>
-      <table>
-        <tr><th>Media</th><td>image (screenshot)</td></tr>
-        <tr><th>Text</th><td>medium, long</td></tr>
-        <tr><th>TTS</th><td>Yes (Kokoro)</td></tr>
-        <tr><th>Output</th><td>MP4 (30-45s)</td></tr>
-        <tr><th>Features</th><td>Scene transitions, word captions, music bed</td></tr>
-      </table>
-    </div>
-  </div>
-
-  <!-- simple-fade -->
-  <div class="card">
-    <div class="card-preview vertical">
-      <div class="placeholder">
-        <span class="icon">&#x2728;</span>
-        Minimal fade-in<br>Ken Burns drift<br>+ music bed
-      </div>
-    </div>
-    <div class="card-body">
-      <div class="card-name">simple-fade</div>
-      <div class="card-desc">Minimal screenshot fade-in with Ken Burns drift and a music bed. No narration, no captions. The simplest video template — just atmosphere.</div>
-      <div class="meta-row">
-        <span class="tag tag-purple">video</span>
-        <span class="tag tag-green">no TTS</span>
-        <span class="tag">vertical only (9:16)</span>
-      </div>
-      <table>
-        <tr><th>Media</th><td>image</td></tr>
-        <tr><th>Text</th><td>short, medium, long</td></tr>
-        <tr><th>TTS</th><td>No</td></tr>
-        <tr><th>Output</th><td>MP4 (15-20s)</td></tr>
-        <tr><th>Features</th><td>Ken Burns zoom, fade, music only</td></tr>
-      </table>
-    </div>
-  </div>
-
-  <!-- tweet-frame -->
-  <div class="card">
-    <div class="card-preview vertical">
-      <div class="placeholder">
-        <span class="icon">&#x1F5BC;</span>
-        Gallery exhibit<br>Screenshot + accent glow<br>+ ambient music
-      </div>
-    </div>
-    <div class="card-body">
-      <div class="card-name">tweet-frame</div>
-      <div class="card-desc">Present a single screenshot as a polished gallery exhibit with an accent glow border. Minimal motion — the screenshot is the star. Good for viral tweets, announcements.</div>
-      <div class="meta-row">
-        <span class="tag tag-purple">video</span>
-        <span class="tag tag-green">no TTS</span>
-        <span class="tag">vertical only (9:16)</span>
-      </div>
-      <table>
-        <tr><th>Media</th><td>image</td></tr>
-        <tr><th>Text</th><td>short, medium, long</td></tr>
-        <tr><th>TTS</th><td>No</td></tr>
-        <tr><th>Output</th><td>MP4 (10-15s)</td></tr>
-        <tr><th>Features</th><td>Accent glow, gentle float, music bed</td></tr>
-      </table>
-    </div>
-  </div>
-
-</div>
-
-<!-- DECISION GUIDE -->
-<div class="section-title">Quick Decision Guide</div>
-<table style="max-width: 700px; margin: 0 auto;">
-  <tr><th style="width:40%">If the post is...</th><th>Use this template</th></tr>
-  <tr><td>A meme / one-liner hot take + image</td><td><strong>carousel-static</strong> (1 slide, bold headline)</td></tr>
-  <tr><td>A multi-point breakdown + image</td><td><strong>carousel-cover</strong> + <strong>carousel-slide</strong> (multi-slide)</td></tr>
-  <tr><td>A tweet/screenshot worth framing</td><td><strong>carousel-screenshot</strong> or <strong>tweet-frame</strong></td></tr>
-  <tr><td>A deep explainer with narration potential</td><td><strong>diy-style</strong> or <strong>news-reel</strong></td></tr>
-  <tr><td>Quick atmosphere, just music + screenshot</td><td><strong>simple-fade</strong></td></tr>
-</table>
-
-<div class="footer">
-  BinaryFeed &mdash; AI News Shorts Pipeline<br>
-  Open with: <code>open docs/template-gallery.html</code>
-</div>
-
 </body>
 </html>
