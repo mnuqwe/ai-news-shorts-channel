@@ -18,7 +18,7 @@ from scripts.pipeline.state import bucket_text_length
 # so engine.py importing the same name gets the SAME module object.
 from scripts.fetch_reddit import fetch_post_playwright
 
-from scripts.pipeline import relevance as _relevance
+from scripts.pipeline import relevance as _relevance  # module alias: tests monkeypatch _relevance.judge_relevance / _relevance_enabled
 
 log = logging.getLogger("pipeline.sources")
 

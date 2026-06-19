@@ -4,7 +4,7 @@ Items to address — newest at top.
 
 ## Ranking / Discovery
 
-- [x] ~~Rank candidates by content-niche relevance~~ (partially done: AI recommendation on Setup screen)
+- [x] ~~Rank candidates by content-niche relevance~~ — DONE: LLM relevance judge in discovery, configurable via channel.yaml (see docs/superpowers/specs/2026-06-18-niche-relevance-filtering-design.md)
 - [ ] Thematic grouping: AI clusters posts into themed bundles ("Top 5 AI games this week") — both auto-suggested on Candidates screen and available after manual multi-select
 
 ## Pipeline / Scraping

@@ -79,7 +79,9 @@ def _relevance_enabled() -> bool:
 
 
 def relevance_enabled() -> bool:
-    """Public gate used by sources.discover(); delegates to _relevance_enabled."""
+    """Public gate used by sources.discover(). Delegates to _relevance_enabled()
+    at call time so tests can monkeypatch the private gate independently — do not
+    collapse these into one function."""
     return _relevance_enabled()
 
 
