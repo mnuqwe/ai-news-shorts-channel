@@ -146,3 +146,94 @@ def _neutral_all(candidates: list[dict]) -> dict[str, dict]:
         f"c{i}": {"relevance": NEUTRAL_SCORE, "keep": True, "reason": "fail-open"}
         for i in range(len(candidates))
     }
+
+
+def _max_tokens_for(n: int) -> int:
+    """Size the output budget to the pool so a large verdict array isn't truncated."""
+    return min(8192, 64 + 48 * n)
+
+
+def _finalize(verdicts: dict[str, dict], candidates: list[dict]) -> dict[str, dict]:
+    """Drop hallucinated keys, enforce coverage floor, fill omitted candidates.
+    Returns either the merged verdict set or a full neutral keep-all on low coverage."""
+    valid_keys = {f"c{i}" for i in range(len(candidates))}
+    matched = {k: v for k, v in verdicts.items() if k in valid_keys}
+    dropped = len(verdicts) - len(matched)
+    if dropped:
+        log.warning("relevance: dropped %d hallucinated verdict key(s)", dropped)
+    coverage = (len(matched) / len(candidates)) if candidates else 1.0
+    if coverage < COVERAGE_FLOOR:
+        log.warning("relevance: coverage %.0f%% < floor — failing open", coverage * 100)
+        return _neutral_all(candidates)
+    # fill any omitted candidate with default keep+neutral
+    for i in range(len(candidates)):
+        matched.setdefault(f"c{i}", {"relevance": NEUTRAL_SCORE, "keep": True, "reason": ""})
+    return matched
+
+
+def _judge_via_api(candidates: list[dict], profile: dict) -> dict[str, dict]:
+    """Single Anthropic call with the forced tool. Raises on truncation or any error."""
+    from anthropic import Anthropic
+    resp = Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"]).messages.create(
+        model=RANK_MODEL,
+        max_tokens=_max_tokens_for(len(candidates)),
+        tools=[RELEVANCE_TOOL],
+        tool_choice={"type": "tool", "name": "judge_relevance"},
+        messages=[{"role": "user",
+                   "content": _build_relevance_prompt(candidates, profile)}],
+    )
+    if getattr(resp, "stop_reason", None) == "max_tokens":
+        raise RuntimeError("relevance judge truncated (max_tokens)")
+    tool_use = next(b for b in resp.content if b.type == "tool_use")
+    return _normalize_verdicts(tool_use.input.get("verdicts", []))
+
+
+def _judge_via_cli(candidates: list[dict], profile: dict) -> dict[str, dict]:
+    """Judge via the `claude` CLI. Asks for a bare JSON verdicts array. Raises on error."""
+    prompt = (
+        _build_relevance_prompt(candidates, profile)
+        + '\n\nRespond with ONLY a JSON array (no markdown, no prose) of objects: '
+        '[{"key": <key>, "relevance": <0-10>, "keep": <bool>, "reason": <string>}]. '
+        "One object per post above, echoing each key exactly."
+    )
+    proc = subprocess.run(["claude", "-p", prompt], capture_output=True, text=True, check=False)
+    if proc.returncode != 0:
+        raise RuntimeError(f"claude CLI failed (exit {proc.returncode}): {proc.stderr[:300]}")
+    out = proc.stdout.strip()
+    if "```json" in out:
+        out = out.split("```json", 1)[1].split("```", 1)[0].strip()
+    elif "```" in out:
+        out = out.split("```", 1)[1].split("```", 1)[0].strip()
+    raw = json.loads(out)
+    if not isinstance(raw, list):
+        raise RuntimeError("claude CLI did not return a JSON array of verdicts")
+    return _normalize_verdicts(raw)
+
+
+def judge_relevance(candidates: list[dict], report: Report) -> dict[str, dict]:
+    """Score candidates against channel.yaml. Returns {c{i}: {relevance, keep, reason}}.
+
+    Path (first available wins; any failure cascades): Anthropic API -> claude CLI
+    -> fail open (neutral keep-all). NEVER raises; NEVER returns a partial/empty set
+    for a non-empty pool."""
+    if not candidates:
+        return {}
+    report("discover", f"judging relevance of {len(candidates)} posts…", None)
+    profile = _channel_profile()
+
+    verdicts: dict[str, dict] | None = None
+    if os.environ.get("ANTHROPIC_API_KEY"):
+        try:
+            verdicts = _judge_via_api(candidates, profile)
+        except Exception as e:  # noqa: BLE001 — cascade to CLI/fail-open
+            log.warning("relevance API failed, trying CLI/fail-open: %s", e)
+            verdicts = None
+    if verdicts is None and shutil.which("claude"):
+        try:
+            verdicts = _judge_via_cli(candidates, profile)
+        except Exception as e:  # noqa: BLE001 — cascade to fail-open
+            log.warning("relevance CLI failed, failing open: %s", e)
+            verdicts = None
+    if verdicts is None:
+        return _neutral_all(candidates)
+    return _finalize(verdicts, candidates)
