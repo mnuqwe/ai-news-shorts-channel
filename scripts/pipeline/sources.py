@@ -18,6 +18,8 @@ from scripts.pipeline.state import bucket_text_length
 # so engine.py importing the same name gets the SAME module object.
 from scripts.fetch_reddit import fetch_post_playwright
 
+from scripts.pipeline import relevance as _relevance
+
 log = logging.getLogger("pipeline.sources")
 
 REPO_ROOT = Path(__file__).resolve().parents[2]   # .../ai-news-shorts-channel
@@ -408,5 +410,23 @@ def discover(sources: dict, report: Report) -> list[dict]:
     for url in (sources.get("pasted_urls") or []):
         pool.extend(read_url(url, report))
     pool = _merge_dedup_sort(pool)
+
+    # Niche-relevance pass (gated by channel.yaml relevance_filter). Runs under
+    # the existing heartbeat so the 15-30s judge call doesn't trip the stall timer.
+    if pool and _relevance.relevance_enabled():
+        stop = threading.Event()
+        hb = threading.Thread(
+            target=_heartbeat, args=(report, stop, "judging relevance…"), daemon=True
+        )
+        hb.start()
+        try:
+            verdicts = _relevance.judge_relevance(pool, report)
+        finally:
+            stop.set()
+            hb.join(timeout=5)
+        before = len(pool)
+        pool = _apply_relevance(pool, verdicts)
+        log.info("relevance: kept %d / %d", len(pool), before)
+
     report("discover", f"found {len(pool)} candidates", 1.0)
     return pool

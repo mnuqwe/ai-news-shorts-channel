@@ -502,6 +502,7 @@ def test_merge_dedup_empty_keys_are_never_merged():
 def test_discover_fans_out_merges_dedups_sorts(monkeypatch):
     import scripts.pipeline.sources as sources_mod
 
+    monkeypatch.setattr("scripts.pipeline.relevance._relevance_enabled", lambda: False)
     monkeypatch.setattr(
         sources_mod,
         "read_reddit",

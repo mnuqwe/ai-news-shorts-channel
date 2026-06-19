@@ -78,6 +78,11 @@ def _relevance_enabled() -> bool:
     return bool(_channel_profile().get("relevance_filter", False))
 
 
+def relevance_enabled() -> bool:
+    """Public gate used by sources.discover(); delegates to _relevance_enabled."""
+    return _relevance_enabled()
+
+
 def _candidate_view(candidates: list[dict]) -> list[dict]:
     """Compact projection sent to the judge — synthetic key + minimal fields ONLY.
     Never serialize the full candidate dict (it carries the bulky `raw` passthrough)."""

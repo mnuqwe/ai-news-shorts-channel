@@ -59,3 +59,48 @@ def test_apply_relevance_tiebreak_on_comments():
                 "c1": {"relevance": 5.0, "keep": True, "reason": ""}}
     out = sources._apply_relevance(cands, verdicts)
     assert out[0]["title"] == "b"   # equal final_score -> higher num_comments first
+
+
+def test_discover_filter_off_is_engagement_sorted_baseline(monkeypatch):
+    """Kill switch off -> output identical to today's (score, num_comments) sort,
+    with NO relevance keys added."""
+    monkeypatch.setattr("scripts.pipeline.relevance._relevance_enabled", lambda: False)
+    raw = [_c("low", 10), _c("high", 999), _c("mid", 100)]
+    monkeypatch.setattr(sources, "read_reddit", lambda subs, rep, limit=None: list(raw))
+    rep = lambda *a, **k: None
+    out = sources.discover({"reddit_subs": ["r/x"]}, rep)
+    assert [c["title"] for c in out] == ["high", "mid", "low"]
+    assert "final_score" not in out[0]      # _apply_relevance fully bypassed
+
+
+def test_discover_filter_on_drops_and_reranks(monkeypatch):
+    monkeypatch.setattr("scripts.pipeline.relevance._relevance_enabled", lambda: True)
+    raw = [_c("viral junk", 10000), _c("great niche", 200), _c("crypto spam", 5000)]
+    monkeypatch.setattr(sources, "read_reddit", lambda subs, rep, limit=None: list(raw))
+
+    # viral junk -> low rel, great niche -> high rel, crypto spam -> drop.
+    # Key verdicts to the SAME c{i} enumeration discover() feeds the judge (the
+    # engagement-sorted pool), so the test is robust to merge_dedup_sort ordering.
+    rel_by_title = {
+        "viral junk": {"relevance": 3.0, "keep": True, "reason": ""},
+        "great niche": {"relevance": 9.0, "keep": True, "reason": ""},
+        "crypto spam": {"relevance": 0.0, "keep": False, "reason": "crypto"},
+    }
+
+    def fake_judge(cands, report):
+        return {f"c{i}": rel_by_title[c["title"]] for i, c in enumerate(cands)}
+    monkeypatch.setattr("scripts.pipeline.relevance.judge_relevance", fake_judge)
+    out = sources.discover({"reddit_subs": ["r/x"]}, lambda *a, **k: None)
+    assert [c["title"] for c in out] == ["great niche", "viral junk"]   # crypto dropped, reranked
+
+
+def test_discover_filter_on_empty_pool_no_judge(monkeypatch):
+    monkeypatch.setattr("scripts.pipeline.relevance._relevance_enabled", lambda: True)
+    monkeypatch.setattr(sources, "read_reddit", lambda subs, rep, limit=None: [])
+    called = {"judge": False}
+    def fake_judge(c, r):
+        called["judge"] = True
+        return {}
+    monkeypatch.setattr("scripts.pipeline.relevance.judge_relevance", fake_judge)
+    out = sources.discover({"reddit_subs": ["r/x"]}, lambda *a, **k: None)
+    assert out == [] and called["judge"] is False   # never judge an empty pool
