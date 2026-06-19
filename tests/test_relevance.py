@@ -242,6 +242,18 @@ def test_judge_empty_pool(tmp_path, monkeypatch):
     assert relevance.judge_relevance([], _Recorder()) == {}
 
 
+def test_judge_no_tool_use_block_fails_open(monkeypatch, tmp_path):
+    monkeypatch.setattr(relevance, "CHANNEL_YAML", _write_channel(tmp_path, "name: BF\n"))
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "dummy")
+    monkeypatch.setattr(relevance.shutil, "which", lambda _: None)
+    # response with only a text block, no tool_use
+    resp = _FakeResp([_FakeBlock("text")])
+    import anthropic
+    monkeypatch.setattr(anthropic, "Anthropic", _FakeAnthropic.factory(resp=resp))
+    out = relevance.judge_relevance(_cands(2), _Recorder())
+    assert all(v["reason"] == "fail-open" for v in out.values())
+
+
 def test_judge_cli_path(monkeypatch, tmp_path):
     monkeypatch.setattr(relevance, "CHANNEL_YAML", _write_channel(tmp_path, "name: BF\n"))
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)

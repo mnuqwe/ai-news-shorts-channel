@@ -184,7 +184,9 @@ def _judge_via_api(candidates: list[dict], profile: dict) -> dict[str, dict]:
     )
     if getattr(resp, "stop_reason", None) == "max_tokens":
         raise RuntimeError("relevance judge truncated (max_tokens)")
-    tool_use = next(b for b in resp.content if b.type == "tool_use")
+    tool_use = next((b for b in resp.content if b.type == "tool_use"), None)
+    if tool_use is None:
+        raise RuntimeError("relevance judge returned no tool_use block")
     return _normalize_verdicts(tool_use.input.get("verdicts", []))
 
 
