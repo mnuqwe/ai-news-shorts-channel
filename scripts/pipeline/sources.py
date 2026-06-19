@@ -9,6 +9,7 @@ import time
 from pathlib import Path
 
 from scripts.pipeline import Report  # the callback alias (DECISIONS D1: scripts. prefix)
+from scripts.pipeline.relevance import NEUTRAL_SCORE  # mid-scale fallback relevance
 from scripts.pipeline.state import bucket_text_length
 
 # fetch_reddit.py lives in scripts/ (the parent package). Imported as a library
@@ -364,10 +365,10 @@ def _apply_relevance(candidates: list[dict], verdicts: dict[str, dict]) -> list[
     scores can't sign-flip the ranking."""
     survivors: list[dict] = []
     for i, c in enumerate(candidates):
-        v = verdicts.get(f"c{i}", {"relevance": 5.0, "keep": True, "reason": ""})
+        v = verdicts.get(f"c{i}", {"relevance": NEUTRAL_SCORE, "keep": True, "reason": ""})
         if not v.get("keep", True):
             continue
-        c["relevance"] = float(v.get("relevance", 5.0))
+        c["relevance"] = float(v.get("relevance", NEUTRAL_SCORE))
         c["relevance_reason"] = str(v.get("reason", ""))
         survivors.append(c)
 
