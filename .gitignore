@@ -52,5 +52,8 @@ assets/music/**/*.ogg
 # make-video CLI output (standalone renders)
 output/
 
+# Throwaway browser-verification screenshots at repo root
+/gallery-*.png
+
 # Note: data/raw/*.jsonl is INTENTIONALLY NOT ignored.
 # We commit it as a forensic archive — small (~MB/year), useful, free GitHub storage.

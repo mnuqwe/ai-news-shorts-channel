@@ -23,6 +23,7 @@ Beyond the full ingest→rank→draft pipeline, three CLIs turn a topic or a scr
 | `scripts/make_video.py` | topic + screenshot + brand | 9:16 narrated short | Yes (Claude) | Yes (Kokoro) |
 | `scripts/make_simple_video.py` | screenshot + music | 9:16 framed video | No | No |
 | `scripts/make_carousel.py` | cover/slide media + brand | 1:1 IG carousel image/video | No | No |
+| `scripts/make_grouped_carousel.py` | N media + titles + theme | multi-slide carousel (themed cover + one slide per clip) | No | No |
 
 ```bash
 # Full narrated short (auto-drafts script via Claude, TTS, captions, render)
@@ -33,7 +34,21 @@ Beyond the full ingest→rank→draft pipeline, three CLIs turn a topic or a scr
 
 # Instagram carousel cover (animated 1080×1080)
 .venv/bin/python scripts/make_carousel.py --config examples/carousel.yaml
+
+# Themed multi-slide carousel from several clips/images — one cover + a slide
+# per item (title above, media below, branded). Each video slide is composited
+# with ffmpeg (fast), not re-rendered frame-by-frame.
+.venv/bin/python scripts/make_grouped_carousel.py \
+    --title "Awesome Things People Built With Claude Fable" \
+    --media a.mp4 b.mp4 c.mp4 \
+    --slide-titles "Minecraft from scratch" "Tetris × Racing" "3D in Blender"
+# …or drive it from one YAML manifest: --config group.yaml
 ```
+
+A **visual gallery of all templates** (real renders, hover-to-play for the
+motion ones) lives at [`docs/template-gallery.html`](docs/template-gallery.html) —
+open it in a browser (`open docs/template-gallery.html`, or serve the repo root
+so the sample media and videos load).
 
 **8 templates** ship today — see [`renderer/templates/TEMPLATES.md`](renderer/templates/TEMPLATES.md) for each one's look, inputs, and a copy-pasteable YAML block:
 
@@ -42,9 +57,33 @@ Beyond the full ingest→rank→draft pipeline, three CLIs turn a topic or a scr
 
 Templates are auto-discovered from `renderer/templates/<name>/index.html` — adding one needs no Python changes. Data is injected into each template's `<script id="post-data">` block at render time.
 
+## Niche-relevance filtering (live discovery)
+
+When the Autopilot TUI scrapes sources, it doesn't just sort by upvotes — it
+runs every candidate past an LLM judge that scores it 0–10 against your channel's
+niche, **hard-drops** off-topic posts (crypto, drama, non-AI memes), and
+re-ranks survivors by a `relevance × engagement` blend so substance beats
+shallow virality.
+
+- **Configure the niche by editing prose, not code:** [`channel.yaml`](channel.yaml)
+  holds `name`, `audience`, `niche`, `in_scope` / `out_of_scope` lists, and
+  `tone_fit`. The judge reads this as its rubric.
+- **Kill switch:** set `relevance_filter: false` in `channel.yaml` to restore the
+  old engagement-only ordering exactly. Absent/malformed file → filter off.
+- **Fails open:** no API key, an LLM error, truncation, or low coverage all
+  degrade to "keep everything, neutral score" — discovery never returns empty
+  because the judge broke.
+- **Cost:** one batched Claude call per discovery run (Anthropic API if
+  `ANTHROPIC_API_KEY` is set, else the `claude` CLI). Roughly 15–30s.
+
 ## Quickstart — Autopilot TUI
 
-The Autopilot TUI is an interactive terminal interface that drives the full pipeline: scrape → select → rank → produce.
+The Autopilot TUI is an interactive terminal interface that drives the full pipeline: scrape → select → rank → produce. Highlights:
+
+- **Niche-relevance filtering** on every scrape (see above) — junk dropped, good stuff surfaced.
+- **Paste URLs** on the Start screen (Reddit posts, articles) to pull in specific items alongside subreddit scrapes.
+- **AI thematic grouping** (`g` on the Candidates screen) clusters related posts into one themed carousel — e.g. "Top 5 things people built with X."
+- **Per-item AI setup** suggests the best format/ratio/template and the right number of carousel slides for each post.
 
 ### Prerequisites
 
@@ -93,11 +132,13 @@ export ANTHROPIC_API_KEY="sk-ant-..."
 
 | Screen | Key | Action |
 |---|---|---|
-| Start | `enter` (in input) | Add subreddit to list |
+| Start | `enter` (in sub input) | Add subreddit to list |
+| Start | `enter` (in URL input) | Add a URL (Reddit post / article) as a candidate |
 | Start | `-` | Remove highlighted subreddit |
 | Start | `enter` / button | Start discovery |
 | Candidates | `space` | Toggle select |
 | Candidates | `a` | Select all |
+| Candidates | `g` | AI thematic grouping (press again to cycle groups) |
 | Candidates | `l` | Open post in browser |
 | Candidates | `?` | Help popup (explains columns) |
 | Candidates | `enter` | Queue selected → Setup |
@@ -132,7 +173,8 @@ Or in Claude Code: `/ingest-today` (runs the script + summarizes top candidates)
 ├── decisions.md              # locked-in choices (handle, voice, cadence)
 ├── make-video                # wrapper → scripts/make_video.py
 ├── sources.yaml              # declarative source catalog (Layer 1)
-├── keywords.yml              # prefilter keyword rules (Layer 2)
+├── keywords.yml              # prefilter keyword rules (Layer 2, batch pipeline)
+├── channel.yaml              # niche profile + relevance_filter kill switch (live discovery)
 ├── requirements.txt          # Python deps (kokoro, faster-whisper, playwright, anthropic, …)
 ├── infra/
 │   ├── docker-compose.yml    # RSSHub + Redis (Docker via OrbStack)
@@ -146,6 +188,9 @@ Or in Claude Code: `/ingest-today` (runs the script + summarizes top candidates)
 │   ├── make_video.py         # CLI: topic + screenshot → narrated short
 │   ├── make_simple_video.py  # CLI: screenshot + music → framed video
 │   ├── make_carousel.py      # CLI: media + brand → IG carousel
+│   ├── make_grouped_carousel.py # CLI: N clips + theme → multi-slide carousel
+│   ├── autopilot.py          # interactive TUI over the full pipeline
+│   ├── pipeline/             # TUI engine: sources, ranking, relevance, registry, state
 │   ├── audio_helpers.py      # music selection + license verification
 │   └── post_helpers.py       # slug / path / script validation helpers
 ├── schemas/                  # JSON Schemas for each layer boundary
@@ -185,11 +230,12 @@ Or in Claude Code: `/ingest-today` (runs the script + summarizes top candidates)
 
 | Layer | Status |
 |---|---|
-| Ingestion | ✅ built (`scripts/ingest.py`) |
-| Filter & Rank | ✅ built (`scripts/prefilter.py` + `/rank-today`) |
+| Ingestion | ✅ built (`scripts/ingest.py`; live Reddit/URL scrape via the TUI) |
+| Filter & Rank | ✅ built (batch: `prefilter.py` + `/rank-today`; live: LLM niche-relevance judge in discovery via `channel.yaml`) |
 | Drafting | ✅ built (`/draft-top-3` + `voice/voice.md` + judge gate) |
-| Asset Assembly | ✅ built (HyperFrames + Kokoro + faster-whisper; 8 templates) |
+| Asset Assembly | ✅ built (HyperFrames + Kokoro + faster-whisper; 8 templates; grouped multi-slide carousels) |
 | Music & Audio | ✅ built (mood library + ffmpeg loudnorm + sidechain duck) |
+| Autopilot TUI | ✅ built (`scripts/autopilot.py`; scrape → niche-filter → group → setup → produce) |
 | Manual Posting & Feedback | ⏸️ manual (analytics feedback loop later) |
 
 ## Reference
