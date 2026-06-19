@@ -349,6 +349,41 @@ def _merge_dedup_sort(candidates: list[dict]) -> list[dict]:
     return pool
 
 
+# Blend weights: relevance is dominant (0..100), engagement is a lift (0..30).
+RELEVANCE_WEIGHT = 10.0
+ENGAGEMENT_WEIGHT = 3.0
+
+
+def _apply_relevance(candidates: list[dict], verdicts: dict[str, dict]) -> list[dict]:
+    """Drop !keep candidates, annotate survivors with relevance/reason/final_score,
+    and sort DESC by final_score (tiebroken by num_comments).
+
+    verdicts is keyed by synthetic key 'c{i}' aligned to candidates[i] — the SAME
+    enumeration judge_relevance used, so a candidate's own (often empty) id is never
+    relied on. Engagement is normalized on a zero-floored basis so negative Reddit
+    scores can't sign-flip the ranking."""
+    survivors: list[dict] = []
+    for i, c in enumerate(candidates):
+        v = verdicts.get(f"c{i}", {"relevance": 5.0, "keep": True, "reason": ""})
+        if not v.get("keep", True):
+            continue
+        c["relevance"] = float(v.get("relevance", 5.0))
+        c["relevance_reason"] = str(v.get("reason", ""))
+        survivors.append(c)
+
+    pos = lambda c: max(0, _parse_count(c.get("score")))
+    max_pos = max((pos(c) for c in survivors), default=0)
+    for c in survivors:
+        norm_eng = (pos(c) / max_pos) if max_pos > 0 else 0.0
+        c["final_score"] = round(
+            c["relevance"] * RELEVANCE_WEIGHT + norm_eng * ENGAGEMENT_WEIGHT, 4
+        )
+    survivors.sort(
+        key=lambda c: (-c["final_score"], -_parse_count(c.get("num_comments"))),
+    )
+    return survivors
+
+
 def discover(sources: dict, report: Report) -> list[dict]:
     """Pull candidates from all enabled sources into one ranked pool.
 
