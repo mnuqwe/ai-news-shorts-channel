@@ -62,3 +62,10 @@ def test_channel_profile_returns_dict(tmp_path, monkeypatch):
 def test_channel_profile_empty_on_missing(tmp_path, monkeypatch):
     monkeypatch.setattr(relevance, "CHANNEL_YAML", tmp_path / "nope.yaml")
     assert relevance._channel_profile() == {}
+
+
+def test_channel_profile_empty_on_non_dict_yaml(tmp_path, monkeypatch):
+    p = _write_channel(tmp_path, "- just\n- a\n- list\n")
+    monkeypatch.setattr(relevance, "CHANNEL_YAML", p)
+    assert relevance._channel_profile() == {}
+    assert relevance._relevance_enabled() is False   # must not raise on non-dict

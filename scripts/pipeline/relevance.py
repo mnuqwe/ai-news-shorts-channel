@@ -66,7 +66,8 @@ def _channel_profile() -> dict[str, Any]:
     try:
         if not CHANNEL_YAML.exists():
             return {}
-        return yaml.safe_load(CHANNEL_YAML.read_text(encoding="utf-8")) or {}
+        data = yaml.safe_load(CHANNEL_YAML.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
     except (OSError, yaml.YAMLError):
         return {}
 
