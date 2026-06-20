@@ -416,6 +416,54 @@ def test_write_group_config_drops_members_without_media(tmp_path):
     assert data["slides"][0]["title"] == "Keep Me"
 
 
+class _FakePopen:
+    """Minimal context-manager stand-in for subprocess.Popen."""
+    def __init__(self, lines, returncode=0):
+        self.stdout = iter(lines)
+        self.returncode = returncode
+    def __enter__(self): return self
+    def __exit__(self, *a): return False
+    def terminate(self): pass
+    def wait(self, timeout=None): return 0
+    def kill(self): pass
+
+
+def test_produce_group_runs_orchestrator_and_returns_dir(tmp_path, monkeypatch):
+    members = [
+        _member(tmp_path, "a", headline="One"),
+        _member(tmp_path, "b", headline="Two"),
+    ]
+    out_dir = tmp_path / "grp"; out_dir.mkdir()
+
+    captured = {}
+    def fake_popen(cmd, **kw):
+        captured["cmd"] = cmd
+        return _FakePopen(["[1/4] staging…\n", "DONE\n"], returncode=0)
+    monkeypatch.setattr(engine.subprocess, "Popen", fake_popen)
+
+    msgs = []
+    report = lambda stage, msg, pct=None: msgs.append((stage, msg))
+    result = engine.produce_group(
+        title="Top 2 AI News", members=members, out_dir=out_dir,
+        ratio="square", report=report,
+    )
+    assert result == out_dir
+    assert any("make_grouped_carousel.py" in str(x) for x in captured["cmd"])
+    assert (out_dir / "group_config.yaml").exists()
+
+
+def test_produce_group_nonzero_exit_raises(tmp_path, monkeypatch):
+    members = [_member(tmp_path, "a", headline="One"),
+               _member(tmp_path, "b", headline="Two")]
+    out_dir = tmp_path / "grp"; out_dir.mkdir()
+    monkeypatch.setattr(engine.subprocess, "Popen",
+                        lambda cmd, **kw: _FakePopen(["boom\n"], returncode=2))
+    import pytest
+    with pytest.raises(RuntimeError, match="make_grouped_carousel.py exited 2"):
+        engine.produce_group(title="T", members=members, out_dir=out_dir,
+                             ratio="square", report=lambda *a, **k: None)
+
+
 import threading
 
 import pytest

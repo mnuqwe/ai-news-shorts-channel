@@ -690,3 +690,46 @@ def produce(item_or_candidate, template: Template, fmt: str,
     candidate["output_dir"] = str(out_dir)
     report("done", "produced", 1.0)
     return out_dir
+
+
+def produce_group(*, title: str, members: list[dict], out_dir: Path,
+                  ratio: str | None, report: Report,
+                  cancel_event: threading.Event | None = None,
+                  music: str = "") -> Path:
+    """Render a themed roundup carousel (cover + one slide per member) by writing
+    a make_grouped_carousel.py manifest and running it. Mirrors produce()'s
+    subprocess/stdout/cancel/error contract. Returns the output dir."""
+    out_dir.mkdir(parents=True, exist_ok=True)
+    config_path = _write_group_config(
+        title=title, members=members, out_dir=out_dir, ratio=ratio, music=music,
+    )
+    cmd = [PYTHON, str(SCRIPTS / "make_grouped_carousel.py"),
+           "--config", str(config_path), "--output", str(out_dir)]
+
+    report("produce", "running make_grouped_carousel.py…", None)
+    tail_lines: list[str] = []
+    with subprocess.Popen(
+        cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+        text=True, bufsize=1, cwd=str(REPO_ROOT),
+    ) as proc:
+        for line in proc.stdout:
+            if cancel_event is not None and cancel_event.is_set():
+                proc.terminate()
+                try:
+                    proc.wait(timeout=5)
+                except subprocess.TimeoutExpired:
+                    proc.kill()
+                    proc.wait()
+                raise CancelledError("make_grouped_carousel.py cancelled")
+            stripped = line.rstrip("\n")
+            report("produce", stripped, None)
+            tail_lines.append(stripped)
+            if len(tail_lines) > 10:
+                tail_lines.pop(0)
+    if proc.returncode != 0:
+        detail = " | ".join(ln for ln in tail_lines if ln.strip()) or "no output"
+        raise RuntimeError(
+            f"make_grouped_carousel.py exited {proc.returncode}: {detail}"
+        )
+    report("done", "produced", 1.0)
+    return out_dir
