@@ -57,6 +57,161 @@ so the sample media and videos load).
 
 Templates are auto-discovered from `renderer/templates/<name>/index.html` — adding one needs no Python changes. Data is injected into each template's `<script id="post-data">` block at render time.
 
+## Which script do I run? (decision guide)
+
+There are three classes of entry point. Pick by **how much you want automated** and **what you're starting from**.
+
+| I want to… | Run | Notes |
+|---|---|---|
+| **Discover + produce a batch hands-free** (top AI news → mix of videos + carousels) | `scripts/run_batch.py` | Headless. Scrapes subs, ranks, and renders the top *N*, alternating 9:16 video and 1:1 carousel. |
+| **Same, but interactively** (review candidates, group, pick template per item) | `scripts/autopilot.py` | The TUI. Best when you want to curate before producing. |
+| **Inspect the ranked candidate pool only** (no rendering) | `scripts/run_discovery.py` | Prints the niche-filtered, ranked list + which posts need manual media download. |
+| **Produce carousels from specific Reddit URLs** | `scripts/build_carousels.py` | Enrich + render `carousel-static` for each URL you pass. |
+| **Make ONE video from a topic + screenshot** | `scripts/make_video.py` | Auto-drafts the script (Claude), TTS, captions, renders 9:16. |
+| **Make ONE video from a screenshot + music** (no AI) | `scripts/make_simple_video.py` | `simple-fade` / `tweet-frame`. |
+| **Make ONE carousel from media you already have** | `scripts/make_carousel.py` | Cover/slide/screenshot/static kinds. |
+| **Make a multi-slide roundup carousel** from several clips/images | `scripts/make_grouped_carousel.py` | Themed cover + one slide per item; video slides composited with ffmpeg. |
+| **Run the classic batch pipeline** (ingest → prefilter → `/rank-today` → `/draft-top-3` → `render_post.py`) | `scripts/ingest.sh` then the slash commands | The original 6-layer flow; see "How to run today's ingest". |
+
+**Rule of thumb:** start from a *topic or feed* → `run_batch.py` (hands-free) or `autopilot.py` (curated). Start from a *single asset you already have* → the matching `make_*` CLI.
+
+### End-to-end pipeline walkthrough
+
+The most common workflow is: discover what's trending → pick the top stories → produce a mix of videos and image carousels. Here's how each step works:
+
+#### Step 1: Discover today's AI news
+
+```bash
+# Scrape 5 subreddits, rank by relevance × engagement, print the pool
+.venv/bin/python scripts/run_discovery.py r/LocalLLaMA r/MachineLearning r/artificial r/singularity r/StableDiffusion
+```
+
+This gives you a ranked list like:
+```
+ 1. [rel=9.0 score=90.0] [none ] This week in AI: Meta reportedly closing Llama…
+ 2. [rel=8.0 score=83.0] [none ] Nobel Winner John Jumper to Leave Google DeepMind…
+ 3. [rel=8.0 score=80.3] [image] GLM 5.2: 98% of max level intelligence…
+```
+
+The `[none]` means the Reddit post is text/link (no image or video in the post itself). That's fine — the pipeline screenshots the page and uses that as the visual.
+
+#### Step 2: Produce (pick ONE of these approaches)
+
+**Option A — Fully automated batch (balanced video + carousel):**
+
+```bash
+# Discovers top 5, alternates formats: carousel, video, carousel, video, carousel
+.venv/bin/python scripts/run_batch.py --top 5
+
+# Custom subreddits and explicit format order
+.venv/bin/python scripts/run_batch.py --top 5 \
+    --subreddits r/LocalLLaMA,r/singularity \
+    --order video,carousel,video,carousel,carousel
+```
+
+Each item goes through: fetch page → screenshot → download media → AI draft → render.
+Videos get Kokoro TTS + captions. Carousels get a branded 1:1 cover image.
+Output lands in `output/autopilot/<id>/`.
+
+**Option B — Interactive TUI (curate before producing):**
+
+```bash
+.venv/bin/python scripts/autopilot.py
+```
+
+The TUI lets you browse candidates, multi-select, group related posts into roundups,
+and pick the template/format per item before rendering.
+
+**Option C — Single carousel from a specific Reddit URL:**
+
+```bash
+# One URL → one branded carousel image
+.venv/bin/python scripts/build_carousels.py \
+    "https://www.reddit.com/r/LocalLLaMA/comments/abc123/some_post/"
+```
+
+**Option D — Multi-slide roundup carousel (cover + slides with headings):**
+
+When you have multiple clips/images and want a themed carousel with one slide per item:
+
+```bash
+# From CLI flags
+.venv/bin/python scripts/make_grouped_carousel.py \
+    --title "Top 5 AI Breakthroughs This Week" \
+    --media clip1.mp4 clip2.mp4 screenshot3.png \
+    --slide-titles "GLM 5.2 drops" "Rust GPU inference" "JEPA world model" \
+    --ratio square
+
+# From a YAML manifest (more control — heading + body per slide, fit mode, music)
+.venv/bin/python scripts/make_grouped_carousel.py --config roundup.yaml
+```
+
+Example `roundup.yaml`:
+```yaml
+title: "TOP 5 AI NEWS THIS WEEK"
+ratio: square
+output: output/weekly-roundup
+music: ""  # optional music bed
+brand:
+  name: BinaryFeed
+  handle: "@binaryfeed"
+  accent_color: "#E91E63"
+slides:
+  - media: ./clips/glm52.mp4
+    title: "GLM 5.2 Drops"
+    body: ["98% of max intelligence at half the cost.", "Open weights, Apache 2.0 license."]
+    fit: auto           # auto | crop | blur
+  - media: ./clips/rust-gpu.png
+    title: "Rust on the GPU"
+    body: ["Safe GPU inference competitive with vLLM.", "No CUDA required."]
+    fit: blur
+  - media: ./clips/jumper.png
+    title: "Nobel Winner Joins Anthropic"
+    body: ["John Jumper leaves DeepMind.", "AlphaFold creator joins safety-focused lab."]
+    fit: crop
+```
+
+Each slide renders with a bold heading + 2–3 body sentences. Videos are composited
+with ffmpeg (fast path); images are frozen. The `fit` field controls how
+mismatched-aspect media fills the card: `crop` (zoom to fill, ≤20% loss), `blur`
+(show full media with blurred margins), or `auto` (decides for you).
+
+**Option E — Single narrated video from a topic:**
+
+```bash
+.venv/bin/python scripts/make_video.py --config topic.yaml
+```
+
+```yaml
+# topic.yaml
+topic: "GLM 5.2 — 98% intelligence at half the cost"
+screenshot: ./screenshot.png
+brand: google
+template: diy-style      # or news-reel
+duration_target: 35
+```
+
+Auto-drafts (Claude) → TTS (Kokoro) → captions (faster-whisper) → HyperFrames render → mux → `final.mp4`.
+
+#### Step 3: Find your output
+
+All produced files end up in:
+- **Batch/TUI:** `output/autopilot/<post-id>/` (one dir per item — contains `cover.png`, `final.mp4`, config YAML, enriched JSON)
+- **Grouped carousel:** `output/grouped-carousel/` (or your `--output` path)
+- **Single make_video:** `output/<template-name>/` (or your `output_dir` in YAML)
+
+#### Pipeline stages under the hood
+
+```
+discover()          Playwright scrapes each subreddit → LLM niche-relevance judge → ranked pool
+    ↓
+enrich(candidate)   Fetch full post page → screenshot → download media → scrape comments
+                    → fetch linked article → Claude AI draft (headline, body, CTA)
+    ↓
+produce(item)       Write config YAML → run orchestrator subprocess (make_carousel / make_video /
+                    make_grouped_carousel) → HyperFrames render (or fast ffmpeg path) → output
+```
+
 ## Niche-relevance filtering (live discovery)
 
 When the Autopilot TUI scrapes sources, it doesn't just sort by upvotes — it
