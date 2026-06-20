@@ -380,8 +380,13 @@ def _slide_filtergraph(*, mode: str, page_bg: str, card_bg: str,
         f"{card}"
         # lay the card content onto the page bg at the card origin
         f"[bg][card]overlay={cx}:{cy}[withcard];"
-        # key the green out of the plate so the title/lockup + rounded frame remain
-        f"[1:v]colorkey={chroma}:0.30:0.10[plate];"
+        # key the green out of the plate. chromakey (YUV) gives a cleaner edge than
+        # colorkey (RGB); we then despill by clamping the green channel to the max
+        # of red/blue so no green fringe survives around the card's rounded border.
+        f"[1:v]chromakey={chroma}:0.14:0.06,"
+        f"format=rgba,"
+        f"geq=r='r(X,Y)':b='b(X,Y)':a='alpha(X,Y)':"
+        f"g='min(g(X,Y),max(r(X,Y),b(X,Y)))'[plate];"
         # plate over the video → frozen overlay on top, rounded corners mask edges
         f"[withcard][plate]overlay=0:0,format=yuv420p[outv]"
     )
