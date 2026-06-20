@@ -288,7 +288,11 @@ def _render_slide_plate(*, title: str, body: list[str], brand: dict[str, Any],
         "ratio": ratio,
         "total_slides": total_slides,
         "brand": plate_brand,
-        "slide": {"heading": title, "body": body},
+        # fit:crop so the green stand-in COVERS the whole card (object-fit:cover),
+        # leaving no dimmed blur-backdrop margins. Otherwise the card's left/right
+        # edges render as dark pillars that survive the chroma key and sit on top
+        # of the composited video. The real clip's own fit is applied separately.
+        "slide": {"heading": title, "body": body, "fit": "crop"},
     }
     cfg_path = work / f"plate_{slot}_cfg.yaml"
     cfg_path.write_text(yaml.dump(cfg, default_flow_style=False), encoding="utf-8")
