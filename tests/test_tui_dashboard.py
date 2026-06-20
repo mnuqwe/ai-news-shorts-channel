@@ -76,3 +76,43 @@ def test_batch_runner_calls_produce_group_for_groups(monkeypatch, tmp_path):
     app._run_batch_sync()   # synchronous core extracted from _produce_worker
     assert calls["group"] == 1   # one roundup for {a,b}
     assert calls["solo"] == 1    # c rendered solo
+
+
+def test_cancel_event_keyed_by_full_queue_index(monkeypatch, tmp_path):
+    # queue [a,b,c], group {a,b}; solo c is full-queue index 2.
+    # Cancelling index 2 must fire c's event (not be a no-op / wrong item).
+    from scripts.tui.app import AutopilotApp
+    from scripts.tui.run_state import GroupSpec
+    app = AutopilotApp()
+    app.run_state.candidates = [
+        {"id": x, "title": x, "url": f"https://x/{x}"} for x in ("a", "b", "c")
+    ]
+    app.run_state.queue_from_candidates([0, 1, 2])
+    for it in app.run_state.queue:
+        it.format = "carousel"; it.template = "carousel-static"
+    app.run_state.groups = [GroupSpec(title="Pair", member_ids=["a", "b"])]
+
+    captured = {}
+    # capture the cancel_event each engine fn receives, then return immediately
+    monkeypatch.setattr(app.engine, "enrich", lambda *a, **k: None)
+    monkeypatch.setattr(app, "_resolve_template", lambda n: object())
+
+    def fake_produce(item, template, fmt, report, cancel_event=None):
+        captured["solo_event"] = cancel_event
+        return tmp_path
+
+    def fake_produce_group(**k):
+        captured["group_event"] = k.get("cancel_event")
+        return tmp_path
+
+    monkeypatch.setattr(app.engine, "produce", fake_produce)
+    monkeypatch.setattr(app.engine, "produce_group", fake_produce_group)
+    monkeypatch.setattr(app, "_on_batch_done", lambda: None)
+    monkeypatch.setattr(app, "call_from_thread", lambda fn, *a: fn(*a))
+
+    app._run_batch_sync()
+    # solo item c is full-queue index 2; its event must be registered under key 2
+    assert app._cancel_events.get(2) is captured["solo_event"]
+    # both grouped members (indices 0 and 1) share the group's event
+    assert app._cancel_events.get(0) is captured["group_event"]
+    assert app._cancel_events.get(1) is captured["group_event"]

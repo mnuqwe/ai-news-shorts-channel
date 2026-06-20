@@ -190,9 +190,12 @@ class AutopilotApp(App):
         groups, solo = app.run_state.partition_queue()
 
         # --- roundups: one carousel per group ---
-        for gi, (group, members) in enumerate(groups):
+        for group, members in groups:
             cancel_event = threading.Event()
-            app._cancel_events[f"group-{gi}"] = cancel_event
+            # Key by every member's full-queue index so the Dashboard's cancel
+            # (which passes a full-queue index) reaches this group's event.
+            for m in members:
+                app._cancel_events[app.run_state.queue.index(m)] = cancel_event
             lead = members[0]
             report = make_report(lead)
             try:
@@ -229,11 +232,11 @@ class AutopilotApp(App):
                           group.title, traceback.format_exc())
 
         # --- solo items: one cover image each ---
-        for idx, item in enumerate(solo):
+        for item in solo:
             if item.stage == "cancelled" or item.template is None:
                 continue
             cancel_event = threading.Event()
-            app._cancel_events[idx] = cancel_event
+            app._cancel_events[app.run_state.queue.index(item)] = cancel_event
             report = make_report(item)
             try:
                 app.engine.enrich(item.candidate, item.format, report)
