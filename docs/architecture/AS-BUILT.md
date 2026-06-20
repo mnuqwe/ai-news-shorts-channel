@@ -138,7 +138,7 @@ Mutates one candidate into a render-ready one. Creates `output/autopilot/<id>/` 
 
 ### 5.3 `produce(item_or_candidate, template, fmt, report, cancel_event) → Path`
 
-1. `_write_config` writes a per-orchestrator config YAML (`carousel_config.yaml` / `video_config.yaml` / `simple_config.yaml`) into the item dir. For carousels it stages the cover media into `slides/01.<ext>`, resolves the BinaryFeed logo by media brightness (`_resolve_logo` / `_media_is_dark`, dark/light/hidden), and computes slide count (**explicit user `_total_slides` > AI `recommended_slides` > 1**).
+1. `_write_config` writes a per-orchestrator config YAML (`carousel_config.yaml` / `video_config.yaml` / `simple_config.yaml`) into the item dir. For carousels it stages the cover media into `slides/01.<ext>`, resolves the BinaryFeed logo by media brightness (`_resolve_logo` / `_media_is_dark`, dark/light/hidden), and computes slide count (**explicit user `_total_slides`, else 1** — one-slide-per-news: a solo post is a single cover image; `recommended_slides` is no longer used. Related posts become a roundup carousel via `produce_group` / `make_grouped_carousel.py` instead).
 2. `_build_command` maps the `Template` to a verified CLI invocation:
    - `make_carousel.py`: `--config --output` + kind flag (`--slide`/`--screenshot`/`--static`; **`cover` auto-downgrades to `--static` when no music**) + `--ratio`.
    - `make_video.py`: `--template --output-dir`.

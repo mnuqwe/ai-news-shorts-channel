@@ -136,6 +136,18 @@ discover → [auto suggest_groups (best-effort)] → Candidates screen (g to gro
   2 solo renders.
 - Fail-open: `suggest_groups → []` ⇒ all solo, each 1 image.
 
+## Known limitation
+
+The degrade-to-solo rule is enforced by `partition_queue` on **queue presence**
+(a group needs ≥2 members present in the queue). The later media check in
+`_write_group_config` only drops members lacking both downloaded media and a
+screenshot — it does not re-route survivors back to solo. So a 2-member group
+where exactly one member has no usable media yields a degenerate roundup (cover +
+1 slide) rather than two solo renders. This never crashes the batch
+(`make_grouped_carousel.py` produces what it has and exits 0), and in practice
+`enrich()` almost always supplies a screenshot fallback, so the trigger is rare.
+Accepted as a known limitation rather than re-engineered.
+
 ## Out of scope
 
 - The TAF cover redesign (reverted; separate effort).
