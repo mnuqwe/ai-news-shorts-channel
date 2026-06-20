@@ -1,103 +1,128 @@
 #!/usr/bin/env python3
-"""Headless batch runner — discover top-N AI news, then produce a balanced mix
-of 9:16 narrated videos and 1:1 image carousels.
+"""
+run_batch.py — One command: discover top Reddit posts → enrich → produce a grouped carousel.
 
-This is the non-interactive sibling of the Autopilot TUI. It runs the same
-engine (discover → enrich → produce) end-to-end without keyboard input, and
-deliberately alternates the output FORMAT across the ranked pool so a single
-run yields both video shorts and image carousels.
+Scrapes subreddits, ranks by niche-relevance (using channel.yaml as the rubric),
+enriches the top N posts (screenshot + media download + AI-drafted heading/body),
+then renders a single multi-slide carousel (branded cover + one slide per post).
+No TTS, no voiceover — just the scraped media in branded slides.
 
-Format balancing
-----------------
-Reddit AI-news posts are usually text/link posts (media_type "none"); enrich()
-captures a page screenshot for each, which feeds EITHER path. So "balance" here
-means the rendered format, not the source media:
-
-  * video    -> diy-style  (make_video.py): Kokoro TTS + captions, renders
-                 without music if the music library is empty.
-  * carousel -> carousel-static (make_carousel.py): frozen 1:1 cover image.
-
-Items are assigned round-robin starting with carousel (fast first result):
-carousel, video, carousel, video, ... Override the ratio with --ratio.
+Output: output/batch/<date>/ containing:
+    - carousel.yaml        (the generated manifest)
+    - cover.png            (themed cover slide)
+    - slide_2.mp4/.png … (one per news item — video if source has video, image otherwise)
 
 Usage:
-    .venv/bin/python scripts/run_batch.py --top 5
-    .venv/bin/python scripts/run_batch.py --top 5 --subreddits r/LocalLLaMA,r/singularity
-    .venv/bin/python scripts/run_batch.py --top 5 --order video,carousel,video,carousel,carousel
+    .venv/bin/python scripts/run_batch.py
+    .venv/bin/python scripts/run_batch.py --top 5 --title "TOP 5 AI NEWS THIS WEEK"
+    .venv/bin/python scripts/run_batch.py --top 3 --subreddits r/LocalLLaMA,r/singularity
+    .venv/bin/python scripts/run_batch.py --ratio portrait
 """
 from __future__ import annotations
 
 import argparse
+import datetime as dt
+import json
+import os
+import subprocess
 import sys
 import traceback
 from pathlib import Path
+
+import yaml
 
 REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
 from scripts.pipeline import engine
-from scripts.pipeline.registry import load_templates
+from scripts.pipeline.sources import discover
 
 DEFAULT_SUBREDDITS = [
-    "r/LocalLLaMA",
-    "r/MachineLearning",
-    "r/artificial",
-    "r/singularity",
-    "r/StableDiffusion",
+    "LocalLLaMA",
+    "MachineLearning",
+    "artificial",
+    "singularity",
+    "StableDiffusion",
 ]
 
-# Format -> template name. Both templates work from the page screenshot that
-# enrich() captures, so a text-only post can render either way.
-FORMAT_TEMPLATE = {
-    "video": "diy-style",
-    "carousel": "carousel-static",
-}
+PYTHON = str(REPO / ".venv" / "bin" / "python")
+GROUPED_CAROUSEL = REPO / "scripts" / "make_grouped_carousel.py"
 
 
 def _report(stage: str, message: str, pct=None) -> None:
-    print(f"    [{stage}] {message}", file=sys.stderr)
+    pct_str = f" ({pct:.0%})" if pct is not None else ""
+    print(f"  [{stage}] {message}{pct_str}", file=sys.stderr)
 
 
-def _balanced_order(n: int, override: str | None) -> list[str]:
-    """Return a list of n format names. Round-robin carousel/video unless the
-    caller passed an explicit comma-separated --order."""
-    if override:
-        seq = [s.strip() for s in override.split(",") if s.strip()]
-        if any(s not in FORMAT_TEMPLATE for s in seq):
-            raise SystemExit(f"--order values must be one of {list(FORMAT_TEMPLATE)}")
-        # cycle the given pattern out to n
-        return [seq[i % len(seq)] for i in range(n)]
-    # default: alternate starting with carousel (quick first win)
-    cycle = ["carousel", "video"]
-    return [cycle[i % 2] for i in range(n)]
+def _generate_title(post_titles: list[str]) -> str:
+    """Ask Claude to write a short, punchy carousel cover headline based on
+    the posts being featured. Falls back to a generic title on failure."""
+    prompt = (
+        "You are writing a cover headline for an Instagram carousel that features "
+        "these posts:\n\n"
+        + "\n".join(f"- {t}" for t in post_titles)
+        + "\n\nWrite ONE short punchy headline (3-7 words, ALL CAPS) that captures "
+        "the theme. No quotes, no hashtags, no emojis. Just the headline text."
+    )
+    try:
+        api_key = os.environ.get("ANTHROPIC_API_KEY")
+        if api_key:
+            import anthropic
+            client = anthropic.Anthropic(api_key=api_key)
+            resp = client.messages.create(
+                model="claude-sonnet-4-20250514",
+                max_tokens=50,
+                messages=[{"role": "user", "content": prompt}],
+            )
+            return resp.content[0].text.strip().strip('"')
+        else:
+            result = subprocess.run(
+                ["claude", "-p", prompt],
+                capture_output=True, text=True, timeout=30,
+            )
+            if result.returncode == 0 and result.stdout.strip():
+                return result.stdout.strip().strip('"')
+    except Exception as e:
+        print(f"  [title] AI title generation failed: {e}", file=sys.stderr)
+    return f"TOP {len(post_titles)} AI NEWS"
+
+
+def _today() -> str:
+    return dt.date.today().isoformat()
 
 
 def main() -> int:
-    ap = argparse.ArgumentParser(description=__doc__,
-                                 formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--top", type=int, default=5, help="How many top posts to produce (default 5)")
+    ap = argparse.ArgumentParser(
+        description="Discover top AI news → produce one grouped carousel (no TTS).",
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+    )
+    ap.add_argument("--top", type=int, default=5,
+                    help="Number of top posts to include as slides (default: 5)")
+    ap.add_argument("--title", default=None,
+                    help="Cover headline (default: 'TOP <N> AI NEWS')")
     ap.add_argument("--subreddits", default=None,
-                    help="Comma-separated subreddit list (default: AI subs)")
+                    help="Comma-separated subreddit list (default: 5 AI subs)")
     ap.add_argument("--ratio", default="square",
-                    help="Carousel ratio: square|portrait|vertical (videos are always vertical)")
-    ap.add_argument("--order", default=None,
-                    help="Explicit comma-separated format pattern, e.g. video,carousel")
+                    help="Carousel ratio: square | portrait | vertical (default: square)")
+    ap.add_argument("--output", type=Path, default=None,
+                    help="Output directory (default: output/batch/<date>)")
+    ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args()
 
-    subs = ([s.strip() for s in args.subreddits.split(",") if s.strip()]
+    subs = ([s.strip().replace("r/", "") for s in args.subreddits.split(",") if s.strip()]
             if args.subreddits else DEFAULT_SUBREDDITS)
+    out_dir = (args.output or REPO / "output" / "batch" / _today()).resolve()
+    out_dir.mkdir(parents=True, exist_ok=True)
 
-    templates = load_templates(Path(engine.TEMPLATES_DIR))
-    by_name = {t.name: t for t in templates}
-    for fmt, name in FORMAT_TEMPLATE.items():
-        if name not in by_name:
-            print(f"template {name!r} for format {fmt!r} not found", file=sys.stderr)
-            return 2
+    # ---------------------------------------------------------------
+    # Step 1: Discover
+    # ---------------------------------------------------------------
+    print(f"\n{'='*60}", file=sys.stderr)
+    print(f"  STEP 1: Discovering across {len(subs)} subreddits…", file=sys.stderr)
+    print(f"{'='*60}\n", file=sys.stderr)
 
-    print(f"\n  Batch — discovering across: {', '.join(subs)}", file=sys.stderr)
-    pool = engine.discover(
-        {"reddit_subs": [s.replace("r/", "") for s in subs],
-         "rss_feeds": False, "pasted_url": None},
+    pool = discover(
+        {"reddit_subs": subs, "rss_feeds": False, "pasted_url": None},
         _report,
     )
     if not pool:
@@ -105,51 +130,117 @@ def main() -> int:
         return 1
 
     chosen = pool[: args.top]
-    plan = _balanced_order(len(chosen), args.order)
-    print(f"\n  Discovered {len(pool)} candidates; producing top {len(chosen)}:", file=sys.stderr)
-    for i, (cand, fmt) in enumerate(zip(chosen, plan), 1):
-        print(f"   {i}. [{fmt:8}] {(cand.get('title') or '')[:64]}", file=sys.stderr)
+    print(f"\n  Found {len(pool)} candidates. Using top {len(chosen)}:", file=sys.stderr)
+    for i, c in enumerate(chosen, 1):
+        media = c.get("media_type", "none")
+        print(f"   {i}. [{media:5}] {(c.get('title') or '')[:64]}", file=sys.stderr)
 
-    results = []
-    for i, (cand, fmt) in enumerate(zip(chosen, plan), 1):
-        title = (cand.get("title") or "")[:60]
-        print(f"\n=== [{i}/{len(chosen)}] [{fmt}] {title} ===", file=sys.stderr)
-        tmpl = by_name[FORMAT_TEMPLATE[fmt]]
-        engine_fmt = "carousel" if fmt == "carousel" else "video"
+    # ---------------------------------------------------------------
+    # Step 2: Enrich each candidate
+    # ---------------------------------------------------------------
+    print(f"\n{'='*60}", file=sys.stderr)
+    print(f"  STEP 2: Enriching {len(chosen)} posts…", file=sys.stderr)
+    print(f"{'='*60}\n", file=sys.stderr)
+
+    enriched = []
+    for i, cand in enumerate(chosen, 1):
+        title_short = (cand.get("title") or "")[:50]
+        print(f"\n  [{i}/{len(chosen)}] Enriching: {title_short}", file=sys.stderr)
         try:
-            if fmt == "carousel":
-                cand["ratio"] = args.ratio
-            engine.enrich(cand, engine_fmt, _report)
-            has_media = bool(cand.get("media_path")) or bool(cand.get("screenshot"))
-            if not has_media:
-                results.append((title, fmt, None, "no media/screenshot"))
-                continue
-            out_dir = engine.produce(cand, tmpl, engine_fmt, _report)
-            produced = None
-            for name in ("final.mp4", "cover.mp4", "cover.png"):
-                p = Path(out_dir) / name
-                if p.exists():
-                    produced = p
-                    break
-            results.append((title, fmt, str(produced or out_dir), "ok"))
-        except Exception as e:  # noqa: BLE001
-            print(f"  FAILED: {e}", file=sys.stderr)
+            engine.enrich(cand, "carousel", _report)
+            enriched.append(cand)
+        except Exception as e:
+            print(f"    FAILED: {e}", file=sys.stderr)
             traceback.print_exc()
-            results.append((title, fmt, None, f"error: {e}"))
 
-    print(f"\n{'='*78}")
-    print("BATCH RESULTS")
-    print(f"{'='*78}")
-    n_ok = sum(1 for *_, note in results if note == "ok")
-    for title, fmt, out, note in results:
-        status = "OK  " if out and note == "ok" else "FAIL"
-        print(f"[{status}] [{fmt:8}] {title}")
-        if out:
-            print(f"          → {out}")
-        if note != "ok":
-            print(f"          ! {note}")
-    print(f"\n  {n_ok}/{len(results)} produced.")
-    return 0 if n_ok else 1
+    if not enriched:
+        print("\n  All enrichments failed. Exiting.", file=sys.stderr)
+        return 1
+
+    # ---------------------------------------------------------------
+    # Step 3: Generate title + build YAML manifest
+    # ---------------------------------------------------------------
+    print(f"\n{'='*60}", file=sys.stderr)
+    print(f"  STEP 3: Generating carousel manifest…", file=sys.stderr)
+    print(f"{'='*60}\n", file=sys.stderr)
+
+    if args.title:
+        title = args.title
+    else:
+        post_titles = [(e.get("title") or "")[:80] for e in enriched]
+        print(f"  Generating cover headline from {len(post_titles)} posts…", file=sys.stderr)
+        title = _generate_title(post_titles)
+        print(f"  Title: {title}", file=sys.stderr)
+
+    slides = []
+    for m in enriched:
+        media = m.get("media_path") or m.get("screenshot")
+        if not media or not Path(media).exists():
+            print(f"    Skipping (no media): {m.get('title', '')[:40]}", file=sys.stderr)
+            continue
+        draft = m.get("draft") or {}
+        slide_title = (draft.get("headline") or m.get("title") or "").strip()
+        bullets = draft.get("body_bullets") or []
+        body = [str(b).strip() for b in bullets[:3] if str(b).strip()]
+        slides.append({
+            "media": str(media),
+            "title": slide_title,
+            "body": body,
+            "fit": "auto",
+        })
+
+    if not slides:
+        print("\n  No slides with usable media. Exiting.", file=sys.stderr)
+        return 1
+
+    config = {
+        "title": title,
+        "ratio": args.ratio,
+        "output": str(out_dir),
+        "music": "",
+        "brand": {
+            "name": "BinaryFeed",
+            "handle": "@binaryfeed",
+            "accent_color": "#E91E63",
+        },
+        "slides": slides,
+    }
+
+    config_path = out_dir / "carousel.yaml"
+    config_path.write_text(yaml.dump(config, default_flow_style=False), encoding="utf-8")
+    print(f"  Manifest written: {config_path}", file=sys.stderr)
+    print(f"  Slides: {len(slides)} ({title})", file=sys.stderr)
+
+    # ---------------------------------------------------------------
+    # Step 4: Render the grouped carousel
+    # ---------------------------------------------------------------
+    print(f"\n{'='*60}", file=sys.stderr)
+    print(f"  STEP 4: Rendering grouped carousel…", file=sys.stderr)
+    print(f"{'='*60}\n", file=sys.stderr)
+
+    cmd = [PYTHON, str(GROUPED_CAROUSEL),
+           "--config", str(config_path),
+           "--output", str(out_dir)]
+    print(f"  $ {' '.join(cmd)}", file=sys.stderr)
+
+    result = subprocess.run(cmd, cwd=str(REPO))
+    if result.returncode != 0:
+        print(f"\n  make_grouped_carousel.py failed (exit {result.returncode})", file=sys.stderr)
+        return 1
+
+    # ---------------------------------------------------------------
+    # Done
+    # ---------------------------------------------------------------
+    print(f"\n{'='*60}", file=sys.stderr)
+    print(f"  DONE", file=sys.stderr)
+    print(f"{'='*60}", file=sys.stderr)
+    print(f"\n  Output: {out_dir}", file=sys.stderr)
+    print(f"  Manifest: {config_path}", file=sys.stderr)
+    produced = list(out_dir.glob("cover.*")) + sorted(out_dir.glob("slide_*"))
+    for p in produced:
+        size = p.stat().st_size / (1024 * 1024)
+        print(f"    {p.name} ({size:.1f} MB)", file=sys.stderr)
+    return 0
 
 
 if __name__ == "__main__":
