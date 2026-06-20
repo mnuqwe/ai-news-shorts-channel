@@ -75,7 +75,9 @@
       width: 1080px;
       height: 1920px;
       overflow: hidden;
-      background: #000;
+      /* dark wall texture over black; falls back to flat black if the
+         bg-texture.jpg asset was not staged beside index.html */
+      background: #000 url("bg-texture.jpg") center / cover no-repeat;
       color: #fff;
       font-family: var(--font-body, "Inter"), system-ui, sans-serif;
       -webkit-font-smoothing: antialiased;
