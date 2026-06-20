@@ -481,8 +481,9 @@ def _write_config(candidate: dict, template: Template, fmt: str,
                 "hook": draft.get("cta", "SWIPE FOR MORE →"),
             }
         elif template.carousel_kind == "slide":
-            body = draft.get("body_bullets") or [draft.get("headline") or title]
-            config["slide"] = {"body": body}
+            heading = (draft.get("headline") or title or "").strip()
+            body = [str(b).strip() for b in (draft.get("body_bullets") or [])[:3] if str(b).strip()]
+            config["slide"] = {"heading": heading, "body": body}
         # screenshot kind -> no content block
         config_path = out_dir / "carousel_config.yaml"
 
@@ -529,9 +530,19 @@ def _member_media(candidate: dict) -> str | None:
 
 
 def _member_slide_title(candidate: dict) -> str:
-    """One-line title for a roundup slide: draft headline, else post title."""
+    """Short bold heading for a roundup slide: draft headline, else post title."""
     draft = candidate.get("draft") or {}
     return (draft.get("headline") or candidate.get("title") or "").strip()
+
+
+def _member_slide_body(candidate: dict) -> list[str]:
+    """2-3 supporting sentences shown beneath a roundup slide's heading.
+
+    Prefers the draft's body bullets; trims to the first 3 so the slide stays
+    a heading + short description rather than a paragraph. Empty if undrafted."""
+    draft = candidate.get("draft") or {}
+    bullets = draft.get("body_bullets") or []
+    return [str(b).strip() for b in bullets[:3] if str(b).strip()]
 
 
 def _write_group_config(*, title: str, members: list[dict], out_dir: Path,
@@ -546,7 +557,11 @@ def _write_group_config(*, title: str, members: list[dict], out_dir: Path,
             log.warning("group member %s has no usable media; dropping from roundup",
                         m.get("id") or m.get("title"))
             continue
-        slides.append({"media": str(media), "title": _member_slide_title(m)})
+        slides.append({
+            "media": str(media),
+            "title": _member_slide_title(m),
+            "body": _member_slide_body(m),
+        })
 
     config: dict = {
         "title": title,

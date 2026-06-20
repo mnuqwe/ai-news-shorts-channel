@@ -382,10 +382,12 @@ def main() -> int:
         body = content.get("body")
         if isinstance(body, str):
             body = [p.strip() for p in body.split("\n\n") if p.strip()]
-        if not body:
-            log.error("config 'slide.body' is required (string or list of paragraphs)")
+        content["body"] = body or []
+        heading = (content.get("heading") or "").strip()
+        # A slide needs at least one of: a bold heading, or body sentences.
+        if not content["body"] and not heading:
+            log.error("config 'slide' needs a 'heading' and/or 'body' (string or list of paragraphs)")
             return 2
-        content["body"] = body
     else:
         content_key = "cover"
         content = cfg.get("cover") or {}

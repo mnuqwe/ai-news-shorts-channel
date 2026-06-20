@@ -41,9 +41,13 @@ From a YAML manifest (cleaner for many slides):
       verified: true
     slides:
       - media: a.mp4
-        title: "Minecraft built from scratch"
+        title: "Minecraft, from scratch"      # short bold heading
+        body:                                  # 2-3 supporting sentences (optional)
+          - "An entire voxel world built in a weekend."
+          - "Terrain, mobs, and crafting, all hand-coded."
       - media: b.mp4
-        title: "Tetris x Racing game mashup"
+        title: "Tetris x Racing"
+        body: "Two arcade classics fused into one mashup."
 
 Output (in --output dir):
     cover.png          — themed cover (slide 1)
@@ -209,8 +213,8 @@ def _stage_single_media(media: Path, work_slides_dir: Path) -> None:
 # because the overlay never animates.
 # ============================================================================
 
-def _render_slide_plate(*, title: str, brand: dict[str, Any], total_slides: int,
-                        ratio: str, work: Path, slot: int) -> Path | None:
+def _render_slide_plate(*, title: str, body: list[str], brand: dict[str, Any],
+                        total_slides: int, ratio: str, work: Path, slot: int) -> Path | None:
     """Render the static slide overlay as a single PNG, with the media card
     filled chroma-green (a 1x1 green PNG scaled to fill). Returns the plate path."""
     width, height = RATIO_DIMS.get(ratio, (1080, 1080))
@@ -240,7 +244,7 @@ def _render_slide_plate(*, title: str, brand: dict[str, Any], total_slides: int,
         "ratio": ratio,
         "total_slides": total_slides,
         "brand": plate_brand,
-        "slide": {"body": [title]},
+        "slide": {"heading": title, "body": body},
     }
     cfg_path = work / f"plate_{slot}_cfg.yaml"
     cfg_path.write_text(yaml.dump(cfg, default_flow_style=False), encoding="utf-8")
@@ -370,6 +374,7 @@ def _render_one_slide(
     Self-contained so it is safe to run concurrently across slides."""
     media: Path = slide["media"]
     slide_title: str = slide["title"]
+    slide_body: list[str] = slide.get("body") or []
     duration = _slide_duration(media, slide.get("duration"))
     is_vid = _is_video(media)
     log.info("[slide %d/%d] %r (%ds) ← %s", index, total, slide_title, duration, media.name)
@@ -379,7 +384,7 @@ def _render_one_slide(
     # FAST PATH (video only): render the frozen overlay once, ffmpeg-composite.
     if is_vid and not slow_render:
         plate = _render_slide_plate(
-            title=slide_title, brand=slide_brand, total_slides=total,
+            title=slide_title, body=slide_body, brand=slide_brand, total_slides=total,
             ratio=ratio, work=work, slot=index,
         )
         card = _detect_card_rect(plate) if plate else None
@@ -407,7 +412,7 @@ def _render_one_slide(
             "ratio": ratio,
             "total_slides": total,
             "brand": slide_brand,
-            "slide": {"body": [slide_title]},
+            "slide": {"heading": slide_title, "body": slide_body},
         }
         if music and is_vid:
             slide_cfg["music"] = str(music.resolve())
@@ -563,9 +568,27 @@ def _slides_from_manifest(cfg: dict[str, Any], base: Path) -> list[dict[str, Any
         slides.append({
             "media": media,
             "title": entry.get("title") or media.stem.replace("_", " "),
+            "body": _normalize_body(entry.get("body")),
             "duration": entry.get("duration"),
         })
     return slides
+
+
+def _normalize_body(raw: Any) -> list[str]:
+    """Coerce a slide's `body:` field into a list of sentence strings.
+
+    Accepts a list of strings, a single string (split on blank lines), or None.
+    The cover/heading is carried separately as the slide `title`; `body` holds the
+    2-3 supporting sentences shown beneath it. Empty/missing → no body."""
+    if raw is None:
+        return []
+    if isinstance(raw, str):
+        parts = raw.split("\n\n")
+    elif isinstance(raw, (list, tuple)):
+        parts = [str(p) for p in raw]
+    else:
+        parts = [str(raw)]
+    return [p.strip() for p in parts if p and p.strip()]
 
 
 def _slides_from_args(args: argparse.Namespace) -> list[dict[str, Any]]:
@@ -578,7 +601,7 @@ def _slides_from_args(args: argparse.Namespace) -> list[dict[str, Any]]:
     slides: list[dict[str, Any]] = []
     for i, media in enumerate(media_paths):
         title = titles[i] if i < len(titles) else media.stem.replace("_", " ")
-        slides.append({"media": media, "title": title, "duration": None})
+        slides.append({"media": media, "title": title, "body": [], "duration": None})
     return slides
 
 

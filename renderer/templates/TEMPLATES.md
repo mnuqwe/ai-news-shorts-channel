@@ -119,8 +119,11 @@ Instagram carousel **inner slide** — the swipeable content pages that follow t
 
 **Layout zones (top → bottom):**
 - **Brand lockup** (top-right) — small transparent logo circle (shown only when a logo image is given) + display name + optional verified seal + `@handle`
-- **Body copy** — 1–N white left-aligned paragraphs, auto-shrinks only if long enough to crowd the media card
+- **Heading** — a short, bold display-font lead line (`slide.heading`). Optional; omit it for body-only slides. Hidden automatically when empty.
+- **Body copy** — 0–N lighter, slightly-muted sentences (`slide.body`) describing the slide beneath the heading. Heading + body auto-shrink together only if long enough to crowd the media card.
 - **Media card** — rounded-corner image/video, fills the remaining space below the text (flex layout — it can never overlap the copy)
+
+A slide needs **at least one** of `heading` or `body`. The intended shape is a short heading plus 2–3 sentences; a heading alone or body alone is also valid.
 
 (Instagram draws its own carousel dot indicator, so the template doesn't render one.)
 
@@ -143,9 +146,10 @@ brand:
   accent_color: "#2e7d5b"        # wordmark tint when no logo image is given
   logo: ./logo.png               # optional circular badge; omitted → wordmark
 slide:
-  body:                          # array of paragraphs, OR one string with blank-line breaks
-    - "Her name is Alexandra Elbakyan, and the site is Sci-Hub"
-    - "The new AI is called Sci-Bot, and it is still mostly unknown outside academic circles"
+  heading: "Sci-Hub, reborn"     # short, bold lead line above the body (optional)
+  body:                          # 2-3 sentences: array of paragraphs, OR one string with blank-line breaks
+    - "Her name is Alexandra Elbakyan, and the site is Sci-Hub."
+    - "The new AI is called Sci-Bot, and it is still mostly unknown outside academic circles."
 ```
 
 ---
@@ -393,7 +397,8 @@ platform: both
 | `brand.verified` | make_carousel (slide) | Show the blue verified seal next to the name |
 | `cover.headline` | make_carousel (cover) | Big condensed headline (auto-fits) |
 | `cover.hook` | make_carousel (cover) | Bottom hook text |
-| `slide.body` | make_carousel (slide) | Body paragraphs (array, or one string with blank-line breaks) |
+| `slide.heading` | make_carousel (slide) | Short bold lead line above the body (optional; hidden when empty) |
+| `slide.body` | make_carousel (slide) | Supporting sentences beneath the heading (array, or one string with blank-line breaks) |
 | `branding.channel_handle` | make_simple_video | @handle in lockup/watermark |
 | `branding.accent_color` | make_simple_video (tweet-frame) | Glow/accent color (hex) |
 | `branding.background` | make_simple_video (tweet-frame) | `aurora-dark \| spotlight \| grain-mesh \| solid-minimal` |
