@@ -186,6 +186,7 @@ def main() -> int:
             "media": str(media),
             "title": slide_title,
             "body": body,
+            "category": (draft.get("category") or "").strip(),
             "fit": "auto",
         })
 
@@ -193,8 +194,14 @@ def main() -> int:
         print("\n  No slides with usable media. Exiting.", file=sys.stderr)
         return 1
 
+    # Cover category: the most common category across the chosen slides (a
+    # roundup of mostly-research posts reads "RESEARCH"; mixed → "AI NEWS").
+    cats = [s["category"] for s in slides if s.get("category")]
+    cover_category = max(set(cats), key=cats.count) if cats else "AI NEWS"
+
     config = {
         "title": title,
+        "category": cover_category,
         "ratio": args.ratio,
         "output": str(out_dir),
         "music": "",

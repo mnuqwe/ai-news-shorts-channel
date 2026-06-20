@@ -3,28 +3,58 @@
 Available templates for the `make-video`, `make_simple_video`, and `make_carousel` CLIs.
 Select via `template: "<name>"` in your config YAML or `--template <name>` on the command line.
 
-### Carousel aspect ratio
+## BinaryFeed Design System (carousels)
 
-All four carousel templates (`carousel-cover`, `carousel-static`, `carousel-slide`,
-`carousel-screenshot`) support a configurable aspect ratio via `ratio:` in the config
-(or `--ratio` on the CLI). Default is **square**. Keep every slide in one carousel on
-the **same** ratio — Instagram requires it.
+All four carousel templates follow the **BinaryFeed Design System v1.0** — a pure-black
+editorial look inspired by Apple Keynote / Linear / Stripe, where **the content is the
+hero and BinaryFeed is the frame**. Shared layout language (top → bottom):
+
+- **Header** — a gradient-ring grid logo + `BinaryFeed` wordmark, top-**left** (Inter SemiBold)
+- **Media card** — the screenshot/video, framed in a rounded card (28px). This is the hero.
+- **Category** — a small uppercase gradient kicker (e.g. `AI NEWS`, `RESEARCH`, `REDDIT DISCUSSION`)
+- **Accent line** — a 120×4px gradient rule under the category
+- **Headline** — big uppercase Inter ExtraBold (800), 95% line-height, auto-fit
+- **Support** — 1–2 lighter Inter Medium sentences (#BDBDBD)
+- **Footer** — small logo + `BinaryFeed` bottom-left; a gradient **page-counter pill** (`N / total`) bottom-right
+
+The accent gradient (`#FF6A00 → #FF2D92 → #8B5CF6`) is used **only** for branding (logo
+ring, category text, accent line, page pill) — never on content. Background is `#000000`.
+Fonts are **Inter** (400/500/600/700/800), loaded from Google Fonts.
+
+### Aspect ratio
+
+Every carousel template supports a configurable aspect ratio via `ratio:` in the config
+(or `--ratio` on the CLI). The design-system canvas is **4:5 (portrait)**; **square** also
+fully supported. Keep every slide in one carousel on the **same** ratio.
 
 | `ratio` value | Output | Use |
 |---|---|---|
-| `square` / `1:1` *(default)* | 1080×1080 | feed carousel |
-| `portrait` / `4:5` | 1080×1350 | feed carousel (taller, more reach) |
+| `portrait` / `4:5` *(design default)* | 1080×1350 | feed carousel (taller, more reach) |
+| `square` / `1:1` | 1080×1080 | feed carousel |
 | `vertical` / `9:16` / `story` / `reel` | 1080×1920 | reels / stories |
 
 ```bash
-.venv/bin/python scripts/make_carousel.py --config slide.yaml --slide --ratio 9:16
+.venv/bin/python scripts/make_carousel.py --config slide.yaml --slide --ratio portrait
 ```
+
+### Category (`category`)
+
+The gradient kicker label. Set it per slide (`slide.category` / `cover.category`) or let
+the pipeline pick it: `auto_draft.py` emits a `category` for each post (one of `AI NEWS`,
+`AI SERIES`, `RESEARCH`, `OPEN SOURCE`, `TOOLS`, `STARTUP`, `REDDIT DISCUSSION`,
+`PRODUCT LAUNCH`), which the engine / `run_batch.py` thread into the slide config.
+
+### Page counter (`page_index` + `total_slides`)
+
+The bottom-right pill renders `page_index / total_slides`. In a grouped carousel these are
+assigned automatically (cover = 1, slides = 2..N). Omit them for a standalone slide and the
+pill is hidden.
 
 ---
 
 ## `carousel-cover`
 
-Instagram carousel cover — the scroll-stopping first slide, animated. "Broadcast dispatch" aesthetic with a heavy condensed headline. Driven by `scripts/make_carousel.py` (not the simple-video CLI).
+BinaryFeed carousel cover — the first slide, **animated**. Black editorial layout (see the BinaryFeed Design System above): media card on top, then gradient category → accent line → big Inter headline → support, with a restrained entrance (media settles, then the text rises in sequence). Driven by `scripts/make_carousel.py` (not the simple-video CLI).
 
 | Input | Required |
 |-------|----------|
@@ -33,17 +63,9 @@ Instagram carousel cover — the scroll-stopping first slide, animated. "Broadca
 | TTS / Voiceover | No |
 | Auto-draft (Claude) | No |
 
-**Output:** `cover.mp4` — **1080×1080 square**, ~8s, with music bed. (Inner carousel slides 2-N are a future phase; the YAML schema already anticipates them.)
+**Output:** `cover.mp4` — 4:5 (1080×1350) by default, ~8s, with music bed.
 
-**Layout zones (top → bottom):**
-- **Media** — photo/video, top ~68%, slight broadcast contrast. Shown uncropped (`object-fit: contain`); any letterbox bars are filled with a dimmed, blurred blow-up of the same media (no flat-black margins)
-- **Brand badge** — small transparent logo lockup, bottom-right of the media zone (clear of a tweet/article's own avatar + menu). Hidden when no logo image is supplied
-- **Carousel arrow** — `›` chevron on the right edge with a gentle nudge loop
-- **Kicker rule** — brand name between two hairlines, trailing short token becomes a `[chip]` (e.g. `EVOLVING [AI]`)
-- **Headline** — heavy condensed caps (Anton), auto-fit to fill the band edge-to-edge over a dark gradient scrim, slides up line-by-line
-- **Hook** — "SWIPE FOR MORE" with a breathing pulse
-
-(Instagram draws its own carousel dot indicator, so the template doesn't render one.)
+**Layout:** header (logo top-left) · media card (cover/fill by default; `cover.fit: contain` to show whole) · gradient category · accent line · uppercase Inter ExtraBold headline (auto-fit) · support sentence · footer + gradient page pill.
 
 **Usage:**
 ```bash
@@ -52,37 +74,38 @@ Instagram carousel cover — the scroll-stopping first slide, animated. "Broadca
 
 ```yaml
 # carousel.yaml — paths resolve relative to the config file
-slides_dir: ./carousel-slides    # folder with 01.png (cover); 02.. reserved for inner slides
+slides_dir: ./carousel-slides    # folder with 01.png (cover media)
 music: ./track.mp3
 duration: 8
-ratio: square                    # square|1:1 | portrait|4:5 | vertical|9:16|story|reel
+ratio: portrait                  # portrait|4:5 (default) | square|1:1 | vertical|9:16|story|reel
 brand:
-  name: "EVOLVING AI"            # trailing short token → [chip]
-  accent_color: "#2e7d5b"
-  logo: ./logo.png               # optional circular badge; omitted → wordmark
+  name: "BinaryFeed"             # wordmark + footer text
 cover:
-  headline: "THIS 22-YEAR-OLD GRADUATE STUDENT BUILT A PIRATE WEBSITE WITH 88 MILLION SCIENTIFIC PAPERS..."
-  hook: "SWIPE FOR MORE"
+  category: "AI SERIES"          # gradient kicker label (default "AI NEWS")
+  headline: "ALVAR – THE UNSEEN CHAPTER TWO IS HERE"
+  body: "The AI series that hit 90,000,000 views just dropped its next chapter."
+  page_index: 1                  # page-counter pill (paired with total_slides)
+  fit: cover                     # cover (default) | contain | blur
+total_slides: 6                  # total pages → "1 / 6" pill
 ```
 
-> Use a **clean subject photo** as `01.png` — the template overlays its own brand badge, so a photo with a logo already burned in will double up.
+> Use a **clean subject image** as `01.png`. `cover.body` replaces the old `hook`; a bare "SWIPE FOR MORE" hook is dropped automatically (the design system has no swipe text).
 
 ---
 
 ## `carousel-static`
 
-The frozen sibling of `carousel-cover` — identical layout (media, badge, kicker chyron, condensed headline, swipe hook) with **no animation**. Same `scripts/make_carousel.py` orchestrator with `--static` (or `mode: static` in YAML).
+The frozen sibling of `carousel-cover` — identical BinaryFeed layout with **no animation**. Same `scripts/make_carousel.py` orchestrator with `--static` (or `mode: static` in YAML).
 
 **Smart input detection (cover media = `slides_dir/01.*`):**
 
 | Input media | Output |
 |-------------|--------|
-| Image (`.png/.jpg`) | `cover.png` — a still 1080×1080 image, no audio |
-| Video (`.mp4/.mov`) | `cover.mp4` — video plays underneath, all overlays frozen, music optional |
+| Image (`.png/.jpg`) | `cover.png` — a still image, no audio |
+| Video (`.mp4/.mov`) | `cover.mp4` — video plays in the card, all overlays frozen, music optional |
 
 **Usage:**
 ```bash
-# static still from an image
 .venv/bin/python scripts/make_carousel.py --config examples/carousel.yaml --static
 ```
 
@@ -92,41 +115,39 @@ slides_dir: ./carousel-slides    # 01.png / 01.jpg → still PNG; 01.mp4 / 01.mo
 music: ./track.mp3               # OPTIONAL in static mode (only used for video media)
 duration: 5                      # for video media; ignored for a still image
 mode: static                     # alternative to the --static CLI flag
-ratio: square                    # square|1:1 | portrait|4:5 | vertical|9:16|story|reel
+ratio: portrait                  # portrait|4:5 (default) | square|1:1 | vertical|9:16|story|reel
 brand:
-  name: "EVOLVING AI"            # trailing short token → [chip]
-  accent_color: "#2e7d5b"
-  logo: ./logo.png               # optional circular badge; omitted → wordmark
+  name: "BinaryFeed"
 cover:
-  headline: "THIS 22-YEAR-OLD GRADUATE STUDENT BUILT A PIRATE WEBSITE..."
-  hook: "SWIPE FOR MORE"
+  category: "AI NEWS"
+  headline: "BIG MOVES IN AI THIS WEEK"
+  body: "The stories everyone in tech is talking about."
+  page_index: 1
+total_slides: 6
 ```
 
-Everything else (brand block, headline auto-fit, `[chip]` kicker) is identical to `carousel-cover`. Music is optional in static mode (only used when the media is a video).
+Everything (header, headline auto-fit, page pill) is identical to `carousel-cover`. Music is optional in static mode (only used when the media is a video).
 
 ---
 
 ## `carousel-slide`
 
-Instagram carousel **inner slide** — the swipeable content pages that follow the cover (the Evolving AI / sci-bot reference style). Inverse layout of the cover: a **brand lockup top-right**, **body copy** in the upper area, and a **rounded media card** filling the lower area. Driven by `scripts/make_carousel.py` with `--slide` (or `kind: slide` in YAML).
+BinaryFeed carousel **inner slide** — the swipeable content pages that follow the cover. Same black editorial layout as the cover: header (logo top-left), a **rounded media card on top** (the hero), then gradient category → accent line → big Inter headline → support, with footer + page pill. Driven by `scripts/make_carousel.py` with `--slide` (or `kind: slide` in YAML).
 
 **Text is always frozen.** Motion depends only on the media:
 
 | Input media (`slides_dir/01.*`) | Output |
 |---------------------------------|--------|
-| Image (`.png/.jpg`) | `cover.png` — a still 1080×1080 image, no audio |
+| Image (`.png/.jpg`) | `cover.png` — a still image, no audio |
 | Video (`.mp4/.mov`) | `cover.mp4` — video plays inside the card, all text/branding frozen, music optional |
 
-**Layout zones (top → bottom):**
-- **Brand lockup** (top-right) — small transparent logo circle (shown only when a logo image is given) + display name + optional verified seal + `@handle`
-- **Heading** — a short, bold display-font lead line (`slide.heading`). Optional; omit it for body-only slides. Hidden automatically when empty.
-- **Body copy** — 0–N lighter, slightly-muted sentences (`slide.body`) describing the slide beneath the heading. Heading + body auto-shrink together only if long enough to crowd the media card.
-- **Media card** — rounded-corner image/video, fills the remaining space below the text (flex layout — it can never overlap the copy)
-- **Fit** (`slide.fit`) — how the media fills the card: `crop` (fill edge-to-edge, cut overflow), `blur` (whole frame sharp over a blurred fill), or `auto` (default — crop near-square clips, blur-fill portrait/landscape). No flat letterbox bars in any mode.
+**Layout (top → bottom):** header · media card · category · accent line · heading · support · footer + page pill.
 
-A slide needs **at least one** of `heading` or `body`. The intended shape is a short heading plus 2–3 sentences; a heading alone or body alone is also valid.
-
-(Instagram draws its own carousel dot indicator, so the template doesn't render one.)
+- **Heading** (`slide.heading`) — the big uppercase Inter ExtraBold hero line.
+- **Support** (`slide.body`) — 1–2 lighter sentences. Heading + support auto-shrink together if long enough to crowd the card.
+- **Category** (`slide.category`) — gradient kicker (hidden, with its accent line, when empty).
+- **Fit** (`slide.fit`) — how the media fills the card: `contain` (default — show the screenshot **whole** on black), `crop` (fill edge-to-edge), or `blur` (whole frame over a blurred fill).
+- **Page pill** (`slide.page_index` + `total_slides`) — `N / total` bottom-right; hidden if unset.
 
 **Usage:**
 ```bash
@@ -139,41 +160,35 @@ kind: slide                      # alternative to the --slide CLI flag
 slides_dir: ./slide-media        # 01.png / 01.jpg → still PNG; 01.mp4 / 01.mov → MP4
 music: ./track.mp3               # OPTIONAL (only used when the media is a video)
 duration: 5                      # for video media; ignored for a still image
-ratio: square                    # square|1:1 | portrait|4:5 | vertical|9:16|story|reel
+ratio: portrait                  # portrait|4:5 (default) | square|1:1 | vertical|9:16|story|reel
+total_slides: 6                  # total pages → page-counter pill
 brand:
-  name: "Evolving AI"            # display name in the top-right lockup
-  handle: "@evolving.ai"         # @handle under the name (omit to hide)
-  verified: true                 # show the blue verified seal
-  accent_color: "#2e7d5b"        # wordmark tint when no logo image is given
-  logo: ./logo.png               # optional circular badge; omitted → wordmark
+  name: "BinaryFeed"             # wordmark + footer text
 slide:
-  heading: "Sci-Hub, reborn"     # short, bold lead line above the body (optional)
-  fit: auto                      # crop | blur | auto (default auto — crop near-square, blur-fill the rest)
-  body:                          # 2-3 sentences: array of paragraphs, OR one string with blank-line breaks
-    - "Her name is Alexandra Elbakyan, and the site is Sci-Hub."
-    - "The new AI is called Sci-Bot, and it is still mostly unknown outside academic circles."
+  category: "AI NEWS"            # gradient kicker (optional)
+  heading: "Google Earth launches flight simulator"
+  page_index: 2                  # this slide's number for the "2 / 6" pill
+  fit: contain                   # contain (default) | crop | blur
+  body:                          # 1-2 sentences: array, OR one string with blank-line breaks
+    - "Explore any location in stunning 3D. No cockpit. No limits."
 ```
+
+A slide needs **at least one** of `heading` or `body`.
 
 ---
 
 ## `carousel-screenshot`
 
-Instagram carousel slide that presents a **provided screenshot as-is** — a tweet, an article, a post — framed and branded (the Evolving AI screenshot-slide style). Same branded canvas + top-right lockup as `carousel-slide`, but the entire content area is the screenshot you supply; the template draws no text of its own. Driven by `scripts/make_carousel.py` with `--screenshot` (or `kind: screenshot` in YAML).
-
-The screenshot is shown **whole** (`object-fit: contain`) — nothing is cropped. A near-square screenshot fills the canvas almost edge-to-edge; a tall tweet/article screenshot is centered with black side margins. Use this when the screenshot itself is the content (vs. `tweet-frame`, the animated single-video "gallery plinth" presentation).
+BinaryFeed slide that presents a **provided screenshot as-is** — a tweet, a Reddit post, an article — framed in the rounded card. Same layout as `carousel-slide`; the screenshot is the hero, shown **whole** (`object-fit: contain`) so nothing is cropped. The text block (category + headline + support) is **optional** — with none, the screenshot fills the frame. Driven by `scripts/make_carousel.py` with `--screenshot` (or `kind: screenshot` in YAML).
 
 **The screenshot is always frozen.** Motion depends only on the media:
 
 | Input media (`slides_dir/01.*`) | Output |
 |---------------------------------|--------|
-| Image (`.png/.jpg`) | `cover.png` — a still 1080×1080 image, no audio |
-| Video (`.mp4/.mov`) | `cover.mp4` — clip plays inside the card, lockup frozen, music optional |
+| Image (`.png/.jpg`) | `cover.png` — a still image, no audio |
+| Video (`.mp4/.mov`) | `cover.mp4` — clip plays inside the card, overlays frozen, music optional |
 
-**Layout zones:**
-- **Brand lockup** (top-right) — circular logo (or wordmark) + display name + optional verified seal + `@handle`
-- **Screenshot card** — the provided image/video, rounded corners, centered in the area below the lockup
-
-(Instagram draws its own carousel dot indicator, so the template doesn't render one.)
+**Layout:** header · screenshot card (centered, whole) · optional category/headline/support · footer + page pill.
 
 **Usage:**
 ```bash
@@ -186,14 +201,15 @@ kind: screenshot                 # alternative to the --screenshot CLI flag
 slides_dir: ./screenshot-media   # 01.png/.jpg → still PNG; 01.mp4/.mov → MP4
 music: ./track.mp3               # OPTIONAL (only used when the media is a video)
 duration: 5                      # for video media; ignored for a still image
-ratio: square                    # square|1:1 | portrait|4:5 | vertical|9:16|story|reel
+ratio: portrait                  # portrait|4:5 (default) | square|1:1 | vertical|9:16|story|reel
+total_slides: 6
 brand:
-  name: "Evolving AI"            # display name in the top-right lockup
-  handle: "@evolving.ai"         # @handle under the name (omit to hide)
-  verified: true                 # show the blue verified seal
-  accent_color: "#2e7d5b"        # wordmark tint when no logo image is given
-  logo: ./logo.png               # optional circular badge; omitted → wordmark
-# No content block — the screenshot (01.*) carries all the text/imagery itself.
+  name: "BinaryFeed"
+screenshot:                      # all fields optional — omit the block to show the screenshot bare
+  category: "REDDIT DISCUSSION"
+  heading: "Reddit compares Fable 5 to Opus 4.8"
+  body: "Real user experiences and honest takes from the community."
+  page_index: 1
 ```
 
 ---
@@ -388,20 +404,23 @@ platform: both
 | `template` | make_video, make_simple_video | Template name (CLI `--template` overrides) |
 | `mode` | make_carousel | `static` = frozen (same as `--static`) |
 | `kind` | make_carousel | `slide` = inner carousel slide (`--slide`); `screenshot` = present a screenshot as-is (`--screenshot`); default is the cover |
-| `ratio` | make_carousel | Aspect ratio: `square`/`1:1` (default), `portrait`/`4:5`, `vertical`/`9:16`/`story`/`reel`. CLI `--ratio` overrides |
+| `ratio` | make_carousel | Aspect ratio: `portrait`/`4:5` (design default), `square`/`1:1`, `vertical`/`9:16`/`story`/`reel`. CLI `--ratio` overrides |
+| `total_slides` | make_carousel | Total pages in the carousel → the `N / total` page pill |
+| `category` | make_grouped_carousel | Cover gradient kicker label (`AI NEWS`, `RESEARCH`, …); per-slide via `slides[].category` |
 | `voice` | make_video | Kokoro TTS voice id (default `af_alloy`) |
 | `music_mood` | make_video | `chill \| hype \| serious \| neutral` |
 | `platform` | make_video | `ig \| yt \| both` |
-| `brand.name` | make_carousel | Cover/static: kicker text (trailing ≤3-char token → `[chip]`). Slide: lockup display name |
-| `brand.accent_color` | make_carousel | Arrow / chip color (cover); wordmark tint (slide) |
-| `brand.logo` | make_carousel | Optional circular badge / logo image |
-| `brand.handle` | make_carousel (slide) | `@handle` shown under the name in the lockup |
-| `brand.verified` | make_carousel (slide) | Show the blue verified seal next to the name |
-| `cover.headline` | make_carousel (cover) | Big condensed headline (auto-fits) |
-| `cover.hook` | make_carousel (cover) | Bottom hook text |
-| `slide.heading` | make_carousel (slide) | Short bold lead line above the body (optional; hidden when empty) |
-| `slide.body` | make_carousel (slide) | Supporting sentences beneath the heading (array, or one string with blank-line breaks) |
-| `slide.fit` | make_carousel (slide) | Media fit: `crop` \| `blur` \| `auto` (default auto — crop near-square, blur-fill the rest) |
+| `brand.name` | make_carousel | BinaryFeed wordmark + footer text |
+| `cover.category` | make_carousel (cover) | Gradient kicker label (default `AI NEWS`) |
+| `cover.headline` | make_carousel (cover) | Big uppercase Inter headline (auto-fits) |
+| `cover.body` | make_carousel (cover) | Supporting sentence(s) under the headline (replaces the old `hook`) |
+| `cover.page_index` | make_carousel (cover) | Page number for the pill (default 1) |
+| `cover.fit` | make_carousel (cover) | Media fit: `cover` (default) \| `contain` \| `blur` |
+| `slide.category` | make_carousel (slide) | Gradient kicker label (optional; hidden when empty) |
+| `slide.heading` | make_carousel (slide) | Big uppercase headline (the hero line) |
+| `slide.body` | make_carousel (slide) | Supporting sentence(s) beneath the heading (array, or one string with blank-line breaks) |
+| `slide.page_index` | make_carousel (slide) | This slide's page number for the `N / total` pill |
+| `slide.fit` | make_carousel (slide) | Media fit: `contain` (default — whole screenshot on black) \| `crop` \| `blur` |
 | `branding.channel_handle` | make_simple_video | @handle in lockup/watermark |
 | `branding.accent_color` | make_simple_video (tweet-frame) | Glow/accent color (hex) |
 | `branding.background` | make_simple_video (tweet-frame) | `aurora-dark \| spotlight \| grain-mesh \| solid-minimal` |

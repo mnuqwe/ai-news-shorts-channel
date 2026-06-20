@@ -1,253 +1,184 @@
 <!doctype html>
 <!--
-  carousel-cover — Instagram carousel cover (the scroll-stopping first slide).
+  carousel-cover — BinaryFeed cover, ANIMATED (Design System v1.0).
 
-  1080x1080 square. Four stacked zones, "broadcast dispatch" aesthetic:
+  Same editorial layout as carousel-static, with a restrained entrance: the
+  media card settles in, then the category line / accent rule / headline /
+  support rise in sequence. Reads the `cover` payload block. Always renders an
+  MP4 (music muxed externally).
 
-    ZONE 1  MEDIA      full-bleed photo/video, slow Ken Burns, top ~62%
-            BADGE      circular brand logo lockup, top-right of media
-            ARROW      carousel "next" chevron on the right edge
-    ZONE 2  KICKER     brand name between two hairline rules (a chyron)
-    ZONE 3  HEADLINE   heavy condensed caps over a dark gradient scrim
-    ZONE 4  HOOK       "SWIPE FOR MORE"  (IG draws its own dot indicator)
+    ZONE 1  HEADER    gradient-ring grid logo + "BinaryFeed" wordmark, top-left
+    ZONE 2  MEDIA     the cover media, framed in a rounded card (the hero)
+    ZONE 3  TEXT      gradient category → accent line → big headline → support
+    ZONE 4  FOOTER    small logo + "BinaryFeed" bottom-left; gradient page pill
 
-  Branding + content are YAML-driven via the post-data block:
-    brand.name          — kicker text
-    brand.accent_color   — arrow + [AI] chip tint
-    cover.headline       — the big condensed headline
-    cover.hook           — bottom hook ("SWIPE FOR MORE")
+  Supports 1:1 (1080x1080) and 4:5 (1080x1350); layout is fluid.
 
-  Music is muxed externally (template renders silent).
+  YAML-driven via the post-data block:
+    brand.name            — wordmark + footer text
+    cover.category         — gradient kicker label (default "AI NEWS")
+    cover.headline         — big uppercase headline (the hero line)
+    cover.body / cover.hook — supporting sentence(s)
+    cover.page_index       — page number for the pill (default 1)
+    total_slides           — total pages
+    assets.media           — image or video filename
 -->
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>Carousel Cover</title>
+  <title>BinaryFeed Cover</title>
   <script src="https://cdn.jsdelivr.net/npm/gsap@3/dist/gsap.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Anton&family=Archivo:wght@500;600;700;800&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
   <style>
     :root {
-      --accent: #2e7d5b;
-      --ink: #0a0a0b;
-      --paper: #f6f4ef;
-      --font-display: "Anton", "Archivo", system-ui, sans-serif;
-      --font-ui: "Archivo", system-ui, sans-serif;
+      --bg: #000000;
+      --white: #ffffff;
+      --gray-2: #bdbdbd;
+      --safe: 48px;
+      --radius: 28px;
+      --font: "Inter", -apple-system, system-ui, sans-serif;
+      --grad: linear-gradient(100deg, #ff6a00 0%, #ff2d92 52%, #8b5cf6 100%);
     }
-
     html, body {
-      margin: 0;
-      padding: 0;
-      width: 100vw;
-      height: 100vh;
-      overflow: hidden;
-      background: var(--ink);
+      margin: 0; padding: 0;
+      width: 100vw; height: 100vh;
+      overflow: hidden; background: var(--bg);
     }
-
     .stage {
       position: relative;
-      width: 100vw;
-      height: 100vh;
-      overflow: hidden;
-      background: var(--ink);
+      width: 100vw; height: 100vh;
+      overflow: hidden; background: var(--bg);
+      font-family: var(--font);
     }
 
-    /* ====================================================================
-       ZONE 1 — MEDIA
-       ==================================================================== */
-    .media-wrap {
-      position: absolute;
-      top: 0;
-      left: 0;
-      width: 100%;
-      height: 68%;            /* top ~68% of the canvas */
-      overflow: hidden;
-      background: #1a1a1d;
-      z-index: 1;
+    .mark {
+      flex: 0 0 auto;
+      border-radius: 50%;
+      background: var(--grad);
+      display: flex; align-items: center; justify-content: center;
     }
-    /* blurred backdrop fills the letterbox bars with a dimmed, blown-up copy of
-       the media so screenshot/portrait media never floats in flat black. */
+    .mark .inner {
+      border-radius: 50%;
+      background: var(--bg);
+      display: flex; align-items: center; justify-content: center;
+    }
+    .mark svg { display: block; }
+    .mark svg rect { fill: var(--white); }
+
+    .header {
+      position: absolute;
+      top: var(--safe); left: var(--safe);
+      z-index: 6;
+      display: flex; align-items: center; gap: 16px;
+      will-change: transform, opacity;
+    }
+    .header .mark { width: 56px; height: 56px; }
+    .header .mark .inner { width: 49px; height: 49px; }
+    .header .wordmark {
+      font-weight: 600; font-size: 30px;
+      letter-spacing: -0.01em; color: var(--white);
+    }
+
+    .frame {
+      position: absolute;
+      top: 132px; left: var(--safe); right: var(--safe); bottom: 128px;
+      z-index: 3;
+      display: flex; flex-direction: column;
+    }
+    .media-wrap {
+      flex: 1 1 auto;
+      min-height: 320px;
+      position: relative;
+      border-radius: var(--radius);
+      overflow: hidden;
+      will-change: transform, opacity;
+    }
     .media-wrap .media-bg {
       position: absolute;
-      top: 50%;
-      left: 50%;
-      width: 100%;
-      height: 100%;
+      top: 50%; left: 50%;
+      width: 100%; height: 100%;
       object-fit: cover;
       transform: translate(-50%, -50%) scale(1.12);
-      filter: blur(34px) brightness(0.5) saturate(1.1);
+      filter: blur(30px) brightness(0.5) saturate(1.1);
       z-index: 0;
+      display: none;
     }
     .media-wrap .media-fg {
       position: absolute;
-      top: 50%;
-      left: 50%;
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
-      transform: translate(-50%, -50%) scale(1.0);
-      transform-origin: center center;
-      filter: contrast(1.08) saturate(0.92) brightness(0.98);
-      will-change: transform;
+      top: 50%; left: 50%;
+      width: 100%; height: 100%;
+      object-fit: cover;
+      transform: translate(-50%, -50%);
+      border-radius: var(--radius);
       z-index: 1;
+      will-change: transform;
     }
 
-    /* gradient scrim rising from the headline zone into the media */
-    .scrim {
-      position: absolute;
-      left: 0;
-      right: 0;
-      bottom: 0;
-      height: 70%;
-      z-index: 2;
-      pointer-events: none;
-      background: linear-gradient(
-        to top,
-        var(--ink) 0%,
-        var(--ink) 32%,
-        rgba(10, 10, 11, 0.92) 48%,
-        rgba(10, 10, 11, 0.6) 68%,
-        rgba(10, 10, 11, 0) 100%
-      );
-    }
-
-    /* brand badge — small transparent lockup, bottom-right of the media zone
-       (the quietest corner; clear of a tweet/article's own avatar + menu). */
-    .badge {
-      position: absolute;
-      top: calc(68% - 144px);   /* media zone is 68% tall; sit just inside its bottom-right */
-      right: 48px;
-      width: 120px;
-      height: 120px;
-      border-radius: 50%;
-      background: transparent;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      z-index: 5;
-      overflow: hidden;
-      opacity: 0;
+    .text-block { flex: 0 0 auto; margin-top: 30px; }
+    .category {
+      font-weight: 700; font-size: 22px;
+      letter-spacing: 0.08em; text-transform: uppercase;
+      background: var(--grad);
+      -webkit-background-clip: text; background-clip: text;
+      -webkit-text-fill-color: transparent; color: transparent;
+      display: inline-block;
       will-change: transform, opacity;
     }
-    .badge img {
-      width: 100%;
-      height: 100%;
-      object-fit: contain;
+    .category:empty { display: none; }
+    .accent-line {
+      width: 120px; height: 4px; border-radius: 999px;
+      background: var(--grad);
+      margin: 10px 0 22px;
+      transform-origin: left center;
+      will-change: transform;
     }
-    /* fallback wordmark when no logo provided */
-    .badge .badge-text {
-      font-family: var(--font-display);
-      font-size: 46px;
-      line-height: 0.86;
-      color: var(--accent);
-      text-align: center;
-      letter-spacing: 0.01em;
+    .headline {
+      font-weight: 800; font-size: 84px;
+      line-height: 0.95; letter-spacing: -0.015em;
+      text-transform: uppercase; color: var(--white);
+      margin: 0;
+      will-change: transform, opacity;
     }
+    .support {
+      font-weight: 500; font-size: 28px;
+      line-height: 1.28; color: var(--gray-2);
+      margin: 16px 0 0;
+      will-change: transform, opacity;
+    }
+    .support:empty { display: none; }
+    .support p { margin: 0; }
+    .support p + p { margin-top: 0.1em; }
 
-    .next-arrow { display: none; }
-
-    /* ====================================================================
-       ZONE 2 — KICKER RULE (the chyron)
-       ==================================================================== */
-    .kicker {
+    .footer {
       position: absolute;
-      left: 0;
-      right: 0;
-      top: 712px;
+      left: var(--safe); bottom: var(--safe);
       z-index: 6;
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      gap: 26px;
-      padding: 0 70px;
-      opacity: 0;
+      display: flex; align-items: center; gap: 14px;
       will-change: opacity;
     }
-    .kicker .rule {
-      flex: 1;
-      height: 2px;
-      background: rgba(246, 244, 239, 0.55);
-      transform: scaleX(0);
-      will-change: transform;
+    .footer .mark { width: 44px; height: 44px; }
+    .footer .mark .inner { width: 38px; height: 38px; }
+    .footer .name {
+      font-weight: 600; font-size: 27px;
+      letter-spacing: -0.01em; color: var(--white);
     }
-    .kicker .rule--l { transform-origin: right center; }
-    .kicker .rule--r { transform-origin: left center; }
-    .kicker .label {
-      font-family: var(--font-ui);
-      font-weight: 600;
-      font-size: 20px;
-      letter-spacing: 0.42em;
-      text-transform: uppercase;
-      color: var(--paper);
-      white-space: nowrap;
-      padding-left: 0.42em; /* optical: balance the tracking */
-      display: inline-flex;
-      align-items: center;
-      gap: 14px;
-    }
-    .kicker .chip {
-      font-family: var(--font-ui);
-      font-weight: 800;
-      font-size: 22px;
-      letter-spacing: 0.06em;
-      color: var(--ink);
-      background: var(--accent);
-      padding: 5px 12px 3px;
-      border-radius: 7px;
-    }
-
-    /* ====================================================================
-       ZONE 3 — HEADLINE
-       ==================================================================== */
-    .headline {
+    .page-pill {
       position: absolute;
-      left: 54px;
-      right: 54px;
-      top: 772px;
+      right: var(--safe); bottom: var(--safe);
       z-index: 6;
-      font-family: var(--font-display);
-      font-weight: 400;
-      font-size: 96px;
-      line-height: 0.94;
-      letter-spacing: -0.01em;
-      text-transform: uppercase;
-      text-align: center;
-      color: var(--paper);
-      text-shadow: 0 4px 24px rgba(0, 0, 0, 0.7), 0 1px 3px rgba(0,0,0,0.9);
-    }
-    .headline .line {
-      display: block;
-      overflow: hidden;       /* mask for the slide-up reveal */
-    }
-    .headline .line > span {
-      display: block;
-      will-change: transform;
-    }
-
-    /* ====================================================================
-       ZONE 4 — HOOK + DOTS
-       ==================================================================== */
-    .hook {
-      position: absolute;
-      left: 0;
-      right: 0;
-      bottom: 68px;
-      z-index: 6;
-      text-align: center;
-      font-family: var(--font-ui);
-      font-weight: 700;
-      font-size: 26px;
-      letter-spacing: 0.34em;
-      text-transform: uppercase;
-      color: rgba(246, 244, 239, 0.92);
-      padding-left: 0.34em;
-      opacity: 0;
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 92px; height: 52px; padding: 0 22px;
+      border-radius: 999px; background: var(--grad);
+      font-weight: 700; font-size: 28px;
+      letter-spacing: 0.02em; color: var(--white);
       will-change: transform, opacity;
     }
+    .page-pill:empty { display: none; }
   </style>
 </head>
 <body>
@@ -261,43 +192,53 @@
     data-fps="30"
     data-duration="8"
   >
-    <!-- ZONE 1: media -->
-    <div id="media-wrap" class="media-wrap clip" data-start="0" data-duration="8" data-track-index="0">
-      <img id="media-bg" class="media-bg" src="cover_media.png" alt="" aria-hidden="true" />
-      <img id="media-img" class="media-fg" src="cover_media.png" alt="" />
-    </div>
-    <div id="scrim" class="scrim clip" data-start="0" data-duration="8" data-track-index="1"></div>
-
-    <div id="badge" class="badge clip" data-start="0" data-duration="8" data-track-index="2">
-      <img id="badge-logo" src="logo.png" alt="" style="display:none" />
-      <span id="badge-text" class="badge-text">SCI<br>BOT</span>
-    </div>
-
-    <div id="next-arrow" class="next-arrow clip" data-start="0" data-duration="8" data-track-index="3">
-      <svg viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div class="header" id="header" data-start="0" data-duration="8" data-track-index="1">
+      <span class="mark"><span class="inner">
+        <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
+          <rect x="3"  y="3"  width="6" height="6" rx="1.6"/><rect x="11" y="3"  width="6" height="6" rx="1.6"/><rect x="19" y="3"  width="6" height="6" rx="1.6"/>
+          <rect x="3"  y="11" width="6" height="6" rx="1.6"/><rect x="11" y="11" width="6" height="6" rx="1.6"/><rect x="19" y="11" width="6" height="6" rx="1.6"/>
+          <rect x="3"  y="19" width="6" height="6" rx="1.6"/><rect x="11" y="19" width="6" height="6" rx="1.6"/><rect x="19" y="19" width="6" height="6" rx="1.6"/>
+        </svg>
+      </span></span>
+      <span class="wordmark" id="wordmark">BinaryFeed</span>
     </div>
 
-    <!-- ZONE 2: kicker -->
-    <div id="kicker" class="kicker clip" data-start="0" data-duration="8" data-track-index="4">
-      <span class="rule rule--l" id="rule-l"></span>
-      <span class="label" id="kicker-label">EVOLVING <span class="chip">AI</span></span>
-      <span class="rule rule--r" id="rule-r"></span>
+    <div class="frame">
+      <div class="media-wrap" id="media-wrap" data-start="0" data-duration="8" data-track-index="0">
+        <img id="media-bg" class="media-bg" src="cover_media.png" alt="" aria-hidden="true" />
+        <img id="media-img" class="media-fg" src="cover_media.png" alt="" />
+      </div>
+      <div class="text-block" id="text-block" data-start="0" data-duration="8" data-track-index="2">
+        <div class="category" id="category"></div>
+        <div class="accent-line" id="accent-line"></div>
+        <h2 class="headline" id="headline"></h2>
+        <div class="support" id="support"></div>
+      </div>
     </div>
 
-    <!-- ZONE 3: headline (lines injected by boot script) -->
-    <div id="headline" class="headline clip" data-start="0" data-duration="8" data-track-index="5"></div>
-
-    <!-- ZONE 4: hook -->
-    <div id="hook" class="hook clip" data-start="0" data-duration="8" data-track-index="6">SWIPE FOR MORE</div>
+    <div class="footer" id="footer" data-start="0" data-duration="8" data-track-index="3">
+      <span class="mark"><span class="inner">
+        <svg width="22" height="22" viewBox="0 0 28 28" aria-hidden="true">
+          <rect x="3"  y="3"  width="6" height="6" rx="1.6"/><rect x="11" y="3"  width="6" height="6" rx="1.6"/><rect x="19" y="3"  width="6" height="6" rx="1.6"/>
+          <rect x="3"  y="11" width="6" height="6" rx="1.6"/><rect x="11" y="11" width="6" height="6" rx="1.6"/><rect x="19" y="11" width="6" height="6" rx="1.6"/>
+          <rect x="3"  y="19" width="6" height="6" rx="1.6"/><rect x="11" y="19" width="6" height="6" rx="1.6"/><rect x="19" y="19" width="6" height="6" rx="1.6"/>
+        </svg>
+      </span></span>
+      <span class="name" id="footer-name">BinaryFeed</span>
+    </div>
+    <div class="page-pill" id="page-pill" data-start="0" data-duration="8" data-track-index="4"></div>
 
     <script id="post-data" type="application/json">
 {
-  "brand": { "name": "EVOLVING AI", "accent_color": "#2e7d5b", "logo": null },
+  "brand": { "name": "BinaryFeed" },
   "cover": {
-    "headline": "THIS 22-YEAR-OLD GRADUATE STUDENT BUILT A PIRATE WEBSITE WITH 88 MILLION SCIENTIFIC PAPERS. LAST MONTH, SHE TURNED IT INTO AN AI",
-    "hook": "SWIPE FOR MORE"
+    "category": "AI SERIES",
+    "headline": "ALVAR – THE UNSEEN CHAPTER TWO IS HERE",
+    "body": "The AI series that hit 90,000,000 views just dropped its next chapter.",
+    "page_index": 1
   },
-  "assets": { "media": "cover_media.png", "logo": null },
+  "total_slides": 6,
+  "assets": { "media": "cover_media.png", "media_is_video": false },
   "render": { "width": 1080, "height": 1080, "fps": 30, "duration_sec": 8 }
 }
     </script>
@@ -305,208 +246,110 @@
 
   <script>
     // ====================================================================
-    // 1. HYDRATE
+    // 1. HYDRATE  (identical content logic to carousel-static)
     // ====================================================================
     const POST = JSON.parse(document.getElementById("post-data").textContent);
     const brand = POST.brand || {};
     const cover = POST.cover || {};
     const assets = POST.assets || {};
     const D = (POST.render && POST.render.duration_sec) || 8;
-    const H = (POST.render && POST.render.height) || 1080;   // canvas height (1080/1350/1920)
+    const H = (POST.render && POST.render.height) || 1080;
 
-    const ACCENT = brand.accent_color || "#2e7d5b";
-    document.documentElement.style.setProperty("--accent", ACCENT);
-
-    // media (foreground = contained/uncropped; backdrop = blurred fill of the bars)
-    const mediaSrc = assets.media || "cover_media.png";
-    document.getElementById("media-img").src = mediaSrc;
-    document.getElementById("media-bg").src = mediaSrc;
-
-    // badge: AI-decided visibility via brand.logo_mode (dark|light|hidden).
-    // The badge is always a small transparent lockup — the correct dark-vs-light
-    // logo IMAGE is chosen upstream by _resolve_logo() based on media brightness,
-    // so the template never paints a circle behind it.
-    const logoSrc = assets.logo || brand.logo;
-    const logoMode = brand.logo_mode || (logoSrc ? "dark" : "hidden");
-    const badgeEl = document.querySelector(".badge");
-    if (logoMode === "hidden" || !logoSrc) {
-      badgeEl.style.display = "none";
+    const isVideo = !!assets.media_is_video;
+    const fitMode = (cover.fit === "contain" || cover.fit === "blur") ? cover.fit : "cover";
+    const imgEl = document.getElementById("media-img");
+    const bgEl = document.getElementById("media-bg");
+    const mediaSrc = assets.media || (isVideo ? "cover_media.mp4" : "cover_media.png");
+    if (isVideo) {
+      const wrap = document.getElementById("media-wrap");
+      const vid = document.createElement("video");
+      vid.id = "media-video";
+      vid.className = "media-fg";
+      vid.setAttribute("data-start", "0");
+      vid.setAttribute("data-duration", String(D));
+      vid.setAttribute("data-track-index", "0");
+      vid.muted = true; vid.playsInline = true; vid.src = mediaSrc;
+      if (fitMode === "contain" || fitMode === "blur") vid.style.objectFit = "contain";
+      if (fitMode === "blur") { bgEl.src = mediaSrc; bgEl.style.display = "block"; }
+      else bgEl.remove();
+      imgEl.remove();
+      wrap.appendChild(vid);
     } else {
-      const img = document.getElementById("badge-logo");
-      img.src = logoSrc; img.style.display = "block";
-      document.getElementById("badge-text").style.display = "none";
+      imgEl.src = mediaSrc;
+      if (fitMode === "contain") imgEl.style.objectFit = "contain";
+      else if (fitMode === "blur") {
+        imgEl.style.objectFit = "contain";
+        bgEl.src = mediaSrc; bgEl.style.display = "block";
+      }
     }
 
-    // kicker label — render "WORD [CHIP]" if the last token is short (<=3 chars),
-    // treating it as a chip (e.g. "EVOLVING AI" -> EVOLVING [AI]).
-    (function renderKicker() {
-      const raw = String(brand.name || "EVOLVING AI").trim().toUpperCase();
-      const toks = raw.split(/\s+/);
-      const labelEl = document.getElementById("kicker-label");
-      if (toks.length >= 2 && toks[toks.length - 1].length <= 3) {
-        const chip = toks.pop();
-        labelEl.innerHTML = `${toks.join(" ")} <span class="chip">${chip}</span>`;
-      } else {
-        labelEl.textContent = raw;
-      }
-    })();
+    const name = brand.name || "BinaryFeed";
+    document.getElementById("wordmark").textContent = name;
+    document.getElementById("footer-name").textContent = name;
 
-    // hook
-    document.getElementById("hook").textContent =
-      (cover.hook || "SWIPE FOR MORE").toUpperCase();
+    const catEl = document.getElementById("category");
+    const cat = (cover.category == null ? "AI NEWS" : String(cover.category)).trim().toUpperCase();
+    catEl.textContent = cat;
+    if (!cat) document.getElementById("accent-line").style.display = "none";
 
-    // headline — auto-fit into the band between the kicker and the hook.
-    // Square 1080 leaves a tight text band, so we pick the largest font size
-    // (within a range) whose wrapped lines fit the available height, then
-    // bottom-anchor the block just above the hook. Deterministic: we measure
-    // with a hidden probe using the same font metrics.
     const headlineEl = document.getElementById("headline");
-    const rawHeadline = String(cover.headline || "").toUpperCase().trim();
-    const words = rawHeadline.split(/\s+/);
+    headlineEl.textContent = String(cover.headline || "").trim().toUpperCase();
 
-    // Available headline band: from just below the kicker down to just above the
-    // hook. Geometry scales with canvas height; at H=1080 these reduce to the
-    // original 792 / 928 / 936 constants (square output unchanged). The headline
-    // can extend UP into the scrim (which covers the lower media), so growing
-    // upward is fine.
-    const BAND_TOP = Math.round(H * 0.733);       // ~792 at 1080
-    const BAND_BOTTOM = Math.round(H * 0.859);    // ~928 at 1080 (clearance above hook)
-    const BAND_HEIGHT = BAND_BOTTOM - BAND_TOP;
-    const USABLE_BOTTOM = Math.round(H * 0.867);  // ~936 at 1080 (hard floor above hook)
-    const SIDE_PAD = 64;
-    const AVAIL_W = 1080 - SIDE_PAD * 2;
-
-    // candidate sizes, largest first
-    const SIZES = [110, 100, 92, 84, 76, 68, 60, 52];
-    const LH = 0.98;                  // line-height multiplier (matches CSS)
-
-    // hidden probe to measure wrapped line count + width at a given size
-    const probe = document.createElement("div");
-    probe.style.cssText =
-      "position:absolute;visibility:hidden;left:-9999px;top:0;" +
-      "font-family:var(--font-display);text-transform:uppercase;" +
-      `width:${AVAIL_W}px;letter-spacing:0.004em;line-height:${LH};`;
-    document.body.appendChild(probe);
-
-    function wrapLines(maxChars) {
-      const out = [];
-      let cur = "";
-      for (const w of words) {
-        if (cur && (cur.length + 1 + w.length) > maxChars) { out.push(cur); cur = w; }
-        else { cur = cur ? cur + " " + w : w; }
-      }
-      if (cur) out.push(cur);
-      return out;
+    let paras = cover.body != null ? cover.body : cover.hook;
+    if (typeof paras === "string") paras = paras.split(/\n\s*\n/);
+    if (!Array.isArray(paras)) paras = paras == null ? [] : [String(paras)];
+    paras = paras.map(p => String(p).trim()).filter(Boolean).filter(p => !/^swipe\b/i.test(p));
+    const supportEl = document.getElementById("support");
+    for (const p of paras) {
+      const el = document.createElement("p");
+      el.textContent = p;
+      supportEl.appendChild(el);
     }
 
-    // For each size, derive a char budget from average glyph width, wrap,
-    // verify no line overflows AVAIL_W, and that the block height fits.
-    let chosen = null;
-    for (const size of SIZES) {
-      // Anton avg glyph ~0.46em; chars-per-line budget:
-      const charBudget = Math.max(8, Math.floor(AVAIL_W / (size * 0.46)));
-      const lines = wrapLines(charBudget);
-      // measure widest line at this size
-      probe.style.fontSize = size + "px";
-      let widest = 0;
-      for (const ln of lines) {
-        probe.textContent = ln;
-        widest = Math.max(widest, probe.scrollWidth);
-      }
-      const blockH = lines.length * size * LH;
-      const topIfBottomAnchored = USABLE_BOTTOM - blockH;
-      if (widest <= AVAIL_W && topIfBottomAnchored >= BAND_TOP - 140) {
-        // fits width and doesn't push above the lower-media safe area
-        chosen = { size, lines, blockH, top: Math.max(BAND_TOP - 140, topIfBottomAnchored) };
-        break;
+    const total = parseInt(POST.total_slides, 10) || 0;
+    const idx = parseInt(cover.page_index, 10) || (total > 0 ? 1 : 0);
+    const pillEl = document.getElementById("page-pill");
+    if (total > 0 && idx > 0) pillEl.textContent = `${idx} / ${total}`;
+
+    const textBlock = document.getElementById("text-block");
+    const FRAME_TOP = 132, FRAME_BOTTOM = 128;
+    const FRAME_H = H - FRAME_TOP - FRAME_BOTTOM;
+    const MEDIA_MIN = Math.round(H * 0.42);
+    const GAP = 30;
+    const MAX_TEXT_H = FRAME_H - MEDIA_MIN - GAP;
+    const SIZES = [[84, 28], [76, 27], [68, 26], [60, 25], [54, 24], [48, 22], [42, 21]];
+    function fitText() {
+      for (const [hSize, sSize] of SIZES) {
+        headlineEl.style.fontSize = hSize + "px";
+        supportEl.style.fontSize = sSize + "px";
+        if (textBlock.scrollHeight <= MAX_TEXT_H) break;
       }
     }
-    if (!chosen) {
-      // fallback: smallest size, accept whatever fits
-      const size = SIZES[SIZES.length - 1];
-      const charBudget = Math.max(8, Math.floor(AVAIL_W / (size * 0.46)));
-      const lines = wrapLines(charBudget);
-      const blockH = lines.length * size * LH;
-      chosen = { size, lines, blockH, top: Math.max(620, USABLE_BOTTOM - blockH) };
-    }
-    document.body.removeChild(probe);
-
-    // apply chosen size + bottom-anchored top
-    headlineEl.style.fontSize = chosen.size + "px";
-    headlineEl.style.top = Math.round(chosen.top) + "px";
-
-    // place the kicker rule just above the headline block
-    document.getElementById("kicker").style.top = Math.round(chosen.top - 60) + "px";
-
-    const lineInners = [];
-    for (const ln of chosen.lines) {
-      const lineEl = document.createElement("span");
-      lineEl.className = "line";
-      const inner = document.createElement("span");
-      inner.textContent = ln;
-      lineEl.appendChild(inner);
-      headlineEl.appendChild(lineEl);
-      lineInners.push(inner);
+    fitText();
+    if (document.fonts && document.fonts.ready && document.fonts.ready.then) {
+      document.fonts.ready.then(fitText);
     }
 
-    // sync clip durations
-    document.querySelectorAll(".clip").forEach(el => el.setAttribute("data-duration", String(D)));
+    document.querySelectorAll("[data-track-index]").forEach(el => el.setAttribute("data-duration", String(D)));
     document.getElementById("stage").setAttribute("data-duration", String(D));
 
     // ====================================================================
-    // 2. TIMELINE — broadcast-style orchestrated load
+    // 2. TIMELINE — restrained editorial entrance
     // ====================================================================
     const tl = gsap.timeline({ paused: true });
+    tl.from("#header", { y: -24, opacity: 0, duration: 0.6, ease: "power3.out" }, 0.1);
+    tl.from("#media-wrap", { scale: 1.04, opacity: 0, duration: 0.9, ease: "power3.out" }, 0.15);
+    tl.from("#category", { y: 18, opacity: 0, duration: 0.5, ease: "power2.out" }, 0.7);
+    tl.from("#accent-line", { scaleX: 0, duration: 0.5, ease: "power2.inOut" }, 0.85);
+    tl.from("#headline", { y: 28, opacity: 0, duration: 0.6, ease: "power3.out" }, 0.95);
+    tl.from("#support", { y: 20, opacity: 0, duration: 0.5, ease: "power2.out" }, 1.15);
+    tl.from("#footer", { opacity: 0, duration: 0.5, ease: "power1.out" }, 1.2);
+    tl.from("#page-pill", { scale: 0.7, opacity: 0, duration: 0.5, ease: "back.out(1.7)" }, 1.3);
+    // slow Ken Burns on the media for the remainder
+    tl.fromTo("#media-img", { scale: 1.0 }, { scale: 1.06, duration: D, ease: "none" }, 0);
 
-    // media: slow continuous Ken Burns push the entire duration
-    tl.fromTo("#media-img",
-      { scale: 1.0, y: 0 },
-      { scale: 1.1, y: -18, duration: D, ease: "none" }, 0);
-
-    // scrim is present from the first frame (no fade — it's structural)
-    tl.set("#scrim", { opacity: 1 }, 0);
-
-    // badge pops in
-    tl.fromTo("#badge",
-      { opacity: 0, scale: 0.6, rotation: -8 },
-      { opacity: 1, scale: 1, rotation: 0, duration: 0.7, ease: "back.out(1.7)" }, 0.35);
-
-    // arrow fades/slides in, then a gentle nudge loop
-    tl.fromTo("#next-arrow",
-      { opacity: 0, x: 24 },
-      { opacity: 1, x: 0, duration: 0.5, ease: "power3.out" }, 0.7);
-    const nudgeCycle = 1.6;
-    const nudgeReps = Math.max(0, Math.ceil((D - 1.4) / nudgeCycle) - 1);
-    tl.to("#next-arrow",
-      { x: 8, duration: nudgeCycle / 2, ease: "sine.inOut", repeat: nudgeReps * 2 + 1, yoyo: true }, 1.4);
-
-    // kicker: container appears, then both rules draw outward, label fades up
-    tl.set("#kicker", { opacity: 1 }, 0.9);
-    tl.to(["#rule-l", "#rule-r"], { scaleX: 1, duration: 0.7, ease: "power2.inOut" }, 0.9);
-    tl.fromTo("#kicker-label",
-      { opacity: 0, y: 8 },
-      { opacity: 1, y: 0, duration: 0.5, ease: "power2.out" }, 1.05);
-
-    // headline: each line slides up from behind its mask, staggered
-    tl.fromTo(lineInners,
-      { yPercent: 115 },
-      { yPercent: 0, duration: 0.62, ease: "power3.out", stagger: 0.11 }, 1.25);
-
-    // hook fades up, then a slow breathing pulse
-    tl.fromTo("#hook",
-      { opacity: 0, y: 12 },
-      { opacity: 1, y: 0, duration: 0.55, ease: "power2.out" }, 1.7);
-    const pulseCycle = 1.5;
-    const pulseReps = Math.max(0, Math.ceil((D - 2.3) / pulseCycle) - 1);
-    tl.to("#hook",
-      { opacity: 0.55, duration: pulseCycle, ease: "sine.inOut", repeat: pulseReps, yoyo: true }, 2.3);
-
-    // ====================================================================
-    // 3. REGISTER
-    // ====================================================================
     window.__timelines = window.__timelines || {};
     window.__timelines["carousel-cover"] = tl;
-
     if (window.location.search.includes("preview=1")) tl.play();
   </script>
 </body>

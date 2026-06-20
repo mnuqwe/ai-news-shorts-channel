@@ -535,6 +535,13 @@ def _member_slide_title(candidate: dict) -> str:
     return (draft.get("headline") or candidate.get("title") or "").strip()
 
 
+def _member_slide_category(candidate: dict) -> str:
+    """Gradient kicker label for a roundup slide: the AI-drafted category, else
+    a sensible default. Empty string if undrafted (template falls back)."""
+    draft = candidate.get("draft") or {}
+    return (draft.get("category") or "").strip()
+
+
 def _member_slide_body(candidate: dict) -> list[str]:
     """2-3 supporting sentences shown beneath a roundup slide's heading.
 
@@ -561,6 +568,7 @@ def _write_group_config(*, title: str, members: list[dict], out_dir: Path,
             "media": str(media),
             "title": _member_slide_title(m),
             "body": _member_slide_body(m),
+            "category": _member_slide_category(m),
             "fit": "auto",
         })
 

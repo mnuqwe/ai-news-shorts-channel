@@ -2,11 +2,11 @@ name: carousel-static
 kind: carousel
 orchestrator: make_carousel.py
 carousel_kind: static
-ratios: [square, portrait, vertical]
+ratios: [portrait, square, vertical]
 fits:
   media: [image, video]
   text_length: [short, medium]
-  best_for: "frozen carousel cover — identical layout to carousel-cover with no motion"
+  best_for: "BinaryFeed frozen cover — identical layout to carousel-cover with no motion"
 inputs:
   needs_media: true
   needs_tts: false

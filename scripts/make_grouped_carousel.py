@@ -258,7 +258,8 @@ def _stage_single_media(media: Path, work_slides_dir: Path) -> None:
 # ============================================================================
 
 def _render_slide_plate(*, title: str, body: list[str], brand: dict[str, Any],
-                        total_slides: int, ratio: str, work: Path, slot: int) -> Path | None:
+                        total_slides: int, ratio: str, work: Path, slot: int,
+                        category: str = "", page_index: int = 0) -> Path | None:
     """Render the static slide overlay as a single PNG, with the media card
     filled chroma-green (a 1x1 green PNG scaled to fill). Returns the plate path."""
     width, height = RATIO_DIMS.get(ratio, (1080, 1080))
@@ -292,7 +293,10 @@ def _render_slide_plate(*, title: str, body: list[str], brand: dict[str, Any],
         # leaving no dimmed blur-backdrop margins. Otherwise the card's left/right
         # edges render as dark pillars that survive the chroma key and sit on top
         # of the composited video. The real clip's own fit is applied separately.
-        "slide": {"heading": title, "body": body, "fit": "crop"},
+        "slide": {
+            "heading": title, "body": body, "fit": "crop",
+            "category": category, "page_index": page_index,
+        },
     }
     cfg_path = work / f"plate_{slot}_cfg.yaml"
     cfg_path.write_text(yaml.dump(cfg, default_flow_style=False), encoding="utf-8")
@@ -455,6 +459,7 @@ def _render_one_slide(
     media: Path = slide["media"]
     slide_title: str = slide["title"]
     slide_body: list[str] = slide.get("body") or []
+    slide_category: str = slide.get("category") or ""
     duration = _slide_duration(media, slide.get("duration"))
     is_vid = _is_video(media)
     log.info("[slide %d/%d] %r (%ds) ← %s", index, total, slide_title, duration, media.name)
@@ -476,6 +481,7 @@ def _render_one_slide(
         plate = _render_slide_plate(
             title=slide_title, body=slide_body, brand=slide_brand, total_slides=total,
             ratio=ratio, work=work, slot=index,
+            category=slide_category, page_index=index,
         )
         card = _detect_card_rect(plate) if plate else None
         if plate and card:
@@ -502,7 +508,10 @@ def _render_one_slide(
             "ratio": ratio,
             "total_slides": total,
             "brand": slide_brand,
-            "slide": {"heading": slide_title, "body": slide_body, "fit": fit_mode},
+            "slide": {
+                "heading": slide_title, "body": slide_body, "fit": fit_mode,
+                "category": slide_category, "page_index": index,
+            },
         }
         if music and is_vid:
             slide_cfg["music"] = str(music.resolve())
@@ -539,6 +548,7 @@ def build_carousel(
     output_dir: Path,
     brand: dict[str, Any],
     music: Path | None,
+    cover_category: str = "AI NEWS",  # gradient kicker on the cover slide
     slow_render: bool = False,      # force full browser render (skip ffmpeg fast path)
 ) -> dict[str, Any]:
     """Render the cover + every inner slide. Returns a manifest dict.
@@ -578,7 +588,12 @@ def build_carousel(
         "ratio": ratio,
         "total_slides": total,
         "brand": cover_brand,
-        "cover": {"headline": title.upper(), "hook": hook},
+        "cover": {
+            "headline": title.upper(),
+            "body": hook,
+            "category": cover_category,
+            "page_index": 1,
+        },
     }
     cover_cfg_path = work / "cover_cfg.yaml"
     cover_cfg_path.write_text(yaml.dump(cover_cfg, default_flow_style=False), encoding="utf-8")
@@ -660,6 +675,7 @@ def _slides_from_manifest(cfg: dict[str, Any], base: Path) -> list[dict[str, Any
             "title": entry.get("title") or media.stem.replace("_", " "),
             "body": _normalize_body(entry.get("body")),
             "fit": _normalize_fit(entry.get("fit")),
+            "category": (entry.get("category") or "").strip(),
             "duration": entry.get("duration"),
         })
     return slides
@@ -704,7 +720,8 @@ def _slides_from_args(args: argparse.Namespace) -> list[dict[str, Any]]:
     slides: list[dict[str, Any]] = []
     for i, media in enumerate(media_paths):
         title = titles[i] if i < len(titles) else media.stem.replace("_", " ")
-        slides.append({"media": media, "title": title, "body": [], "fit": "auto", "duration": None})
+        slides.append({"media": media, "title": title, "body": [], "fit": "auto",
+                       "category": "", "duration": None})
     return slides
 
 
@@ -714,8 +731,10 @@ def main() -> int:
     )
     ap.add_argument("--config", type=Path, help="YAML manifest (title + slides[]).")
     ap.add_argument("--title", help="Carousel cover headline.")
-    ap.add_argument("--hook", default="SOURCE LINKED. DECIDE FOR YOURSELF.",
+    ap.add_argument("--hook", default="The stories everyone in AI is talking about.",
                     help="Cover sub-line under the headline.")
+    ap.add_argument("--category", default=None,
+                    help="Gradient cover category label (e.g. 'AI NEWS', 'AI SERIES').")
     ap.add_argument("--media", nargs="+", help="Media files, one per inner slide (in order).")
     ap.add_argument("--slide-titles", nargs="+",
                     help="Title line per slide (parallel to --media; defaults to filename).")
@@ -744,6 +763,7 @@ def main() -> int:
         base = config_path.parent
         title = args.title or cfg.get("title")
         hook = cfg.get("hook", args.hook)
+        cover_category = args.category or cfg.get("category") or "AI NEWS"
         ratio = args.ratio if args.ratio != "square" else cfg.get("ratio", "square")
         slides = _slides_from_manifest(cfg, base)
         brand = {**DEFAULT_BRAND, **(cfg.get("brand") or {})}
@@ -768,6 +788,7 @@ def main() -> int:
             return 2
         title = args.title
         hook = args.hook
+        cover_category = args.category or "AI NEWS"
         ratio = args.ratio
         slides = _slides_from_args(args)
         brand = dict(DEFAULT_BRAND)
@@ -786,7 +807,7 @@ def main() -> int:
     manifest = build_carousel(
         title=title, hook=hook, slides=slides, ratio=ratio,
         output_dir=output_dir, brand=brand, music=music,
-        slow_render=args.slow_render,
+        cover_category=cover_category, slow_render=args.slow_render,
     )
 
     ok = manifest["count_produced"]

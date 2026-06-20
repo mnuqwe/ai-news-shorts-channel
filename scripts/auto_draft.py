@@ -89,6 +89,14 @@ EMIT_VIDEO_DRAFT_TOOL = {
                 "maximum": 6,
                 "description": "How many carousel slides this post deserves. 1 = single cover (memes, hot takes, one-liners). 3-5 = multi-slide (explainers, breakdowns, listicles). Match depth of content — don't pad thin posts.",
             },
+            "category": {
+                "type": "string",
+                "enum": [
+                    "AI NEWS", "AI SERIES", "RESEARCH", "OPEN SOURCE",
+                    "TOOLS", "STARTUP", "REDDIT DISCUSSION", "PRODUCT LAUNCH",
+                ],
+                "description": "The single best content category for this post, shown as the gradient kicker label on the carousel slide. Pick by source/topic: a research paper → RESEARCH; an open-weights model → OPEN SOURCE; a dev tool/library → TOOLS; a company/funding story → STARTUP; a product/feature launch → PRODUCT LAUNCH; an AI film/video/trailer → AI SERIES; a Reddit thread/community discussion → REDDIT DISCUSSION; general news → AI NEWS.",
+            },
         },
     },
 }
@@ -127,6 +135,7 @@ def _default_system_prompt() -> str:
 8. Match all length budgets from the voice doc.
 9. voiceover_script should be 60-120 words for a 30-45 second video.
 10. recommended_slides: be HONEST about depth. Memes, hot takes, one-image posts = 1. Multi-point explainers with substance = 3-5. NEVER pad — a forced 5-slide carousel from a one-liner post looks desperate.
+11. category: pick the single best label (AI NEWS, AI SERIES, RESEARCH, OPEN SOURCE, TOOLS, STARTUP, REDDIT DISCUSSION, PRODUCT LAUNCH) by source/topic — research paper → RESEARCH, open model → OPEN SOURCE, dev tool → TOOLS, company/funding → STARTUP, product/feature → PRODUCT LAUNCH, AI film/video → AI SERIES, Reddit thread → REDDIT DISCUSSION, else AI NEWS.
 """
 
 

@@ -2,11 +2,11 @@ name: carousel-slide
 kind: carousel
 orchestrator: make_carousel.py
 carousel_kind: slide
-ratios: [square, portrait, vertical]
+ratios: [portrait, square, vertical]
 fits:
   media: [image, video]
   text_length: [short, medium]
-  best_for: "swipeable inner content page — short body copy over a media card"
+  best_for: "BinaryFeed inner slide — framed screenshot/video card on top, gradient category + big Inter headline + support below"
 inputs:
   needs_media: true
   needs_tts: false

@@ -2,11 +2,11 @@ name: carousel-cover
 kind: carousel
 orchestrator: make_carousel.py
 carousel_kind: cover
-ratios: [square, portrait, vertical]
+ratios: [portrait, square, vertical]
 fits:
   media: [image, video]
   text_length: [short, medium]
-  best_for: "scroll-stopping animated carousel cover — heavy condensed headline over a full-bleed photo"
+  best_for: "BinaryFeed animated cover — black editorial layout, media card on top, gradient category + big Inter headline below"
 inputs:
   needs_media: true
   needs_tts: false

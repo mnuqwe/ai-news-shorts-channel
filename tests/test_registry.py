@@ -224,11 +224,13 @@ def test_all_eight_real_templates_load():
             f"{name}: carousel_kind {t.carousel_kind!r} != {carousel_kind!r}"
         )
 
-    # All video templates are vertical; carousels offer all three ratios.
+    # All video templates are vertical; carousels offer all three ratios
+    # (BinaryFeed design default is portrait/4:5, listed first).
     for name in ("diy-style", "news-reel", "simple-fade", "tweet-frame"):
         assert by_name[name].ratios == ["vertical"], f"{name} ratios"
     for name in ("carousel-cover", "carousel-static", "carousel-slide", "carousel-screenshot"):
-        assert by_name[name].ratios == ["square", "portrait", "vertical"], f"{name} ratios"
+        assert set(by_name[name].ratios) == {"square", "portrait", "vertical"}, f"{name} ratios"
+        assert by_name[name].ratios[0] == "portrait", f"{name} default ratio"
 
 
 def test_real_templates_sorted_by_name():

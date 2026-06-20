@@ -1,145 +1,164 @@
 <!doctype html>
 <!--
-  carousel-screenshot — Instagram carousel slide that presents a provided
-  screenshot AS-IS (a tweet, an article, a post) on the branded canvas.
+  carousel-screenshot — BinaryFeed screenshot slide (Design System v1.0).
 
-    ZONE 1  LOCKUP   brand identity, top-right (logo circle + name + verified + @handle)
-    ZONE 2  SHOT     the screenshot, shown WHOLE in a rounded card, centered
+  Presents a provided screenshot (tweet, Reddit post, article) AS-IS, framed on
+  the BinaryFeed canvas. Same editorial layout as carousel-slide; the screenshot
+  is the hero, shown WHOLE (object-fit: contain) on black so nothing is cropped.
 
-  Same Evolving AI family as carousel-cover / carousel-slide. The screenshot
-  carries all the content — the template only frames + brands it. The image is
-  shown at its natural aspect ratio (object-fit contain), so nothing is cropped;
-  a tall screenshot on the square canvas gets black margins on the sides.
+    ZONE 1  HEADER    gradient-ring grid logo + "BinaryFeed" wordmark, top-left
+    ZONE 2  MEDIA     the screenshot, framed in a rounded card (the hero)
+    ZONE 3  TEXT      gradient category → accent line → big headline → support
+    ZONE 4  FOOTER    small logo + "BinaryFeed" bottom-left; gradient page pill
 
-  1080x1080 square. The screenshot is frozen. Motion depends only on the media:
-  an image → a still PNG; a video → MP4 with the clip playing in the card. The
-  boot script swaps the default <img> for a <video> when assets.media_is_video.
+  Supports 1:1 (1080x1080) and 4:5 (1080x1350); layout is fluid. The text block
+  is optional — with no heading/category/body the screenshot fills the frame.
 
-  YAML-driven via the post-data block:
-    brand.name          — display name in the lockup
-    brand.handle         — @handle under the name
-    brand.verified       — bool; show the blue verified seal
-    brand.accent_color   — wordmark tint when no logo image is supplied
-    brand.logo           — optional circular badge image (else wordmark)
-    assets.media         — the screenshot image (or video) filename
-    assets.media_is_video — bool; selects <video> vs <img>
+  YAML-driven via the post-data block (reads the `screenshot` OR `slide` block):
+    brand.name            — wordmark + footer text
+    screenshot.category    — gradient kicker label
+    screenshot.heading     — big uppercase headline (optional)
+    screenshot.body        — supporting sentence(s) (optional)
+    screenshot.page_index  — page number for the pill
+    total_slides           — total pages
+    assets.media           — the screenshot image (or video) filename
+    assets.media_is_video  — bool; selects <video> vs <img>
 -->
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <title>Carousel Screenshot</title>
+  <title>BinaryFeed Screenshot</title>
   <script src="https://cdn.jsdelivr.net/npm/gsap@3/dist/gsap.min.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link
-    href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700&family=Hanken+Grotesk:wght@400;500;600;700&display=swap"
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
     rel="stylesheet"
   />
   <style>
     :root {
-      --accent: #2e7d5b;
-      --ink: #0a0a0b;
-      --paper: #f4f3f0;
-      --muted: #8b8b90;
-      --verified: #1d9bf0;
-      --font-name: "Bricolage Grotesque", system-ui, sans-serif;
-      --font-body: "Hanken Grotesk", system-ui, sans-serif;
+      --bg: #000000;
+      --white: #ffffff;
+      --gray-2: #bdbdbd;
+      --safe: 48px;
+      --radius: 28px;
+      --font: "Inter", -apple-system, system-ui, sans-serif;
+      --grad: linear-gradient(100deg, #ff6a00 0%, #ff2d92 52%, #8b5cf6 100%);
     }
-
     html, body {
-      margin: 0;
-      padding: 0;
-      width: 100vw;
-      height: 100vh;
-      overflow: hidden;
-      background: var(--ink);
+      margin: 0; padding: 0;
+      width: 100vw; height: 100vh;
+      overflow: hidden; background: var(--bg);
     }
-
     .stage {
       position: relative;
-      width: 100vw;
-      height: 100vh;
-      overflow: hidden;
-      background: var(--ink);
+      width: 100vw; height: 100vh;
+      overflow: hidden; background: var(--bg);
+      font-family: var(--font);
     }
 
-    /* ====================================================================
-       ZONE 1 — BRAND LOCKUP (top-right) — shared with carousel-slide
-       ==================================================================== */
-    .lockup {
-      position: absolute;
-      top: 44px;
-      right: 52px;
-      z-index: 6;
-      display: flex;
-      align-items: center;
-      gap: 16px;
-    }
-    .lockup .logo {
-      width: 64px;
-      height: 64px;
-      border-radius: 50%;
-      background: var(--paper);
-      display: flex;
-      align-items: center;
-      justify-content: center;
-      overflow: hidden;
+    .mark {
       flex: 0 0 auto;
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
+      border-radius: 50%;
+      background: var(--grad);
+      display: flex; align-items: center; justify-content: center;
     }
-    .lockup .logo img { width: 78%; height: 78%; object-fit: contain; }
-    .lockup .logo .logo-text {
-      font-family: var(--font-name);
-      font-weight: 700;
-      font-size: 17px;
-      line-height: 0.82;
-      color: var(--accent);
-      text-align: center;
-      letter-spacing: -0.01em;
+    .mark .inner {
+      border-radius: 50%;
+      background: var(--bg);
+      display: flex; align-items: center; justify-content: center;
     }
-    .lockup .meta { display: flex; flex-direction: column; gap: 2px; }
-    .lockup .name-row { display: flex; align-items: center; gap: 8px; }
-    .lockup .name {
-      font-family: var(--font-name);
-      font-weight: 700;
-      font-size: 30px;
-      line-height: 1;
-      color: var(--paper);
-      letter-spacing: -0.01em;
+    .mark svg { display: block; }
+    .mark svg rect { fill: var(--white); }
+
+    .header {
+      position: absolute;
+      top: var(--safe); left: var(--safe);
+      z-index: 6;
+      display: flex; align-items: center; gap: 16px;
     }
-    .lockup .verified { width: 25px; height: 25px; flex: 0 0 auto; display: none; }
-    .lockup .handle {
-      font-family: var(--font-body);
-      font-weight: 500;
-      font-size: 23px;
-      line-height: 1;
-      color: var(--muted);
+    .header .mark { width: 56px; height: 56px; }
+    .header .mark .inner { width: 49px; height: 49px; }
+    .header .wordmark {
+      font-weight: 600; font-size: 30px;
+      letter-spacing: -0.01em; color: var(--white);
     }
 
-    /* ====================================================================
-       ZONE 2 — SCREENSHOT (shown whole, centered, rounded corners hug it)
-       ==================================================================== */
     .frame {
       position: absolute;
-      top: 132px;          /* clears the lockup band */
-      left: 36px;
-      right: 36px;
-      bottom: 36px;
+      top: 132px; left: var(--safe); right: var(--safe); bottom: 128px;
       z-index: 3;
-      display: flex;
-      align-items: center;
-      justify-content: center;
+      display: flex; flex-direction: column;
     }
-    .frame img,
-    .frame video {
-      display: block;
+    .media-wrap {
+      flex: 1 1 auto;
+      min-height: 320px;
+      position: relative;
+      display: flex; align-items: center; justify-content: center;
+    }
+    .media-wrap .media-fg {
       max-width: 100%;
       max-height: 100%;
-      width: auto;
-      height: auto;
-      border-radius: 26px;
-      box-shadow: 0 22px 60px rgba(0, 0, 0, 0.5);
+      width: auto; height: auto;
+      object-fit: contain;
+      border-radius: var(--radius);
     }
+
+    .text-block { flex: 0 0 auto; margin-top: 30px; }
+    .text-block:empty { display: none; }
+    .category {
+      font-weight: 700; font-size: 22px;
+      letter-spacing: 0.08em; text-transform: uppercase;
+      background: var(--grad);
+      -webkit-background-clip: text; background-clip: text;
+      -webkit-text-fill-color: transparent; color: transparent;
+      display: inline-block;
+    }
+    .category:empty { display: none; }
+    .accent-line {
+      width: 120px; height: 4px; border-radius: 999px;
+      background: var(--grad);
+      margin: 10px 0 22px;
+    }
+    .headline {
+      font-weight: 800; font-size: 76px;
+      line-height: 0.95; letter-spacing: -0.015em;
+      text-transform: uppercase; color: var(--white);
+      margin: 0;
+    }
+    .headline:empty { display: none; }
+    .support {
+      font-weight: 500; font-size: 28px;
+      line-height: 1.28; color: var(--gray-2);
+      margin: 16px 0 0;
+    }
+    .support:empty { display: none; }
+    .support p { margin: 0; }
+    .support p + p { margin-top: 0.1em; }
+
+    .footer {
+      position: absolute;
+      left: var(--safe); bottom: var(--safe);
+      z-index: 6;
+      display: flex; align-items: center; gap: 14px;
+    }
+    .footer .mark { width: 44px; height: 44px; }
+    .footer .mark .inner { width: 38px; height: 38px; }
+    .footer .name {
+      font-weight: 600; font-size: 27px;
+      letter-spacing: -0.01em; color: var(--white);
+    }
+    .page-pill {
+      position: absolute;
+      right: var(--safe); bottom: var(--safe);
+      z-index: 6;
+      display: inline-flex; align-items: center; justify-content: center;
+      min-width: 92px; height: 52px; padding: 0 22px;
+      border-radius: 999px; background: var(--grad);
+      font-weight: 700; font-size: 28px;
+      letter-spacing: 0.02em; color: var(--white);
+    }
+    .page-pill:empty { display: none; }
   </style>
 </head>
 <body>
@@ -153,39 +172,52 @@
     data-fps="30"
     data-duration="5"
   >
-    <!-- ZONE 1: brand lockup -->
-    <div class="lockup clip" id="lockup" data-start="0" data-duration="5" data-track-index="1">
-      <div class="logo" id="logo">
-        <img id="logo-img" src="logo.png" alt="" style="display:none" />
-        <span id="logo-text" class="logo-text">EVOLVING<br>AI</span>
+    <div class="header clip" id="header" data-start="0" data-duration="5" data-track-index="1">
+      <span class="mark"><span class="inner">
+        <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
+          <rect x="3"  y="3"  width="6" height="6" rx="1.6"/><rect x="11" y="3"  width="6" height="6" rx="1.6"/><rect x="19" y="3"  width="6" height="6" rx="1.6"/>
+          <rect x="3"  y="11" width="6" height="6" rx="1.6"/><rect x="11" y="11" width="6" height="6" rx="1.6"/><rect x="19" y="11" width="6" height="6" rx="1.6"/>
+          <rect x="3"  y="19" width="6" height="6" rx="1.6"/><rect x="11" y="19" width="6" height="6" rx="1.6"/><rect x="19" y="19" width="6" height="6" rx="1.6"/>
+        </svg>
+      </span></span>
+      <span class="wordmark" id="wordmark">BinaryFeed</span>
+    </div>
+
+    <div class="frame">
+      <div class="media-wrap" id="media-wrap">
+        <img id="media-img" class="media-fg clip" data-start="0" data-duration="5" data-track-index="0" src="cover_media.png" alt="" />
       </div>
-      <div class="meta">
-        <div class="name-row">
-          <span class="name" id="brand-name">Evolving AI</span>
-          <svg class="verified" id="verified" viewBox="0 0 24 24" aria-hidden="true">
-            <path fill="var(--verified)" d="M22.25 12c0-1.43-.78-2.67-1.94-3.34.27-.5.43-1.07.43-1.66 0-1.9-1.54-3.44-3.44-3.44-.59 0-1.16.16-1.66.43A3.83 3.83 0 0 0 12 1.75c-1.43 0-2.67.78-3.34 1.94-.5-.27-1.07-.43-1.66-.43-1.9 0-3.44 1.54-3.44 3.44 0 .59.16 1.16.43 1.66A3.83 3.83 0 0 0 1.75 12c0 1.43.78 2.67 1.94 3.34-.27.5-.43 1.07-.43 1.66 0 1.9 1.54 3.44 3.44 3.44.59 0 1.16-.16 1.66-.43A3.83 3.83 0 0 0 12 22.25c1.43 0 2.67-.78 3.34-1.94.5.27 1.07.43 1.66.43 1.9 0 3.44-1.54 3.44-3.44 0-.59-.16-1.16-.43-1.66A3.83 3.83 0 0 0 22.25 12z"/>
-            <path fill="#fff" d="M10.6 15.6 7.3 12.3l1.32-1.32 1.98 1.98 4.48-4.48 1.32 1.32z"/>
-          </svg>
-        </div>
-        <span class="handle" id="brand-handle">@evolving.ai</span>
+      <div class="text-block clip" id="text-block" data-start="0" data-duration="5" data-track-index="2">
+        <div class="category" id="category"></div>
+        <div class="accent-line" id="accent-line"></div>
+        <h2 class="headline" id="headline"></h2>
+        <div class="support" id="support"></div>
       </div>
     </div>
 
-    <!-- ZONE 2: the screenshot (the boot script injects <img> or <video> on track 0) -->
-    <div class="frame" id="frame">
-      <img id="media-img" class="clip" data-start="0" data-duration="5" data-track-index="0" src="cover_media.png" alt="" />
+    <div class="footer clip" id="footer" data-start="0" data-duration="5" data-track-index="3">
+      <span class="mark"><span class="inner">
+        <svg width="22" height="22" viewBox="0 0 28 28" aria-hidden="true">
+          <rect x="3"  y="3"  width="6" height="6" rx="1.6"/><rect x="11" y="3"  width="6" height="6" rx="1.6"/><rect x="19" y="3"  width="6" height="6" rx="1.6"/>
+          <rect x="3"  y="11" width="6" height="6" rx="1.6"/><rect x="11" y="11" width="6" height="6" rx="1.6"/><rect x="19" y="11" width="6" height="6" rx="1.6"/>
+          <rect x="3"  y="19" width="6" height="6" rx="1.6"/><rect x="11" y="19" width="6" height="6" rx="1.6"/><rect x="19" y="19" width="6" height="6" rx="1.6"/>
+        </svg>
+      </span></span>
+      <span class="name" id="footer-name">BinaryFeed</span>
     </div>
+    <div class="page-pill clip" id="page-pill" data-start="0" data-duration="5" data-track-index="4"></div>
 
     <script id="post-data" type="application/json">
 {
-  "brand": {
-    "name": "Evolving AI",
-    "handle": "@evolving.ai",
-    "verified": true,
-    "accent_color": "#2e7d5b",
-    "logo": null
+  "brand": { "name": "BinaryFeed" },
+  "screenshot": {
+    "category": "REDDIT DISCUSSION",
+    "heading": "REDDIT COMPARES FABLE 5 TO OPUS 4.8",
+    "body": "Real user experiences and honest takes from the community.",
+    "page_index": 1
   },
-  "assets": { "media": "cover_media.png", "media_is_video": false, "logo": null },
+  "total_slides": 6,
+  "assets": { "media": "cover_media.png", "media_is_video": false },
   "render": { "width": 1080, "height": 1080, "fps": 30, "duration_sec": 5 }
 }
     </script>
@@ -197,55 +229,89 @@
     // ====================================================================
     const POST = JSON.parse(document.getElementById("post-data").textContent);
     const brand = POST.brand || {};
+    const sc = POST.screenshot || POST.slide || {};
     const assets = POST.assets || {};
     const D = (POST.render && POST.render.duration_sec) || 5;
+    const H = (POST.render && POST.render.height) || 1080;
 
-    document.documentElement.style.setProperty("--accent", brand.accent_color || "#2e7d5b");
-
-    // ---- media: swap the default <img> for a <video> when media is a video ----
+    // ---- media: swap <img> for <video> when the media is a video ----
     const isVideo = !!assets.media_is_video;
     const imgEl = document.getElementById("media-img");
+    const mediaSrc = assets.media || (isVideo ? "cover_media.mp4" : "cover_media.png");
     if (isVideo) {
-      const frame = document.getElementById("frame");
+      const wrap = document.getElementById("media-wrap");
       const vid = document.createElement("video");
       vid.id = "media-video";
-      vid.className = "clip";
+      vid.className = "media-fg clip";
       vid.setAttribute("data-start", "0");
       vid.setAttribute("data-duration", String(D));
       vid.setAttribute("data-track-index", "0");
-      vid.muted = true;
-      vid.playsInline = true;
-      vid.src = assets.media || "cover_media.mp4";
-      imgEl.remove();            // free track 0 for the video clip
-      frame.appendChild(vid);
+      vid.muted = true; vid.playsInline = true; vid.src = mediaSrc;
+      imgEl.remove();
+      wrap.appendChild(vid);
     } else {
-      imgEl.src = assets.media || "cover_media.png";
+      imgEl.src = mediaSrc;
     }
 
-    // ---- lockup: logo (image or wordmark), name, verified, handle ----
-    const logoSrc = assets.logo || brand.logo;
-    if (logoSrc) {
-      const li = document.getElementById("logo-img");
-      li.src = logoSrc; li.style.display = "block";
-      document.getElementById("logo-text").style.display = "none";
-    } else {
-      const toks = String(brand.name || "EVOLVING AI").trim().toUpperCase().split(/\s+/);
-      const top = toks[0] || ""; const bot = toks.slice(1).join(" ");
-      document.getElementById("logo-text").innerHTML = bot ? `${top}<br>${bot}` : top;
-    }
-    document.getElementById("brand-name").textContent = brand.name || "Evolving AI";
-    document.getElementById("brand-handle").textContent = brand.handle || "";
-    if (!brand.handle) document.getElementById("brand-handle").style.display = "none";
-    if (brand.verified) document.getElementById("verified").style.display = "block";
+    const name = brand.name || "BinaryFeed";
+    document.getElementById("wordmark").textContent = name;
+    document.getElementById("footer-name").textContent = name;
 
-    // sync clip durations to the render duration
+    const catEl = document.getElementById("category");
+    const cat = (sc.category == null ? "" : String(sc.category)).trim().toUpperCase();
+    catEl.textContent = cat;
+    if (!cat) document.getElementById("accent-line").style.display = "none";
+
+    const headlineEl = document.getElementById("headline");
+    headlineEl.textContent = (sc.heading == null ? "" : String(sc.heading)).trim().toUpperCase();
+
+    let paras = sc.body;
+    if (typeof paras === "string") paras = paras.split(/\n\s*\n/);
+    if (!Array.isArray(paras)) paras = paras == null ? [] : [String(paras)];
+    paras = paras.map(p => String(p).trim()).filter(Boolean);
+    const supportEl = document.getElementById("support");
+    for (const p of paras) {
+      const el = document.createElement("p");
+      el.textContent = p;
+      supportEl.appendChild(el);
+    }
+
+    const total = parseInt(POST.total_slides, 10) || 0;
+    const idx = parseInt(sc.page_index, 10) || 0;
+    const pillEl = document.getElementById("page-pill");
+    if (total > 0 && idx > 0) pillEl.textContent = `${idx} / ${total}`;
+
+    // ---- auto-fit: only when there's a headline; the screenshot card takes the
+    //      rest. If no text at all, the media-wrap fills the whole frame. ----
+    const textBlock = document.getElementById("text-block");
+    const hasText = !!(cat || headlineEl.textContent || paras.length);
+    if (hasText) {
+      const FRAME_TOP = 132, FRAME_BOTTOM = 128;
+      const FRAME_H = H - FRAME_TOP - FRAME_BOTTOM;
+      const MEDIA_MIN = Math.round(H * 0.42);
+      const GAP = 30;
+      const MAX_TEXT_H = FRAME_H - MEDIA_MIN - GAP;
+      const SIZES = [[76, 28], [68, 27], [60, 25], [54, 24], [48, 22], [42, 21]];
+      function fitText() {
+        for (const [hSize, sSize] of SIZES) {
+          headlineEl.style.fontSize = hSize + "px";
+          supportEl.style.fontSize = sSize + "px";
+          if (textBlock.scrollHeight <= MAX_TEXT_H) break;
+        }
+      }
+      fitText();
+      if (document.fonts && document.fonts.ready && document.fonts.ready.then) {
+        document.fonts.ready.then(fitText);
+      }
+    } else {
+      textBlock.style.display = "none";
+    }
+
     document.querySelectorAll(".clip").forEach(el => el.setAttribute("data-duration", String(D)));
     document.getElementById("stage").setAttribute("data-duration", String(D));
 
     // ====================================================================
-    // 2. TIMELINE — the screenshot is frozen by design, so the registered
-    //    timeline is intentionally empty. The framework still drives <video>
-    //    playback from the data attributes when the media is a video.
+    // 2. TIMELINE — frozen. Empty timeline; framework drives <video> playback.
     // ====================================================================
     const tl = gsap.timeline({ paused: true });
     window.__timelines = window.__timelines || {};

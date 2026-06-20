@@ -2,11 +2,11 @@ name: carousel-screenshot
 kind: carousel
 orchestrator: make_carousel.py
 carousel_kind: screenshot
-ratios: [square, portrait, vertical]
+ratios: [portrait, square, vertical]
 fits:
   media: [image, video]
   text_length: [short, medium, long]
-  best_for: "present a tweet/article/post screenshot as-is, framed and branded"
+  best_for: "BinaryFeed screenshot slide — present a tweet/Reddit/article screenshot whole, framed + branded with category + headline"
 inputs:
   needs_media: true
   needs_tts: false
