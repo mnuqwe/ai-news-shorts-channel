@@ -152,7 +152,7 @@ export ANTHROPIC_API_KEY="sk-ant-..."
 
 ### Troubleshooting
 
-- **macOS Keychain popup** (Chrome Safe Storage): yt-dlp tries Chrome cookies for Reddit auth. Click "Always Allow" once, or log into Reddit on Safari (tried first, no Keychain prompt).
+- **macOS Keychain popup** (Chrome Safe Storage): avoided by design. yt-dlp pulls Reddit cookies from **Safari, then Firefox, then none — Chrome is deliberately skipped** because decrypting its cookie store triggers the Keychain prompt (`scripts/fetch_reddit.py`; verify with `scripts/probe_video_cookies.py`). If a video still won't download, log into Reddit in Safari or Firefox.
 - **`0C 0V` on all posts**: Playwright/Chromium not installed — run `playwright install chromium`.
 - **`make_carousel.py exited 2`**: Usually means no media was downloaded. Check that the post has an image and Playwright can reach it.
 - **Template ranking says "rule-of-thumb"**: No `ANTHROPIC_API_KEY` set. Still functional, just uses heuristic scores instead of Claude.
@@ -241,7 +241,8 @@ Or in Claude Code: `/ingest-today` (runs the script + summarizes top candidates)
 ## Reference
 
 - Templates (all 8, with YAML): [`renderer/templates/TEMPLATES.md`](renderer/templates/TEMPLATES.md)
-- Architecture: [`docs/architecture/architecture.md`](docs/architecture/architecture.md)
+- **Architecture (as-built, authoritative):** [`docs/architecture/AS-BUILT.md`](docs/architecture/AS-BUILT.md) — the live Autopilot TUI pipeline, engine core, render core, and a live-vs-legacy map of every script.
+- Architecture (original 2026-06-06 design, superseded): [`docs/architecture/architecture.md`](docs/architecture/architecture.md)
 - Brand voice (Layer 3 source of truth): [`voice/voice.md`](voice/voice.md)
 - Per-layer specs: [`docs/layers/`](docs/layers/)
 - Build plan: [`docs/operations/build-plan-by-layer.md`](docs/operations/build-plan-by-layer.md)

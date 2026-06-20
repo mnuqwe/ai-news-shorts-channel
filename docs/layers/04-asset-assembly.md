@@ -1,6 +1,8 @@
 # Asset Assembly (Video) Layer
 > Layer: 04-asset-assembly | Project: ai-news-shorts | Last updated: 2026-06-06
 
+> ⚠️ **Renderer changed: HyperFrames, not Remotion; Kokoro, not ElevenLabs.** The as-built render stack is **HyperFrames** (HTML + GSAP → headless-Chrome MP4, `npx hyperframes render --gpu`) + **Kokoro-82M** TTS (local) + **faster-whisper** captions + **ffmpeg**, driven by `scripts/render_helpers.py` (shared core), the `scripts/make_*.py` CLIs, and `scripts/render_post.py`. There is no `pipeline.py` and no Remotion/React/ElevenLabs code. Output is **two families** (4 vertical-video templates + 4 carousel templates), not a single reel. The Remotion + ElevenLabs material below is preserved as original rationale. See [`../architecture/AS-BUILT.md`](../architecture/AS-BUILT.md) §8–§9, [`../../renderer/templates/TEMPLATES.md`](../../renderer/templates/TEMPLATES.md), and `_research/heygen-hyperframes-vs-remotion-2026.md`.
+
 ## Purpose
 
 The Asset Assembly layer is the production stage that turns the upstream artifacts — a ranked AI-news item, a short LLM-drafted script, a screenshot of a source X post or blog, a voiceover (or on-screen commentary), captions, and a music bed — into a single publish-ready 9:16 MP4 file deposited into the manual-posting queue.

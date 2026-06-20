@@ -9,15 +9,26 @@
 
 ## 1. Project status
 
-**Current phase: BUILDING.** Layers 1–5 are implemented; manual posting + analytics feedback (Layer 6) is the remaining work.
+> 📌 **The build diverged from the design below. For what actually runs, read [`architecture/AS-BUILT.md`](architecture/AS-BUILT.md)** — the authoritative as-built architecture (local Textual Autopilot TUI over HyperFrames + Kokoro, scraping Reddit with Playwright, $0/mo). The layer specs and `architecture/architecture.md` in this folder are the **original 2026-06-06 design** (VPS + Notion + n8n + RSSHub + Remotion + ElevenLabs) and now carry banners pointing to the live code. Keep them for design rationale; trust `AS-BUILT.md` for the system.
 
-| Status | Marker |
+**Current phase: SHIPPING (live pipeline).** The primary live path is the **Autopilot TUI** (`scripts/autopilot.py`); the original 6-layer batch pipeline is **legacy / one-shot**. Manual posting + analytics feedback (Layer 6) remains deferred design-only work.
+
+### Live vs legacy / design-only — at a glance
+
+| Status | What |
+|---|---|
+| ✅ **live (primary)** | Autopilot TUI (`scripts/autopilot.py` → `scripts/tui/` → `scripts/pipeline/engine.py`); standalone media CLIs (`scripts/make_*.py`); the live LLM layer (`relevance.py`/`ranking.py`/`grouping.py`, gated by `channel.yaml`); the HyperFrames render core (`render_helpers.py`) |
+| ⚠️ **partial** | `scripts/render_post.py` (`script.json → final.mp4` works, but its `posts/` inputs come only from the doc-only `/draft-top-3`) |
+| 🗄️ **legacy / one-shot** | `scripts/ingest.py` + `scripts/prefilter.py` (ran once 2026-06-06); the `docs/claude-commands/*.md` slash-command docs (not installed) |
+| ❌ **never built** | Notion, Telegram, Cloudflare R2, n8n, MiniLM, ElevenLabs, Remotion, `feedback_loop.py`, the Hetzner VPS (RSSHub+Redis in `infra/` run only to back the legacy ingester) |
+
+| Stage | Marker |
 |---|---|
 | Idea | ✓ done |
 | Research | ✓ done — anchor report + 6 layer specs + 3 operations docs |
 | Planning | ✓ done — architecture + execution plan complete |
-| **Building** | **← we are here** — Layers 1–5 built (ingest, filter/rank, draft, assemble, audio) |
-| Shipping | manual posting in use; analytics feedback loop deferred |
+| Building | ✓ done — live pipeline built (Autopilot TUI, HyperFrames render, 8 templates, niche-relevance judge) |
+| **Shipping** | **← we are here** — TUI in use; manual posting; analytics feedback loop deferred |
 
 What's built (see the repo root [`README.md`](../README.md) for the live code map):
 
@@ -39,7 +50,8 @@ The full research, architecture, and 90-day execution plan below remain the desi
 - [`_research/00-anchor-digest.md`](_research/00-anchor-digest.md) — ground-truth digest of the anchor report; the "what's verified vs. UNVERIFIED" map for downstream agents.
 
 ### Architecture
-- [`architecture/architecture.md`](architecture/architecture.md) — TL;DR, big ASCII diagram of all 6 layers, stack archetypes (Frugal / Solid / Polished), 10 ADRs, explicit non-goals.
+- ⭐ [`architecture/AS-BUILT.md`](architecture/AS-BUILT.md) — **authoritative as-built architecture.** The live Autopilot TUI pipeline, the engine core, the live LLM layer, the HyperFrames render core + template contract, the two output families, on-disk layout, and an explicit live-vs-legacy map. **Start here.**
+- [`architecture/architecture.md`](architecture/architecture.md) — **original 2026-06-06 design (superseded).** TL;DR, big ASCII diagram of all 6 layers, stack archetypes (Frugal / Solid / Polished), 10 ADRs, explicit non-goals. Read for design rationale; the system diverged — see `AS-BUILT.md`.
 
 ### Layer specs (one file per layer)
 - [`layers/01-ingestion.md`](layers/01-ingestion.md) — Pull 30+ source feeds into one normalized stream. RSSHub + native RSS + Notion DB.

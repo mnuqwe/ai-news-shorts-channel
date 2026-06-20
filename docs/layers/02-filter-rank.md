@@ -1,6 +1,8 @@
 # Filter & Rank Layer
 > Layer: 02-filter-rank | Project: ai-news-shorts | Last updated: 2026-06-06
 
+> ⚠️ **Design-era spec — the as-built filter/rank looks different.** There is **no n8n, MiniLM, SQLite, or Claude Haiku ranker** in code. The live system uses two real mechanisms: (1) a **Claude Sonnet 4.5 niche-relevance judge** (`scripts/pipeline/relevance.py`, gated by `channel.yaml`) blended with engagement, and a **per-item template soft-rank** (`scripts/pipeline/ranking.py`); item selection is **manual multi-select** in the TUI. (2) The legacy deterministic prefilter (`scripts/prefilter.py`, token-Jaccard dedup, no embeddings) feeds the one-shot batch path. See [`../architecture/AS-BUILT.md`](../architecture/AS-BUILT.md) §7.
+
 > **LLM choice — Claude Code subscription instead of API.** The user has a paid Claude Code subscription. The "Claude Haiku via Anthropic API ~$1.50/mo" line below is **superseded** for the personal-project tier — run the ranking prompt as a Claude Code slash command (`/rank-today`) at $0 marginal LLM cost, with Sonnet quality (better than Haiku at this task). The prompt structure, JSON schema, and dedup logic in this doc are unchanged; only the invocation mechanism changes. See [`../operations/claude-code-as-llm.md`](../operations/claude-code-as-llm.md). The Haiku-via-API path remains the **fallback** for unattended/cron operation.
 
 ## Purpose

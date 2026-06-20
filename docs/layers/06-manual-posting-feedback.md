@@ -1,6 +1,8 @@
 # Manual Posting & Feedback Layer
 > Layer: 06-manual-posting-feedback | Project: ai-news-shorts | Last updated: 2026-06-06
 
+> ⚠️ **Design-only / deferred — none of this is built.** There is **no Notion queue, no Telegram digest, no Cloudflare R2, no weekly cron, and no `feedback_loop.py`** in the repo. As built, the "human surface" is the **Autopilot TUI Results screen** plus the local `output/autopilot/<id>/` directories; the operator opens the rendered file and posts manually. The analytics feedback loop described below is future work. See [`../architecture/AS-BUILT.md`](../architecture/AS-BUILT.md) §2 (the "unused / never built" row).
+
 ## Purpose
 
 This layer is the **human-in-the-loop seam** where a fully automated authoring pipeline hands a publish-ready asset to a single human (the operator) who pastes it into Instagram Reels and YouTube Shorts on a phone, then closes the loop by feeding analytics back into the ranker and prompt few-shot store.

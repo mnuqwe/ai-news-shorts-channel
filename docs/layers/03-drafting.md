@@ -1,6 +1,8 @@
 # Content Drafting Layer
 > Layer: 03-drafting | Project: ai-news-shorts | Last updated: 2026-06-06
 
+> ⚠️ **Design-era spec — partially superseded.** The live drafter is `scripts/auto_draft.py` (`draft_from_topic`), which loads `prompts/make-video-draft.system.md`, inlines `voice/voice.md`, and forces a single `emit_video_draft` tool call (Sonnet 4.5, API → `claude` CLI fallback). **There is no separate Haiku judge model, no prompt caching, and no `src/drafting/client.py`.** The `/draft-top-3` slash-command path below is a prompt doc, not installed code. The `voice/voice.md` voice contract is still the editorial source of truth. See [`../architecture/AS-BUILT.md`](../architecture/AS-BUILT.md) §8.1.
+
 > **LLM choice — Claude Code subscription instead of API.** The user has a paid Claude Code subscription. The "Claude Sonnet 4.5 via Anthropic API ~$5–10/mo" recommendation in this doc is **superseded** for the personal-project tier — run the drafting prompt as a Claude Code slash command (`/draft-top-3`) using the same Sonnet model at **$0 marginal LLM cost**. The voice doc, few-shot examples, JSON output schema, and judge-gate logic are unchanged; the prompt-caching benefit is replaced by Claude Code's session context, and the judge-gate runs as a follow-up message in the same session rather than a second API call. See [`../operations/claude-code-as-llm.md`](../operations/claude-code-as-llm.md). The API path remains as the **paid fallback** for unattended overnight runs.
 
 ## Purpose

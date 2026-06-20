@@ -1,5 +1,7 @@
 # Tool Decision Matrix — AI News Shorts (Solo, Cost-Optimized, Manual Posting)
 
+> ⚠️ **The final tool picks diverged from this matrix's "primary" recommendations.** As built: **HyperFrames** (not Remotion), **Kokoro-82M** (not ElevenLabs), **local files** (not Notion), **Reddit/Playwright scrape** (not RSSHub/n8n), and the **`claude` CLI / Claude Code subscription** (not the Anthropic API as primary). Read this matrix as the original decision space; read [`../architecture/AS-BUILT.md`](../architecture/AS-BUILT.md) §14 for the as-built picks.
+
 > Canonical reference. Built from `layers/01–06` plus the 2026-06-06 anchor research report.
 > Last updated: 2026-06-06. Re-verify SaaS pricing claims marked **UNVERIFIED** before commit.
 

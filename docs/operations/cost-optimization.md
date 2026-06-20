@@ -1,5 +1,7 @@
 # Cost Optimization — AI News Shorts (Unified)
 
+> ⚠️ **As built, recurring cost is $0/month.** This doc budgets ElevenLabs + a Haiku ranker + a Hetzner VPS (~$11–22/mo "Solid Solo"). None of those exist in the build: TTS is local **Kokoro-82M**, LLM is the **Claude Code subscription** (or local fallbacks), rendering is local **HyperFrames**, and there is **no VPS** — everything runs on the operator's Mac. Treat the tier ladder below as a *future-scaling* reference only. See [`../architecture/AS-BUILT.md`](../architecture/AS-BUILT.md) §1.
+
 > Owner: Cost optimization lead | Project: ai-news-shorts | Last updated: 2026-06-06
 > Scope: Cross-layer cost synthesis. Pulls from `00-anchor-digest`, `layers/01-ingestion.md`, `02-filter-rank.md`, `03-drafting.md`, `04-asset-assembly.md`, `05-music-audio.md`, `06-manual-posting-feedback.md`.
 

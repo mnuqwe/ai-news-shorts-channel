@@ -1,6 +1,8 @@
 # Music & Audio Layer
 > Layer: 05-music-audio | Project: ai-news-shorts | Last updated: 2026-06-06
 
+> ⚠️ **As-built differs from this spec.** The music library is currently **empty** (all `assets/music/<mood>/` folders hold only `.gitkeep`; `license.json` has one `PLACEHOLDER` row), so `pick_music()` returns `None` and animated carousel covers auto-downgrade to static. Live mixing is `render_helpers.mix_audio` — loudnorm **−16 LUFS voiceover / −22 LUFS music** with sidechain ducking, output **MP3** (not `select_music.py`/`final_audio.wav`). The license gate is **warn-only** in the live path; `scripts/audio_helpers.py` (which documents a strict `commercial_use_ok` hard-stop) is **dead code** for rendering and even keys on the wrong field (`'filename'` vs the real `'file'`). See [`../architecture/AS-BUILT.md`](../architecture/AS-BUILT.md) §8.2 and §13.
+
 ## Purpose
 
 This layer provides the **non-voice audio bed** for every short — primarily background music, secondarily sound effects (SFX) and audio post-processing (loudness normalization + ducking). Its job is to make a 30–60 second tweet-screenshot+voiceover short feel like a piece of produced media instead of a dry slideshow, **without ever causing a Content ID claim, a YouTube Partner Program (YPP) demonetization, or an Instagram copyright strike.**

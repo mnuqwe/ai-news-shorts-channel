@@ -24,23 +24,16 @@
 - **Storage:** Local JSON-Lines (`data/raw/`) committed to git. Notion DB sync deferred to v2.
 - **Schedule:** Manual `/ingest-today` slash command at start of morning ritual. `launchd` plist deferred.
 
-## Layer 4 tool — UNDECIDED (deliberate)
+## Layer 4 tool — DECIDED: HyperFrames
 
-Layer 4 (asset assembly) tool selection is intentionally deferred. Candidates:
+**Chosen: HyperFrames (HTML + GSAP → headless-Chrome render) + Kokoro-82M TTS + faster-whisper captions + ffmpeg.** Fully local, $0 marginal, composition lives in git as plain HTML.
 
-- **Remotion + Kokoro TTS + faster-whisper + ffmpeg** — fully local, $0 marginal, max control. Default mental model for cost reasoning.
-- **HeyGen Hyperframes** — paid SaaS avatar pipeline. Lower friction, higher per-video cost.
-- **Bannerbear** — paid templated image/video API. Image-first, may not need TTS.
-- **Mix** — e.g., Remotion for talking-head, Bannerbear for chart_callout.
+Rationale: HyperFrames keeps each template as a self-contained `index.html` with a paused GSAP timeline that the renderer seeks frame-by-frame — easier to author/iterate than a Remotion/React project, and (unlike templated-SaaS like Submagic/Creatomate) it sidesteps the YouTube "AI-template" Inauthentic-Content collision. Earlier candidates (HeyGen Hyperframes SaaS, Bannerbear) were rejected for recurring cost / lower control. See [`renderer/templates/TEMPLATES.md`](renderer/templates/TEMPLATES.md), [`docs/architecture/AS-BUILT.md`](docs/architecture/AS-BUILT.md), and `docs/_research/heygen-hyperframes-vs-remotion-2026.md`.
 
-To preserve this optionality, the [`schemas/script.schema.json`](schemas/script.schema.json) contract is **tool-agnostic**:
-
-- No file paths in script.json (the one URL field, `screenshot_subject`, is a *subject* — Layer 4 resolves it to a real asset).
-- No vendor-specific track ids, voice ids, composition props, or template ids.
-- `music_mood`, `suggested_format`, and `b_roll_suggestions[]` are *abstract hints* — every backend can either consume or ignore them.
-
-When Layer 4 is picked, that decision lands here with the rationale.
+The render core (`scripts/render_helpers.py`) is shared by `render_post.py` and the standalone `make_*.py` CLIs. The original tool-agnostic `script.json` contract still holds (no file paths, no vendor ids; `music_mood`/`suggested_format` are abstract hints), so a future renderer swap stays a localized change.
 
 ## Last updated
+
+2026-06-20 — Resolved the Layer-4 UNDECIDED block: **HyperFrames + Kokoro + faster-whisper + ffmpeg** is the as-built render stack. Added [`docs/architecture/AS-BUILT.md`](docs/architecture/AS-BUILT.md) as the authoritative architecture doc and bannered the original design docs as superseded.
 
 2026-06-07 — Layer 3 schemas + scaffolding (script.schema.json, source-meta.schema.json, ranking-meta.schema.json, posts/_TEMPLATE/, scripts/post_helpers.py). Layer 4 tool intentionally deferred.

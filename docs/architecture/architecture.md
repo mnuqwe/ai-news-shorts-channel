@@ -1,5 +1,8 @@
 # AI News Shorts — System Architecture
 
+> ⚠️ **SUPERSEDED DESIGN (2026-06-06) — read [`AS-BUILT.md`](AS-BUILT.md) for what actually runs.**
+> This file describes the *original* design: a 6-layer, VPS-hosted, Notion-backed, **n8n + RSSHub + Remotion + ElevenLabs + Telegram + Cloudflare R2** system at ~$11–22/mo. **None of those services have code in this repo.** The build diverged substantially: the as-built system is a **local Textual Autopilot TUI** over **HyperFrames + Kokoro-82M**, scraping Reddit with Playwright, at **$0/mo recurring** — see [`AS-BUILT.md`](AS-BUILT.md). This document is preserved for its **design rationale and the 10 ADRs in §7** (still worth reading — especially ADR-007, mandatory original commentary). For the divergence map, see `AS-BUILT.md` §14.
+
 > Project: ai-news-shorts | Document: architecture/architecture.md | Last updated: 2026-06-06
 > Anchor: `/Users/mnuqwe/Desktop/workspace-hub/personal/ai-news-short-form-automation-2026-06-06.md`
 > Layer specs: `layers/01-…/06-…`. Operations: `operations/cost-optimization.md`, `tool-decision-matrix.md`, `legal-policy-hardening.md`.

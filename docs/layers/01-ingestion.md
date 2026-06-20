@@ -1,6 +1,8 @@
 # Ingestion Layer
 > Layer: 01-ingestion | Project: ai-news-shorts | Last updated: 2026-06-06
 
+> ⚠️ **Design-era spec — superseded by the live path.** This describes the legacy batch ingester (`scripts/ingest.py` + `sources.yaml` + RSSHub), which ran end-to-end **once** (2026-06-06) and is no longer the live entry point. The live pipeline discovers candidates by **scraping Reddit `/hot/` with headless Playwright + pasted URLs + reading the newest `data/raw/*.jsonl` read-only** — see `scripts/pipeline/sources.py` and [`../architecture/AS-BUILT.md`](../architecture/AS-BUILT.md) §6. The 30-feed/RSSHub/X-abstraction material below applies only to the legacy `ingest.py`.
+
 ## Purpose
 
 Pull raw AI-news items from 30+ heterogeneous sources (X/Twitter accounts, company blogs, arXiv, Hugging Face, Reddit, newsletters, podcasts, YouTube channels, GitHub trending, Product Hunt, Hacker News) into a single normalized stream that the downstream filter / rank / draft / render layers can consume without caring where an item came from.
