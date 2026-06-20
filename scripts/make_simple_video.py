@@ -59,7 +59,6 @@ from render_helpers import (
     render_video,
     mux_final,
     extract_thumbnail,
-    stage_background,
 )
 
 TEMPLATES_DIR = RENDERER_DIR / "templates"
@@ -143,9 +142,6 @@ def stage_composition(
 
     target_index = work_dir / "index.html"
     target_index.write_text(template_html.read_text(encoding="utf-8"), encoding="utf-8")
-
-    # shared dark texture behind the page (templates fall back to flat colour if absent)
-    stage_background(work_dir)
 
     # Copy screenshot
     shutil.copyfile(screenshot_path, work_dir / "source_screenshot.png")

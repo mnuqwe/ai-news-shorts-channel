@@ -61,7 +61,6 @@ from render_helpers import (
     render_video,
     mux_final,
     extract_thumbnail,
-    stage_background,
 )
 from post_helpers import make_slug
 from auto_draft import draft_from_topic
@@ -291,9 +290,6 @@ def stage_composition(
     work_dir.mkdir(parents=True, exist_ok=True)
     target_index = work_dir / "index.html"
     target_index.write_text(template_html.read_text(encoding="utf-8"), encoding="utf-8")
-
-    # shared dark texture behind the page (templates fall back to flat colour if absent)
-    stage_background(work_dir)
 
     # Copy assets
     target_screenshot = work_dir / "source_screenshot.png"

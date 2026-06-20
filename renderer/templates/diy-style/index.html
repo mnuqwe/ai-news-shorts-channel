@@ -61,9 +61,7 @@
       width: 1080px;
       height: 1920px;
       overflow: hidden;
-      /* dark wall texture over the base colour; falls back to flat if the
-         bg-texture.jpg asset was not staged beside index.html */
-      background: #0a0f1a url("bg-texture.jpg") center / cover no-repeat;
+      background: #0a0f1a;
       color: #fff;
       font-family: "Inter", system-ui, sans-serif;
       -webkit-font-smoothing: antialiased;
@@ -80,10 +78,7 @@
       inset: 0;
       width: 1080px;
       height: 1920px;
-      /* dark wall texture under the colour gradient (gradient kept at reduced
-         strength so the wall shows through); flat gradient if asset absent */
-      background: linear-gradient(165deg, rgba(10,15,26,0.82) 0%, rgba(26,10,46,0.82) 100%),
-                  #0a0f1a url("bg-texture.jpg") center / cover no-repeat;
+      background: linear-gradient(165deg, #0a0f1a 0%, #1a0a2e 100%);
       overflow: hidden;
       z-index: 0;
     }
