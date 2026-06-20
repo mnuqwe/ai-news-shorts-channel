@@ -25,6 +25,27 @@ from typing import Any
 REPO_ROOT = Path(__file__).resolve().parent.parent
 RENDERER_DIR = REPO_ROOT / "renderer"
 
+# Shared dark wall texture used as the page background across every template.
+# Templates reference it as a relative "bg-texture.jpg" beside their index.html
+# and fall back to a flat colour in CSS if it is absent, so staging is best-effort.
+BG_TEXTURE = REPO_ROOT / "assets" / "backgrounds" / "dark-texture.jpg"
+BG_TEXTURE_FILENAME = "bg-texture.jpg"
+
+
+def stage_background(work_dir: Path) -> bool:
+    """Copy the shared background texture into a render work dir as
+    bg-texture.jpg so templates can reference it relative to index.html.
+    Best-effort: returns False (templates fall back to flat colour) if the
+    asset is missing or the copy fails."""
+    import shutil
+    try:
+        if BG_TEXTURE.exists():
+            shutil.copyfile(BG_TEXTURE, work_dir / BG_TEXTURE_FILENAME)
+            return True
+    except OSError:
+        pass
+    return False
+
 # Output spec
 VIDEO_WIDTH = 1080
 VIDEO_HEIGHT = 1920
