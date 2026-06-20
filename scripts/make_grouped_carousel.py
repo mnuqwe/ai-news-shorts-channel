@@ -42,6 +42,7 @@ From a YAML manifest (cleaner for many slides):
     slides:
       - media: a.mp4
         title: "Minecraft, from scratch"      # short bold heading
+        fit: auto                              # crop | blur | auto (default auto)
         body:                                  # 2-3 supporting sentences (optional)
           - "An entire voxel world built in a weekend."
           - "Terrain, mobs, and crafting, all hand-coded."

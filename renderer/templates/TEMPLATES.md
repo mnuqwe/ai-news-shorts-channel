@@ -122,6 +122,7 @@ Instagram carousel **inner slide** — the swipeable content pages that follow t
 - **Heading** — a short, bold display-font lead line (`slide.heading`). Optional; omit it for body-only slides. Hidden automatically when empty.
 - **Body copy** — 0–N lighter, slightly-muted sentences (`slide.body`) describing the slide beneath the heading. Heading + body auto-shrink together only if long enough to crowd the media card.
 - **Media card** — rounded-corner image/video, fills the remaining space below the text (flex layout — it can never overlap the copy)
+- **Fit** (`slide.fit`) — how the media fills the card: `crop` (fill edge-to-edge, cut overflow), `blur` (whole frame sharp over a blurred fill), or `auto` (default — crop near-square clips, blur-fill portrait/landscape). No flat letterbox bars in any mode.
 
 A slide needs **at least one** of `heading` or `body`. The intended shape is a short heading plus 2–3 sentences; a heading alone or body alone is also valid.
 
@@ -147,6 +148,7 @@ brand:
   logo: ./logo.png               # optional circular badge; omitted → wordmark
 slide:
   heading: "Sci-Hub, reborn"     # short, bold lead line above the body (optional)
+  fit: auto                      # crop | blur | auto (default auto — crop near-square, blur-fill the rest)
   body:                          # 2-3 sentences: array of paragraphs, OR one string with blank-line breaks
     - "Her name is Alexandra Elbakyan, and the site is Sci-Hub."
     - "The new AI is called Sci-Bot, and it is still mostly unknown outside academic circles."
@@ -399,6 +401,7 @@ platform: both
 | `cover.hook` | make_carousel (cover) | Bottom hook text |
 | `slide.heading` | make_carousel (slide) | Short bold lead line above the body (optional; hidden when empty) |
 | `slide.body` | make_carousel (slide) | Supporting sentences beneath the heading (array, or one string with blank-line breaks) |
+| `slide.fit` | make_carousel (slide) | Media fit: `crop` \| `blur` \| `auto` (default auto — crop near-square, blur-fill the rest) |
 | `branding.channel_handle` | make_simple_video | @handle in lockup/watermark |
 | `branding.accent_color` | make_simple_video (tweet-frame) | Glow/accent color (hex) |
 | `branding.background` | make_simple_video (tweet-frame) | `aurora-dark \| spotlight \| grain-mesh \| solid-minimal` |
