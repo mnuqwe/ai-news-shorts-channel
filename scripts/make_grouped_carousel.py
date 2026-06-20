@@ -612,9 +612,22 @@ def _slides_from_manifest(cfg: dict[str, Any], base: Path) -> list[dict[str, Any
             "media": media,
             "title": entry.get("title") or media.stem.replace("_", " "),
             "body": _normalize_body(entry.get("body")),
+            "fit": _normalize_fit(entry.get("fit")),
             "duration": entry.get("duration"),
         })
     return slides
+
+
+def _normalize_fit(raw: Any) -> str:
+    """Coerce a slide's `fit:` field to one of {"crop","blur","auto"}.
+
+    Anything unrecognized (including None / non-string) → "auto" so the slide
+    auto-decides. Case-insensitive and whitespace-tolerant."""
+    if isinstance(raw, str):
+        val = raw.strip().lower()
+        if val in ("crop", "blur", "auto"):
+            return val
+    return "auto"
 
 
 def _normalize_body(raw: Any) -> list[str]:
@@ -644,7 +657,7 @@ def _slides_from_args(args: argparse.Namespace) -> list[dict[str, Any]]:
     slides: list[dict[str, Any]] = []
     for i, media in enumerate(media_paths):
         title = titles[i] if i < len(titles) else media.stem.replace("_", " ")
-        slides.append({"media": media, "title": title, "body": [], "duration": None})
+        slides.append({"media": media, "title": title, "body": [], "fit": "auto", "duration": None})
     return slides
 
 

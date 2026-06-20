@@ -64,3 +64,15 @@ def test_vertical_target_square_clip_blurs():
 def test_probe_dimensions_missing_file_returns_none():
     # ffprobe can't read a nonexistent file → (None, None), no exception.
     assert mgc._probe_dimensions(Path("/no/such/clip.mp4")) == (None, None)
+
+
+# ---- fit field normalization ----------------------------------------------
+def test_normalize_fit_values():
+    assert mgc._normalize_fit("crop") == "crop"
+    assert mgc._normalize_fit("blur") == "blur"
+    assert mgc._normalize_fit("auto") == "auto"
+    assert mgc._normalize_fit("CROP") == "crop"      # case-insensitive
+    assert mgc._normalize_fit(" blur ") == "blur"    # trimmed
+    assert mgc._normalize_fit(None) == "auto"        # missing → auto
+    assert mgc._normalize_fit("garbage") == "auto"   # invalid → auto
+    assert mgc._normalize_fit(123) == "auto"         # non-string → auto
