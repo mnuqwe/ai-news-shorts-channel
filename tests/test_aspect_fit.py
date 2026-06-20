@@ -76,3 +76,28 @@ def test_normalize_fit_values():
     assert mgc._normalize_fit(None) == "auto"        # missing → auto
     assert mgc._normalize_fit("garbage") == "auto"   # invalid → auto
     assert mgc._normalize_fit(123) == "auto"         # non-string → auto
+
+
+# ---- fast-path filtergraph branches ---------------------------------------
+def test_fast_filtergraph_crop_branch():
+    fg = mgc._slide_filtergraph(
+        mode="crop", page_bg="0x0a0a0b", card_bg="0x161619",
+        cw=1080, ch=1080, cx=20, cy=300, w=1040, h=760,
+        duration=10, chroma="0x00FF00",
+    )
+    assert "force_original_aspect_ratio=increase" in fg
+    assert "crop=1040:760" in fg
+    assert "gblur" not in fg          # crop has no blur layer
+    assert "split" not in fg
+
+
+def test_fast_filtergraph_blur_branch():
+    fg = mgc._slide_filtergraph(
+        mode="blur", page_bg="0x0a0a0b", card_bg="0x161619",
+        cw=1080, ch=1080, cx=20, cy=300, w=1040, h=760,
+        duration=10, chroma="0x00FF00",
+    )
+    assert "split=2" in fg
+    assert "gblur=sigma=24" in fg
+    assert "force_original_aspect_ratio=decrease" in fg   # sharp foreground
+    assert ":color=0x161619" not in fg                    # no flat-grey pad bars

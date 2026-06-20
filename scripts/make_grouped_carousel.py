@@ -349,34 +349,61 @@ def _detect_card_rect(plate: Path) -> tuple[int, int, int, int] | None:
         return None
 
 
+def _slide_filtergraph(*, mode: str, page_bg: str, card_bg: str,
+                       cw: int, ch: int, cx: int, cy: int, w: int, h: int,
+                       duration: int, chroma: str) -> str:
+    """Build the ffmpeg filtergraph that drops input [0:v] into the card rect of
+    plate [1:v] and keys the chroma out. `mode` picks how the clip fills the card:
+
+      crop → scale to fill the card and crop the overflow (no bars).
+      blur → sharp whole frame centered over a blurred, blown-up fill of itself.
+
+    Neither mode produces flat letterbox bars. `card_bg` is accepted for a stable
+    signature but unused now that no mode pads with a solid colour."""
+    if mode == "crop":
+        card = (
+            f"[0:v]scale={w}:{h}:force_original_aspect_ratio=increase,"
+            f"crop={w}:{h}[card];"
+        )
+    else:  # blur-fill
+        card = (
+            f"[0:v]split=2[vbg][vfg];"
+            f"[vbg]scale={w}:{h}:force_original_aspect_ratio=increase,"
+            f"crop={w}:{h},gblur=sigma=24[cardbg];"
+            f"[vfg]scale={w}:{h}:force_original_aspect_ratio=decrease[cardfg];"
+            f"[cardbg][cardfg]overlay=(W-w)/2:(H-h)/2[card];"
+        )
+    return (
+        # solid page background canvas at the target ratio
+        f"color=c={page_bg}:s={cw}x{ch}:d={duration}[bg];"
+        f"{card}"
+        # lay the card content onto the page bg at the card origin
+        f"[bg][card]overlay={cx}:{cy}[withcard];"
+        # key the green out of the plate so the title/lockup + rounded frame remain
+        f"[1:v]colorkey={chroma}:0.30:0.10[plate];"
+        # plate over the video → frozen overlay on top, rounded corners mask edges
+        f"[withcard][plate]overlay=0:0,format=yuv420p[outv]"
+    )
+
+
 def _composite_video_slide(*, video: Path, plate: Path, card: tuple[int, int, int, int],
                            duration: int, ratio: str, music: Path | None,
-                           out_path: Path) -> bool:
+                           mode: str, out_path: Path) -> bool:
     """ffmpeg: drop `video` into the card rect of `plate`, key out the green,
     and write a branded slide MP4. Returns success.
 
     The plate already carries the rounded card border + drop shadow over a solid
-    page background. We scale the video to "contain" inside the card (letterboxed
-    on the card's own bg colour), overlay it at the card origin, then lay the
-    green-keyed plate on top so the frozen title/lockup sit above the video.
-    Because the plate's green region is exactly the card interior, the keyed hole
-    reveals the video; the plate's rounded corners mask the video edges.
+    page background. The clip fills the card per `mode` (crop or blur-fill — never
+    flat letterbox bars), then the green-keyed plate is laid on top so the frozen
+    title/lockup sit above the video and the rounded corners mask the edges.
     """
     cw, ch = RATIO_DIMS.get(ratio, (1080, 1080))
     cx, cy, w, h = card
 
-    filtergraph = (
-        # solid page background canvas at the target ratio
-        f"color=c={PAGE_BG}:s={cw}x{ch}:d={duration}[bg];"
-        # scale the video to fit inside the card, pad to exact card size on card bg
-        f"[0:v]scale={w}:{h}:force_original_aspect_ratio=decrease,"
-        f"pad={w}:{h}:(ow-iw)/2:(oh-ih)/2:color={CARD_BG}[card];"
-        # lay the card content onto the page bg at the card origin
-        f"[bg][card]overlay={cx}:{cy}[withcard];"
-        # key the green out of the plate so the title/lockup + rounded frame remain
-        f"[1:v]colorkey={CHROMA_HEX}:0.30:0.10[plate];"
-        # plate over the video → frozen overlay on top, rounded corners mask edges
-        f"[withcard][plate]overlay=0:0,format=yuv420p[outv]"
+    filtergraph = _slide_filtergraph(
+        mode=mode, page_bg=PAGE_BG, card_bg=CARD_BG,
+        cw=cw, ch=ch, cx=cx, cy=cy, w=w, h=h,
+        duration=duration, chroma=CHROMA_HEX,
     )
 
     cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
@@ -422,6 +449,16 @@ def _render_one_slide(
     is_vid = _is_video(media)
     log.info("[slide %d/%d] %r (%ds) ← %s", index, total, slide_title, duration, media.name)
 
+    # Resolve how this slide's media fills the card (crop vs blur-fill). Probe the
+    # clip's pixel ratio; an explicit fit: overrides the auto decision.
+    slide_fit: str = slide.get("fit") or "auto"
+    target_w, target_h = RATIO_DIMS.get(ratio, (1080, 1080))
+    clip_w, clip_h = _probe_dimensions(media) if is_vid else (None, None)
+    fit_mode = decide_fit(
+        clip_w, clip_h, target_w, target_h,
+        override=None if slide_fit == "auto" else slide_fit,
+    )
+
     dest: Path | None = None
 
     # FAST PATH (video only): render the frozen overlay once, ffmpeg-composite.
@@ -435,7 +472,7 @@ def _render_one_slide(
             out_path = output_dir / f"slide_{index}.mp4"
             ok = _composite_video_slide(
                 video=media, plate=plate, card=card, duration=duration,
-                ratio=ratio, music=music, out_path=out_path,
+                ratio=ratio, music=music, mode=fit_mode, out_path=out_path,
             )
             if ok:
                 dest = out_path
