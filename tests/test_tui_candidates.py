@@ -78,6 +78,24 @@ def test_accepting_group_records_groupspec(monkeypatch):
                and g.title == "Pair" for g in app.run_state.groups)
 
 
+def test_confirm_group_overlap_replaces_prior(monkeypatch):
+    from scripts.tui.app import AutopilotApp
+    from scripts.tui.run_state import GroupSpec
+    app = AutopilotApp()
+    app.confirm_group("First", ["a", "b"])
+    app.confirm_group("Second", ["b", "c"])   # shares 'b' -> replaces First
+    titles = [g.title for g in app.run_state.groups]
+    assert titles == ["Second"]
+    assert app.run_state.groups[0].member_ids == ["b", "c"]
+
+
+def test_confirm_group_ignores_empty_members():
+    from scripts.tui.app import AutopilotApp
+    app = AutopilotApp()
+    app.confirm_group("Empty", [])
+    assert app.run_state.groups == []
+
+
 @pytest.mark.asyncio
 async def test_selecting_a_row_shows_checkbox_not_blank():
     """Regression: the '[x]' checkbox is Rich markup ('[x]' parses to empty),

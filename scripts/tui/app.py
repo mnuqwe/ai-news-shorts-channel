@@ -22,7 +22,7 @@ from scripts.pipeline import engine as _real_engine
 from scripts.pipeline.registry import load_templates
 from scripts.tui.footer import StatusFooter
 from scripts.tui.reporting import make_report
-from scripts.tui.run_state import RunState
+from scripts.tui.run_state import GroupSpec, RunState
 from scripts.tui.screens.candidates import CandidatesScreen
 from scripts.tui.screens.dashboard import DashboardScreen
 from scripts.tui.screens.results import ResultsScreen
@@ -121,9 +121,11 @@ class AutopilotApp(App):
             self.screen.load_candidates(candidates)
 
     def confirm_group(self, title: str, member_ids: list[str]) -> None:
-        """Record a confirmed roundup group. The batch runner renders it as ONE
-        carousel (cover + one slide per member)."""
-        from scripts.tui.run_state import GroupSpec
+        """Record a confirmed roundup group, rendered as ONE carousel (cover +
+        one slide per member). A new group that shares ANY member with an
+        existing group replaces that whole prior group (a group is atomic)."""
+        if not member_ids:
+            return
         # Replace any existing group covering the same members.
         ids = set(member_ids)
         self.run_state.groups = [
