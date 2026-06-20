@@ -462,17 +462,12 @@ def _write_config(candidate: dict, template: Template, fmt: str,
                 "verified": bool(candidate.get("verified", True)),
             },
         }
-        # Slide count priority:
-        # 1. Explicit user choice from Screen 3 (_total_slides)
-        # 2. AI's recommended_slides from the draft
-        # 3. Fallback: 1 (cover only)
-        total_slides = candidate.get("_total_slides")
-        if total_slides is None:
-            total_slides = draft.get("recommended_slides")
-        if total_slides is None:
-            total_slides = 1
-        else:
-            total_slides = int(total_slides)
+        # Slide count: one-slide-per-news model. A solo post is ONE cover slide.
+        # Only an explicit Setup-screen choice (_total_slides) raises the count;
+        # the AI draft's recommended_slides no longer inflates it. Roundups of
+        # multiple posts are built separately via engine.produce_group().
+        explicit = candidate.get("_total_slides")
+        total_slides = int(explicit) if explicit is not None else 1
         candidate["_total_slides"] = total_slides
         config["total_slides"] = total_slides
         if template.carousel_kind in ("cover", "static"):

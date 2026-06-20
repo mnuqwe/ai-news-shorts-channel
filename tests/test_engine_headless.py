@@ -311,23 +311,27 @@ def test_write_config_carousel_total_slides_wired(tmp_path):
     assert data["total_slides"] == 6
 
 
-def test_write_config_carousel_auto_slides_from_ai(tmp_path):
-    # When Screen 3 didn't set a count, total_slides comes from AI's recommended_slides.
+def test_write_config_carousel_defaults_to_single_slide(tmp_path):
+    # A solo post defaults to ONE slide even if the AI draft recommended more.
+    # recommended_slides is intentionally ignored (one-slide-per-news model).
     t = _tmpl("carousel-cover", "carousel", "make_carousel.py", "cover")
     c = _candidate_with_media(tmp_path, "carousel")
     c["draft"] = {"headline": "TEST", "body_bullets": ["a", "b", "c"],
                   "recommended_slides": 4}
     cfg = engine._write_config(c, t, "carousel", tmp_path, "square")
     data = yaml.safe_load(cfg.read_text())
-    assert data["total_slides"] == 4
+    assert data["total_slides"] == 1
 
-    # Single-slide post (meme/hot take)
-    c2 = _candidate_with_media(tmp_path, "carousel")
-    c2["draft"] = {"headline": "LOL", "body_bullets": ["x"],
-                   "recommended_slides": 1}
-    cfg2 = engine._write_config(c2, t, "carousel", tmp_path, "square")
-    data2 = yaml.safe_load(cfg2.read_text())
-    assert data2["total_slides"] == 1
+
+def test_write_config_carousel_explicit_total_slides_still_wins(tmp_path):
+    # An explicit Setup-screen choice (_total_slides) is still honored.
+    t = _tmpl("carousel-cover", "carousel", "make_carousel.py", "cover")
+    c = _candidate_with_media(tmp_path, "carousel")
+    c["_total_slides"] = 5
+    c["draft"] = {"headline": "TEST", "recommended_slides": 2}
+    cfg = engine._write_config(c, t, "carousel", tmp_path, "square")
+    data = yaml.safe_load(cfg.read_text())
+    assert data["total_slides"] == 5
 
 
 def test_write_config_carousel_screenshot_no_content(tmp_path):
