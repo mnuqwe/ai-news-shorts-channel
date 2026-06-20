@@ -471,7 +471,9 @@ def _write_config(candidate: dict, template: Template, fmt: str,
         candidate["_total_slides"] = total_slides
         config["total_slides"] = total_slides
         if template.carousel_kind in ("cover", "static"):
-            # Group title (from AI clustering) overrides draft headline
+            # _group_title is a vestigial solo-cover override hook — nothing sets it
+            # today (roundup titles flow through produce_group's `title` arg), but a
+            # caller may still set it to override the draft headline on a solo cover.
             group_title = candidate.get("_group_title")
             headline = (group_title or draft.get("headline") or draft.get("hook") or title)[:80]
             config["cover"] = {

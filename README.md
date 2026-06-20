@@ -82,8 +82,9 @@ The Autopilot TUI is an interactive terminal interface that drives the full pipe
 
 - **Niche-relevance filtering** on every scrape (see above) — junk dropped, good stuff surfaced.
 - **Paste URLs** on the Start screen (Reddit posts, articles) to pull in specific items alongside subreddit scrapes.
-- **AI thematic grouping** (`g` on the Candidates screen) clusters related posts into one themed carousel — e.g. "Top 5 things people built with X."
-- **Per-item AI setup** suggests the best format/ratio/template and the right number of carousel slides for each post.
+- **One slide per news item.** A standalone post renders as a single cover image — no self-repeating bullet slides. Related posts get bundled into one **roundup carousel** instead: a themed cover plus one slide per news item (e.g. "Top 5 things people built with X").
+- **AI thematic grouping.** Discovery auto-clusters related posts into suggested roundups (best-effort, fail-open); press `g` on the Candidates screen to review/cycle groups, or multi-select posts and the theme is inferred on queue. Each confirmed group renders as one roundup carousel via `make_grouped_carousel.py`.
+- **Per-item AI setup** suggests the best format/ratio/template for each post. (Solo posts default to one slide; a multi-slide deep-dive is still available as an explicit Setup-screen choice.)
 
 ### Prerequisites
 
