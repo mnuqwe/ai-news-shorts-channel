@@ -356,6 +356,11 @@ def _merge_dedup_sort(candidates: list[dict]) -> list[dict]:
 RELEVANCE_WEIGHT = 10.0
 ENGAGEMENT_WEIGHT = 3.0
 
+# Max candidates sent to the LLM relevance judge in one pass. The pool is sorted
+# by engagement first, so this keeps the most-discussed posts; the RSS/X archive
+# can otherwise hand thousands of rows to a single judge call.
+RELEVANCE_JUDGE_CAP = 80
+
 
 def _apply_relevance(candidates: list[dict], verdicts: dict[str, dict]) -> list[dict]:
     """Drop !keep candidates, annotate survivors with relevance/reason/final_score,
@@ -410,6 +415,15 @@ def discover(sources: dict, report: Report) -> list[dict]:
     for url in (sources.get("pasted_urls") or []):
         pool.extend(read_url(url, report))
     pool = _merge_dedup_sort(pool)
+
+    # Cap the pool BEFORE the LLM relevance judge. The RSS archive (data/raw/*.jsonl)
+    # can hold thousands of historical rows; scoring all of them in one call is slow,
+    # expensive, and previously overflowed the CLI argv limit. _merge_dedup_sort has
+    # already sorted by engagement, so we keep the top RELEVANCE_JUDGE_CAP and let the
+    # judge rank within that. (Reddit-only pools are tiny and unaffected.)
+    if len(pool) > RELEVANCE_JUDGE_CAP:
+        report("discover", f"capping {len(pool)} → {RELEVANCE_JUDGE_CAP} by engagement", None)
+        pool = pool[:RELEVANCE_JUDGE_CAP]
 
     # Niche-relevance pass (gated by channel.yaml relevance_filter). Runs under
     # the existing heartbeat so the 15-30s judge call doesn't trip the stall timer.

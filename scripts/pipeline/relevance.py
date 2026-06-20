@@ -205,7 +205,14 @@ def _judge_via_cli(candidates: list[dict], profile: dict) -> dict[str, dict]:
         '[{"key": <key>, "relevance": <0-10>, "keep": <bool>, "reason": <string>}]. '
         "One object per post above, echoing each key exactly."
     )
-    proc = subprocess.run(["claude", "-p", prompt], capture_output=True, text=True, check=False)
+    # Pass the prompt on STDIN, not as an argv argument: a large candidate pool
+    # (thousands of RSS/X rows) produces a prompt that exceeds the OS argv size
+    # limit ("Argument list too long"), which would silently fail the judge open
+    # and skip niche filtering entirely. `claude -p` reads the prompt from stdin
+    # when no positional prompt is given.
+    proc = subprocess.run(
+        ["claude", "-p"], input=prompt, capture_output=True, text=True, check=False
+    )
     if proc.returncode != 0:
         raise RuntimeError(f"claude CLI failed (exit {proc.returncode}): {proc.stderr[:300]}")
     out = proc.stdout.strip()

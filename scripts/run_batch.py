@@ -57,13 +57,29 @@ def _report(stage: str, message: str, pct=None) -> None:
 def _generate_title(post_titles: list[str]) -> str:
     """Ask Claude to write a short, punchy carousel cover headline based on
     the posts being featured. Falls back to a generic title on failure."""
+    fallback = f"TOP {len(post_titles)} AI NEWS"
     prompt = (
-        "You are writing a cover headline for an Instagram carousel that features "
-        "these posts:\n\n"
+        "Posts featured in an Instagram carousel:\n\n"
         + "\n".join(f"- {t}" for t in post_titles)
-        + "\n\nWrite ONE short punchy headline (3-7 words, ALL CAPS) that captures "
-        "the theme. No quotes, no hashtags, no emojis. Just the headline text."
+        + "\n\nReply with ONLY a 3-7 word ALL-CAPS cover headline capturing the "
+        "common theme — no quotes, no preamble, no explanation, nothing but the "
+        "headline itself on a single line."
     )
+
+    def _clean(raw: str) -> str:
+        # Take the last non-empty line (CLIs sometimes prepend a preamble), strip
+        # quotes/markdown. Reject anything that looks like the model echoing the
+        # instruction rather than answering it.
+        lines = [ln.strip().strip('"').strip("*").strip() for ln in raw.splitlines() if ln.strip()]
+        if not lines:
+            return ""
+        cand = lines[-1]
+        low = cand.lower()
+        bad = ("headline", "all-caps", "all caps", "i'll ", "i will ", "here", "theme")
+        if len(cand) > 70 or len(cand.split()) > 9 or any(b in low for b in bad):
+            return ""
+        return cand.upper()
+
     try:
         api_key = os.environ.get("ANTHROPIC_API_KEY")
         if api_key:
@@ -74,17 +90,17 @@ def _generate_title(post_titles: list[str]) -> str:
                 max_tokens=50,
                 messages=[{"role": "user", "content": prompt}],
             )
-            return resp.content[0].text.strip().strip('"')
+            return _clean(resp.content[0].text) or fallback
         else:
             result = subprocess.run(
-                ["claude", "-p", prompt],
+                ["claude", "-p"], input=prompt,
                 capture_output=True, text=True, timeout=30,
             )
             if result.returncode == 0 and result.stdout.strip():
-                return result.stdout.strip().strip('"')
+                return _clean(result.stdout) or fallback
     except Exception as e:
         print(f"  [title] AI title generation failed: {e}", file=sys.stderr)
-    return f"TOP {len(post_titles)} AI NEWS"
+    return fallback
 
 
 def _today() -> str:
