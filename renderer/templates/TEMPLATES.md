@@ -36,8 +36,8 @@ Instagram carousel cover — the scroll-stopping first slide, animated. "Broadca
 **Output:** `cover.mp4` — **1080×1080 square**, ~8s, with music bed. (Inner carousel slides 2-N are a future phase; the YAML schema already anticipates them.)
 
 **Layout zones (top → bottom):**
-- **Media** — full-bleed photo/video, slow Ken Burns push, top ~68%, slight broadcast contrast
-- **Brand badge** — circular logo (or wordmark) top-right of media
+- **Media** — photo/video, top ~68%, slight broadcast contrast. Shown uncropped (`object-fit: contain`); any letterbox bars are filled with a dimmed, blurred blow-up of the same media (no flat-black margins)
+- **Brand badge** — small transparent logo lockup, bottom-right of the media zone (clear of a tweet/article's own avatar + menu). Hidden when no logo image is supplied
 - **Carousel arrow** — `›` chevron on the right edge with a gentle nudge loop
 - **Kicker rule** — brand name between two hairlines, trailing short token becomes a `[chip]` (e.g. `EVOLVING [AI]`)
 - **Headline** — heavy condensed caps (Anton), auto-fit to fill the band edge-to-edge over a dark gradient scrim, slides up line-by-line
@@ -118,7 +118,7 @@ Instagram carousel **inner slide** — the swipeable content pages that follow t
 | Video (`.mp4/.mov`) | `cover.mp4` — video plays inside the card, all text/branding frozen, music optional |
 
 **Layout zones (top → bottom):**
-- **Brand lockup** (top-right) — circular logo (or wordmark) + display name + optional verified seal + `@handle`
+- **Brand lockup** (top-right) — small transparent logo circle (shown only when a logo image is given) + display name + optional verified seal + `@handle`
 - **Body copy** — 1–N white left-aligned paragraphs, auto-shrinks only if long enough to crowd the media card
 - **Media card** — rounded-corner image/video, fills the remaining space below the text (flex layout — it can never overlap the copy)
 

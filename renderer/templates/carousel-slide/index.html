@@ -80,18 +80,17 @@
       gap: 16px;
     }
     .lockup .logo {
-      width: 64px;
-      height: 64px;
+      width: 48px;
+      height: 48px;
       border-radius: 50%;
-      background: var(--paper);
+      background: transparent;
       display: flex;
       align-items: center;
       justify-content: center;
       overflow: hidden;
       flex: 0 0 auto;
-      box-shadow: 0 6px 20px rgba(0, 0, 0, 0.35);
     }
-    .lockup .logo img { width: 78%; height: 78%; object-fit: contain; }
+    .lockup .logo img { width: 100%; height: 100%; object-fit: contain; }
     .lockup .logo .logo-text {
       font-family: var(--font-name);
       font-weight: 700;
@@ -142,6 +141,7 @@
       font-weight: 500;
       font-size: 40px;
       line-height: 1.34;
+      text-align: center;
       color: var(--paper);
       letter-spacing: -0.003em;
     }
@@ -167,15 +167,31 @@
       box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
       pointer-events: none;
     }
-    .media-wrap img,
-    .media-wrap video {
+    /* blurred backdrop fills the card's letterbox bars with a dimmed, blown-up
+       copy of the media so screenshot/portrait media never floats in flat black. */
+    .media-wrap .media-bg {
       position: absolute;
       top: 50%;
       left: 50%;
       width: 100%;
       height: 100%;
+      object-fit: cover;
+      transform: translate(-50%, -50%) scale(1.12);
+      filter: blur(30px) brightness(0.5) saturate(1.1);
+      z-index: 0;
+    }
+    /* foreground sits slightly inset from the card edges with its own rounded
+       corners, so the blurred backdrop shows as a thin frame around it. */
+    .media-wrap .media-fg {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 90%;
+      height: 90%;
       object-fit: contain;
+      border-radius: 18px;
       transform: translate(-50%, -50%);
+      z-index: 1;
     }
   </style>
 </head>
@@ -216,7 +232,8 @@
       <!-- ZONE 3: media (the boot script injects either an <img> or a <video>
            clip on track 0 depending on the media type) -->
       <div class="media-wrap" id="media-wrap">
-        <img id="media-img" class="clip" data-start="0" data-duration="5" data-track-index="0" src="cover_media.png" alt="" />
+        <img id="media-bg" class="media-bg" src="cover_media.png" alt="" aria-hidden="true" />
+        <img id="media-img" class="media-fg clip" data-start="0" data-duration="5" data-track-index="0" src="cover_media.png" alt="" />
       </div>
     </div>
 
@@ -254,36 +271,52 @@
 
     document.documentElement.style.setProperty("--accent", brand.accent_color || "#2e7d5b");
 
-    // ---- media: swap the default <img> for a <video> when media is a video ----
+    // ---- media: foreground is contained/uncropped; the backdrop is a dimmed,
+    //      blurred fill of the letterbox bars. For video, the backdrop stays a
+    //      still <img> (a blurred poster is enough and avoids a 2nd video clip). ----
     const isVideo = !!assets.media_is_video;
     const imgEl = document.getElementById("media-img");
+    const bgEl = document.getElementById("media-bg");
+    const mediaSrc = assets.media || (isVideo ? "cover_media.mp4" : "cover_media.png");
     if (isVideo) {
       const wrap = document.getElementById("media-wrap");
+      // foreground video (contained, uncropped) on track 0
       const vid = document.createElement("video");
       vid.id = "media-video";
-      vid.className = "clip";
+      vid.className = "media-fg clip";
       vid.setAttribute("data-start", "0");
       vid.setAttribute("data-duration", String(D));
       vid.setAttribute("data-track-index", "0");
-      vid.muted = true;
-      vid.playsInline = true;
-      vid.src = assets.media || "cover_media.mp4";
+      vid.muted = true; vid.playsInline = true; vid.src = mediaSrc;
+      // backdrop video (blurred fill) on its own track so it doesn't overlap track 0;
+      // an <img> can't render an mp4, so the backdrop must also be a <video>.
+      const bgVid = document.createElement("video");
+      bgVid.className = "media-bg clip";
+      bgVid.setAttribute("data-start", "0");
+      bgVid.setAttribute("data-duration", String(D));
+      bgVid.setAttribute("data-track-index", "3");
+      bgVid.muted = true; bgVid.playsInline = true; bgVid.src = mediaSrc;
       imgEl.remove();            // free track 0 for the video clip
+      bgEl.remove();             // replace the still <img> backdrop with the video one
+      wrap.appendChild(bgVid);
       wrap.appendChild(vid);
     } else {
-      imgEl.src = assets.media || "cover_media.png";
+      bgEl.src = mediaSrc;
+      imgEl.src = mediaSrc;
     }
 
-    // ---- lockup: logo (image or wordmark), name, verified, handle ----
+    // ---- lockup: logo (image only), name, verified, handle ----
+    // logo_mode 'hidden' (or no image) → drop the circle entirely; the brand NAME
+    // already identifies the channel, so a cramped wordmark disc is redundant.
     const logoSrc = assets.logo || brand.logo;
-    if (logoSrc) {
+    const logoMode = brand.logo_mode || (logoSrc ? "dark" : "hidden");
+    const logoEl = document.getElementById("logo");
+    if (logoSrc && logoMode !== "hidden") {
       const li = document.getElementById("logo-img");
       li.src = logoSrc; li.style.display = "block";
       document.getElementById("logo-text").style.display = "none";
     } else {
-      const toks = String(brand.name || "EVOLVING AI").trim().toUpperCase().split(/\s+/);
-      const top = toks[0] || ""; const bot = toks.slice(1).join(" ");
-      document.getElementById("logo-text").innerHTML = bot ? `${top}<br>${bot}` : top;
+      logoEl.style.display = "none";   // no image → no circle, just the name lockup
     }
     document.getElementById("brand-name").textContent = brand.name || "Evolving AI";
     document.getElementById("brand-handle").textContent = brand.handle || "";

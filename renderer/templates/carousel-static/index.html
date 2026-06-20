@@ -65,8 +65,20 @@
       background: #1a1a1d;
       z-index: 1;
     }
-    .media-wrap img,
-    .media-wrap video {
+    /* blurred backdrop fills the letterbox bars with a dimmed, blown-up copy of
+       the media so screenshot/portrait media never floats in flat black. */
+    .media-wrap .media-bg {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: translate(-50%, -50%) scale(1.12);
+      filter: blur(34px) brightness(0.5) saturate(1.1);
+      z-index: 0;
+    }
+    .media-wrap .media-fg {
       position: absolute;
       top: 50%;
       left: 50%;
@@ -75,6 +87,7 @@
       object-fit: contain;
       transform: translate(-50%, -50%);
       filter: contrast(1.08) saturate(0.92) brightness(0.98);
+      z-index: 1;
     }
 
     .scrim {
@@ -90,17 +103,18 @@
       );
     }
 
+    /* brand badge — small transparent lockup, bottom-right of the media zone
+       (the quietest corner; clear of a tweet/article's own avatar + menu). */
     .badge {
       position: absolute;
-      top: 64px; right: 64px;
-      width: 188px; height: 188px;
+      top: calc(68% - 144px); right: 48px;
+      width: 120px; height: 120px;
       border-radius: 50%;
-      background: var(--paper);
+      background: transparent;
       display: flex; align-items: center; justify-content: center;
-      box-shadow: 0 14px 44px rgba(0,0,0,0.4);
       z-index: 5; overflow: hidden;
     }
-    .badge img { width: 78%; height: 78%; object-fit: contain; }
+    .badge img { width: 100%; height: 100%; object-fit: contain; }
     .badge .badge-text {
       font-family: var(--font-display);
       font-size: 46px; line-height: 0.86;
@@ -120,7 +134,7 @@
     .kicker .rule { flex: 1; height: 2px; background: rgba(246,244,239,0.55); }
     .kicker .label {
       font-family: var(--font-ui);
-      font-weight: 800; font-size: 27px;
+      font-weight: 600; font-size: 20px;
       letter-spacing: 0.42em; text-transform: uppercase;
       color: var(--paper); white-space: nowrap; padding-left: 0.42em;
       display: inline-flex; align-items: center; gap: 14px;
@@ -140,7 +154,7 @@
       font-family: var(--font-display);
       font-weight: 400; font-size: 96px;
       line-height: 0.94; letter-spacing: -0.01em;
-      text-transform: uppercase; color: var(--paper);
+      text-transform: uppercase; text-align: center; color: var(--paper);
       text-shadow: 0 4px 24px rgba(0,0,0,0.7), 0 1px 3px rgba(0,0,0,0.9);
     }
     .headline .line { display: block; }
@@ -173,7 +187,8 @@
     <!-- ZONE 1: media (non-timed wrapper; the boot script injects either an
          <img> or a <video> clip on track 0 depending on the media type) -->
     <div class="media-wrap" id="media-wrap">
-      <img id="media-img" class="clip" data-start="0" data-duration="5" data-track-index="0" src="cover_media.png" alt="" />
+      <img id="media-bg" class="media-bg" src="cover_media.png" alt="" aria-hidden="true" />
+      <img id="media-img" class="media-fg clip" data-start="0" data-duration="5" data-track-index="0" src="cover_media.png" alt="" />
     </div>
     <div class="scrim clip" data-start="0" data-duration="5" data-track-index="1"></div>
 
@@ -225,27 +240,40 @@
 
     document.documentElement.style.setProperty("--accent", brand.accent_color || "#2e7d5b");
 
-    // media element: swap the default <img> for a <video> when media is a video.
+    // media: foreground = contained/uncropped; backdrop = dimmed, blurred fill of
+    // the letterbox bars. For video, both layers are <video> (an <img> can't render
+    // an mp4) on separate tracks.
     const isVideo = !!assets.media_is_video;
     const imgEl = document.getElementById("media-img");
+    const bgEl = document.getElementById("media-bg");
+    const mediaSrc = assets.media || (isVideo ? "cover_media.mp4" : "cover_media.png");
     if (isVideo) {
       const wrap = document.getElementById("media-wrap");
       const vid = document.createElement("video");
       vid.id = "media-video";
-      vid.className = "clip";
+      vid.className = "media-fg clip";
       vid.setAttribute("data-start", "0");
       vid.setAttribute("data-duration", String(D));
       vid.setAttribute("data-track-index", "0");
-      vid.muted = true;
-      vid.playsInline = true;
-      vid.src = assets.media || "cover_media.mp4";
-      imgEl.remove();           // remove the image clip so the track is free
+      vid.muted = true; vid.playsInline = true; vid.src = mediaSrc;
+      const bgVid = document.createElement("video");
+      bgVid.className = "media-bg clip";
+      bgVid.setAttribute("data-start", "0");
+      bgVid.setAttribute("data-duration", String(D));
+      bgVid.setAttribute("data-track-index", "7");
+      bgVid.muted = true; bgVid.playsInline = true; bgVid.src = mediaSrc;
+      imgEl.remove();           // remove the image clip so track 0 is free
+      bgEl.remove();            // replace the still <img> backdrop with the video one
+      wrap.appendChild(bgVid);
       wrap.appendChild(vid);
     } else {
-      imgEl.src = assets.media || "cover_media.png";
+      bgEl.src = mediaSrc;
+      imgEl.src = mediaSrc;
     }
 
-    // badge: AI-decided visibility via brand.logo_mode (dark|light|hidden)
+    // badge: AI-decided visibility via brand.logo_mode (dark|light|hidden). The
+    // badge is always a small transparent lockup — the correct dark-vs-light logo
+    // IMAGE is chosen upstream by _resolve_logo(), so we never paint a circle.
     const logoSrc = assets.logo || brand.logo;
     const logoMode = brand.logo_mode || (logoSrc ? "dark" : "hidden");
     const badgeEl = document.querySelector(".badge");
@@ -255,12 +283,6 @@
       const img = document.getElementById("badge-logo");
       img.src = logoSrc; img.style.display = "block";
       document.getElementById("badge-text").style.display = "none";
-      if (logoMode === "dark") {
-        badgeEl.style.background = "transparent";
-        badgeEl.style.boxShadow = "none";
-      } else {
-        badgeEl.style.background = "rgba(255,255,255,0.95)";
-      }
     }
 
     // kicker label (trailing short token → chip)

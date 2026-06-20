@@ -69,8 +69,20 @@
       background: #1a1a1d;
       z-index: 1;
     }
-    .media-wrap img,
-    .media-wrap video {
+    /* blurred backdrop fills the letterbox bars with a dimmed, blown-up copy of
+       the media so screenshot/portrait media never floats in flat black. */
+    .media-wrap .media-bg {
+      position: absolute;
+      top: 50%;
+      left: 50%;
+      width: 100%;
+      height: 100%;
+      object-fit: cover;
+      transform: translate(-50%, -50%) scale(1.12);
+      filter: blur(34px) brightness(0.5) saturate(1.1);
+      z-index: 0;
+    }
+    .media-wrap .media-fg {
       position: absolute;
       top: 50%;
       left: 50%;
@@ -81,6 +93,7 @@
       transform-origin: center center;
       filter: contrast(1.08) saturate(0.92) brightness(0.98);
       will-change: transform;
+      z-index: 1;
     }
 
     /* gradient scrim rising from the headline zone into the media */
@@ -102,27 +115,27 @@
       );
     }
 
-    /* brand badge — circular lockup, top-right of media */
+    /* brand badge — small transparent lockup, bottom-right of the media zone
+       (the quietest corner; clear of a tweet/article's own avatar + menu). */
     .badge {
       position: absolute;
-      top: 64px;
-      right: 64px;
-      width: 188px;
-      height: 188px;
+      top: calc(68% - 144px);   /* media zone is 68% tall; sit just inside its bottom-right */
+      right: 48px;
+      width: 120px;
+      height: 120px;
       border-radius: 50%;
-      background: var(--paper);
+      background: transparent;
       display: flex;
       align-items: center;
       justify-content: center;
-      box-shadow: 0 14px 44px rgba(0, 0, 0, 0.4);
       z-index: 5;
       overflow: hidden;
       opacity: 0;
       will-change: transform, opacity;
     }
     .badge img {
-      width: 78%;
-      height: 78%;
+      width: 100%;
+      height: 100%;
       object-fit: contain;
     }
     /* fallback wordmark when no logo provided */
@@ -165,8 +178,8 @@
     .kicker .rule--r { transform-origin: left center; }
     .kicker .label {
       font-family: var(--font-ui);
-      font-weight: 800;
-      font-size: 27px;
+      font-weight: 600;
+      font-size: 20px;
       letter-spacing: 0.42em;
       text-transform: uppercase;
       color: var(--paper);
@@ -202,6 +215,7 @@
       line-height: 0.94;
       letter-spacing: -0.01em;
       text-transform: uppercase;
+      text-align: center;
       color: var(--paper);
       text-shadow: 0 4px 24px rgba(0, 0, 0, 0.7), 0 1px 3px rgba(0,0,0,0.9);
     }
@@ -249,7 +263,8 @@
   >
     <!-- ZONE 1: media -->
     <div id="media-wrap" class="media-wrap clip" data-start="0" data-duration="8" data-track-index="0">
-      <img id="media-img" src="cover_media.png" alt="" />
+      <img id="media-bg" class="media-bg" src="cover_media.png" alt="" aria-hidden="true" />
+      <img id="media-img" class="media-fg" src="cover_media.png" alt="" />
     </div>
     <div id="scrim" class="scrim clip" data-start="0" data-duration="8" data-track-index="1"></div>
 
@@ -302,10 +317,15 @@
     const ACCENT = brand.accent_color || "#2e7d5b";
     document.documentElement.style.setProperty("--accent", ACCENT);
 
-    // media
-    document.getElementById("media-img").src = assets.media || "cover_media.png";
+    // media (foreground = contained/uncropped; backdrop = blurred fill of the bars)
+    const mediaSrc = assets.media || "cover_media.png";
+    document.getElementById("media-img").src = mediaSrc;
+    document.getElementById("media-bg").src = mediaSrc;
 
-    // badge: AI-decided visibility via brand.logo_mode (dark|light|hidden)
+    // badge: AI-decided visibility via brand.logo_mode (dark|light|hidden).
+    // The badge is always a small transparent lockup — the correct dark-vs-light
+    // logo IMAGE is chosen upstream by _resolve_logo() based on media brightness,
+    // so the template never paints a circle behind it.
     const logoSrc = assets.logo || brand.logo;
     const logoMode = brand.logo_mode || (logoSrc ? "dark" : "hidden");
     const badgeEl = document.querySelector(".badge");
@@ -315,12 +335,6 @@
       const img = document.getElementById("badge-logo");
       img.src = logoSrc; img.style.display = "block";
       document.getElementById("badge-text").style.display = "none";
-      if (logoMode === "dark") {
-        badgeEl.style.background = "transparent";
-        badgeEl.style.boxShadow = "none";
-      } else {
-        badgeEl.style.background = "rgba(255,255,255,0.95)";
-      }
     }
 
     // kicker label — render "WORD [CHIP]" if the last token is short (<=3 chars),
