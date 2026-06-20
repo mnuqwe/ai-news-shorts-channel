@@ -18,6 +18,13 @@ def _default_sources() -> dict:
 
 
 @dataclass
+class GroupSpec:
+    """A themed roundup: a title and the candidate ids that belong to it."""
+    title: str
+    member_ids: list[str] = field(default_factory=list)
+
+
+@dataclass
 class RunState:
     sources: dict = field(default_factory=_default_sources)
     candidates: list[dict] = field(default_factory=list)
@@ -29,6 +36,8 @@ class RunState:
     rank_cache: dict = field(default_factory=dict)
     # Group title suggested by AI clustering (used as carousel headline override)
     pending_group_title: str | None = None
+    # Confirmed roundup groups; the batch runner renders each as ONE carousel.
+    groups: list["GroupSpec"] = field(default_factory=list)
 
     def queue_from_candidates(self, indices: list[int]) -> None:
         """Build the queue from selected candidate-pool indices (in order).
@@ -41,3 +50,25 @@ class RunState:
             for i in indices
             if 0 <= i < len(self.candidates)
         ]
+
+    def partition_queue(self):
+        """Split the queue into (grouped, solo).
+
+        grouped: list of (GroupSpec, [ItemState, ...]) — only members that are
+                 actually in the queue, in queue order.
+        solo:    [ItemState, ...] — queue items not claimed by any group.
+
+        A group with fewer than 2 present members degrades: its members fall
+        back into solo (a 1-item roundup is just a solo render).
+        """
+        grouped_ids: set[str] = set()
+        out_groups: list[tuple[GroupSpec, list]] = []
+        for g in self.groups:
+            members = [it for it in self.queue
+                       if it.candidate.get("id") in set(g.member_ids)]
+            if len(members) >= 2:
+                out_groups.append((g, members))
+                grouped_ids.update(m.candidate.get("id") for m in members)
+        solo = [it for it in self.queue
+                if it.candidate.get("id") not in grouped_ids]
+        return out_groups, solo
