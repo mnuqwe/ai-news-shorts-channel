@@ -492,7 +492,7 @@ def _render_one_slide(
             "ratio": ratio,
             "total_slides": total,
             "brand": slide_brand,
-            "slide": {"heading": slide_title, "body": slide_body},
+            "slide": {"heading": slide_title, "body": slide_body, "fit": fit_mode},
         }
         if music and is_vid:
             slide_cfg["music"] = str(music.resolve())
