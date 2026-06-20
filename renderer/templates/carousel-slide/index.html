@@ -265,6 +265,7 @@
   },
   "slide": {
     "heading": "Sci-Hub, reborn",
+    "fit": "blur",
     "body": [
       "Her name is Alexandra Elbakyan, and the site is Sci-Hub.",
       "The new AI is called Sci-Bot, and it is still mostly unknown outside academic circles."
@@ -293,6 +294,7 @@
     //      blurred fill of the letterbox bars. For video, the backdrop stays a
     //      still <img> (a blurred poster is enough and avoids a 2nd video clip). ----
     const isVideo = !!assets.media_is_video;
+    const fitMode = (slide.fit === "crop") ? "crop" : "blur";  // default blur
     const imgEl = document.getElementById("media-img");
     const bgEl = document.getElementById("media-bg");
     const mediaSrc = assets.media || (isVideo ? "cover_media.mp4" : "cover_media.png");
@@ -321,6 +323,21 @@
     } else {
       bgEl.src = mediaSrc;
       imgEl.src = mediaSrc;
+    }
+
+    // ---- fit: "crop" fills the card edge-to-edge (object-fit cover) and hides
+    //      the blurred backdrop; "blur" (default) keeps the contained foreground
+    //      over the blurred fill (the template's standing behavior). ----
+    if (fitMode === "crop") {
+      const fg = document.getElementById("media-video") || document.getElementById("media-img");
+      if (fg) {
+        fg.style.objectFit = "cover";
+        fg.style.width = "100%";
+        fg.style.height = "100%";
+        fg.style.borderRadius = "0";
+      }
+      const bg = document.querySelector(".media-bg");
+      if (bg) bg.style.display = "none";
     }
 
     // ---- lockup: logo (image only), name, verified, handle ----
