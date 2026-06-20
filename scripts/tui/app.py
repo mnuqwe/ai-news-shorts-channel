@@ -153,12 +153,6 @@ class AutopilotApp(App):
     # ---- Screen 2 -> queue + Screen 3 -----------------------------------
     def queue_and_setup(self, indices: list[int]) -> None:
         self.run_state.queue_from_candidates(indices)
-        # Propagate group title to all queued candidates
-        group_title = self.run_state.pending_group_title
-        if group_title:
-            for item in self.run_state.queue:
-                item.candidate["_group_title"] = group_title
-            self.run_state.pending_group_title = None
         self._setup_index = 0
         self._cancel_events = {}
         self._advance_setup()

@@ -34,8 +34,6 @@ class RunState:
     # Avoids re-calling Claude when navigating back and re-entering setup with the
     # same selections.
     rank_cache: dict = field(default_factory=dict)
-    # Group title suggested by AI clustering (used as carousel headline override)
-    pending_group_title: str | None = None
     # Confirmed roundup groups; the batch runner renders each as ONE carousel.
     groups: list["GroupSpec"] = field(default_factory=list)
 

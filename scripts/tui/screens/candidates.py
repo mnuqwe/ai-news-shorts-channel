@@ -280,8 +280,6 @@ class CandidatesScreen(Screen):
             f"Group {group_idx+1}/{total}: \"{title}\" ({n} posts selected) — "
             f"g=next group, enter=queue"
         )
-        # Store group title for the carousel
-        self.app.run_state.pending_group_title = title
         # Record the group as a real roundup spec (rendered as ONE carousel).
         self.app.confirm_group(title, list(group.get("post_ids", [])))
 
@@ -292,15 +290,21 @@ class CandidatesScreen(Screen):
         if not indices:
             self.set_status("select at least one post (space), then enter")
             return
-        # If 2+ posts selected manually (not via g), try to find a theme.
-        # This is a quick Claude call (~2s) — acceptable since user just hit enter.
-        if len(indices) >= 2 and not self.app.run_state.pending_group_title:
-            selected = [self.app.run_state.candidates[i] for i in indices]
+        # If 2+ posts are selected manually and none already belong to a confirmed
+        # group, try to find a theme and record it as a roundup. Quick Claude call
+        # (~2s) — acceptable since the user just hit enter.
+        selected = [self.app.run_state.candidates[i] for i in indices]
+        selected_ids = {c.get("id") for c in selected}
+        already_grouped = any(
+            set(g.member_ids) & selected_ids for g in self.app.run_state.groups
+        )
+        if len(indices) >= 2 and not already_grouped:
             try:
                 from scripts.pipeline.grouping import find_theme
                 theme = find_theme(selected)
                 if theme and theme.get("title"):
-                    self.app.run_state.pending_group_title = theme["title"]
+                    self.app.confirm_group(theme["title"],
+                                           [c.get("id") for c in selected])
             except Exception:
                 pass
         self.app.queue_and_setup(indices)
