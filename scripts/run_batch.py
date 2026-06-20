@@ -102,6 +102,12 @@ def main() -> int:
                     help="Cover headline (default: 'TOP <N> AI NEWS')")
     ap.add_argument("--subreddits", default=None,
                     help="Comma-separated subreddit list (default: 5 AI subs)")
+    ap.add_argument("--rss", action="store_true",
+                    help="Also include the latest X/Twitter + arXiv + HF feed from "
+                         "data/raw/*.jsonl (run ./scripts/ingest.sh first to refresh it). "
+                         "Tweets are screenshotted and framed as carousel slides.")
+    ap.add_argument("--no-reddit", action="store_true",
+                    help="Skip the Reddit scrape (use with --rss for an X-only batch).")
     ap.add_argument("--ratio", default="square",
                     help="Carousel ratio: square | portrait | vertical (default: square)")
     ap.add_argument("--output", type=Path, default=None,
@@ -109,20 +115,27 @@ def main() -> int:
     ap.add_argument("-v", "--verbose", action="store_true")
     args = ap.parse_args()
 
-    subs = ([s.strip().replace("r/", "") for s in args.subreddits.split(",") if s.strip()]
-            if args.subreddits else DEFAULT_SUBREDDITS)
+    subs = [] if args.no_reddit else (
+        [s.strip().replace("r/", "") for s in args.subreddits.split(",") if s.strip()]
+        if args.subreddits else DEFAULT_SUBREDDITS
+    )
     out_dir = (args.output or REPO / "output" / "batch" / _today()).resolve()
     out_dir.mkdir(parents=True, exist_ok=True)
 
     # ---------------------------------------------------------------
     # Step 1: Discover
     # ---------------------------------------------------------------
+    src_desc = []
+    if subs:
+        src_desc.append(f"{len(subs)} subreddits")
+    if args.rss:
+        src_desc.append("X/arXiv/HF feed (data/raw)")
     print(f"\n{'='*60}", file=sys.stderr)
-    print(f"  STEP 1: Discovering across {len(subs)} subreddits…", file=sys.stderr)
+    print(f"  STEP 1: Discovering across {', '.join(src_desc) or 'no sources'}…", file=sys.stderr)
     print(f"{'='*60}\n", file=sys.stderr)
 
     pool = discover(
-        {"reddit_subs": subs, "rss_feeds": False, "pasted_url": None},
+        {"reddit_subs": subs, "rss_feeds": bool(args.rss), "pasted_url": None},
         _report,
     )
     if not pool:

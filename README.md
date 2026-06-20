@@ -15,10 +15,33 @@ Options:
 --top N              # how many posts (default 5)
 --title "..."        # force a cover headline (default: AI-generated from posts)
 --subreddits r/X,r/Y # override which subs to scrape
+--rss                # ALSO pull the X/Twitter + arXiv + HF feed (see below)
+--no-reddit          # skip Reddit (use with --rss for an X-only batch)
 --ratio square       # square | portrait | vertical
 ```
 
 For the interactive version (browse/curate/group before producing): `.venv/bin/python scripts/autopilot.py`
+
+### Include Twitter/X (and arXiv / Hugging Face)
+
+X handles, arXiv, and HF are catalogued in [`sources.yaml`](sources.yaml) and pulled
+via a local **RSSHub** instance into `data/raw/<date>.jsonl`. `run_batch.py` reads that
+feed with `--rss`; each tweet's page is screenshotted and framed as a carousel slide.
+
+```bash
+# 1. Start RSSHub (one-time; needs Docker / OrbStack)
+cd infra && docker compose up -d && cd ..
+
+# 2. Refresh the feed (pulls X / arXiv / HF → data/raw/<today>.jsonl)
+./scripts/ingest.sh --tier=all
+
+# 3. Run the batch including X
+.venv/bin/python scripts/run_batch.py --top 5 --rss          # Reddit + X
+.venv/bin/python scripts/run_batch.py --top 5 --rss --no-reddit   # X-only
+```
+
+Edit which X accounts are followed in [`sources.yaml`](sources.yaml) (the `source: x`
+rows). Without `--rss`, the batch is Reddit-only as before.
 
 ### What runs end-to-end
 
