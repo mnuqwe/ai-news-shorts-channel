@@ -521,6 +521,49 @@ def _write_config(candidate: dict, template: Template, fmt: str,
     return config_path
 
 
+def _member_media(candidate: dict) -> str | None:
+    """A roundup slide's media: the downloaded media, else the screenshot."""
+    return candidate.get("media_path") or candidate.get("screenshot")
+
+
+def _member_slide_title(candidate: dict) -> str:
+    """One-line title for a roundup slide: draft headline, else post title."""
+    draft = candidate.get("draft") or {}
+    return (draft.get("headline") or candidate.get("title") or "").strip()
+
+
+def _write_group_config(*, title: str, members: list[dict], out_dir: Path,
+                        ratio: str | None, music: str = "") -> Path:
+    """Write a make_grouped_carousel.py manifest for a themed roundup: a cover
+    plus one slide per member. Members with neither downloaded media nor a
+    screenshot are dropped. Returns the manifest path."""
+    slides: list[dict] = []
+    for m in members:
+        media = _member_media(m)
+        if not media or not Path(media).exists():
+            log.warning("group member %s has no usable media; dropping from roundup",
+                        m.get("id") or m.get("title"))
+            continue
+        slides.append({"media": str(media), "title": _member_slide_title(m)})
+
+    config: dict = {
+        "title": title,
+        "ratio": ratio or "square",
+        "output": str(out_dir),
+        "music": music or "",
+        "brand": {
+            "name": "BinaryFeed",
+            "handle": "@binaryfeed",
+            "accent_color": "#E91E63",
+        },
+        "slides": slides,
+    }
+    config_path = out_dir / "group_config.yaml"
+    config_path.write_text(yaml.dump(config, default_flow_style=False),
+                           encoding="utf-8")
+    return config_path
+
+
 def _generate_inner_slides(candidate: dict, template: Template, out_dir: Path,
                            ratio: str | None, report: Report,
                            cancel_event: threading.Event | None,

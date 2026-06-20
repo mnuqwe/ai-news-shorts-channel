@@ -369,6 +369,53 @@ def test_write_config_simple_video(tmp_path):
     assert "music" in data
 
 
+def _member(tmp_path, name, *, headline, media=True, screenshot=False):
+    cand = {"id": name, "title": f"{name} title",
+            "source_handle": "r/LocalLLaMA",
+            "draft": {"headline": headline}, "warnings": []}
+    if media:
+        m = tmp_path / f"{name}.jpg"; m.write_bytes(b"img")
+        cand["media_path"] = str(m)
+    if screenshot:
+        s = tmp_path / f"{name}_ss.png"; s.write_bytes(b"ss")
+        cand["screenshot"] = str(s)
+    return cand
+
+
+def test_write_group_config_one_slide_per_member(tmp_path):
+    members = [
+        _member(tmp_path, "a", headline="First Thing"),
+        _member(tmp_path, "b", headline="Second Thing"),
+        _member(tmp_path, "c", headline="Third Thing", media=False, screenshot=True),
+    ]
+    cfg = engine._write_group_config(
+        title="Top 3 AI News Today", members=members,
+        out_dir=tmp_path, ratio="square", music="",
+    )
+    data = yaml.safe_load(cfg.read_text())
+    assert data["title"] == "Top 3 AI News Today"
+    assert data["ratio"] == "square"
+    assert len(data["slides"]) == 3
+    assert data["slides"][0]["media"].endswith("a.jpg")
+    assert data["slides"][2]["media"].endswith("c_ss.png")
+    assert data["slides"][0]["title"] == "First Thing"
+    assert data["slides"][2]["title"] == "Third Thing"
+
+
+def test_write_group_config_drops_members_without_media(tmp_path):
+    members = [
+        _member(tmp_path, "a", headline="Keep Me"),
+        {"id": "x", "title": "no media", "draft": {"headline": "Drop Me"}},
+    ]
+    cfg = engine._write_group_config(
+        title="Theme", members=members, out_dir=tmp_path,
+        ratio="square", music="",
+    )
+    data = yaml.safe_load(cfg.read_text())
+    assert len(data["slides"]) == 1
+    assert data["slides"][0]["title"] == "Keep Me"
+
+
 import threading
 
 import pytest
