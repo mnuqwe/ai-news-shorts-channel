@@ -69,6 +69,9 @@
     }
     .mark svg { display: block; }
     .mark svg rect { fill: var(--white); }
+    /* real logo image (carries its own gradient ring + dark ground) */
+    .mark .mark-img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+    .mark.has-img { background: none; }
 
     .header {
       position: absolute;
@@ -193,7 +196,7 @@
     data-duration="8"
   >
     <div class="header" id="header" data-start="0" data-duration="8" data-track-index="1">
-      <span class="mark"><span class="inner">
+      <span class="mark" id="mark-header"><img class="mark-img" id="mark-img-header" alt="" style="display:none" /><span class="inner">
         <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
           <rect x="3"  y="3"  width="6" height="6" rx="1.6"/><rect x="11" y="3"  width="6" height="6" rx="1.6"/><rect x="19" y="3"  width="6" height="6" rx="1.6"/>
           <rect x="3"  y="11" width="6" height="6" rx="1.6"/><rect x="11" y="11" width="6" height="6" rx="1.6"/><rect x="19" y="11" width="6" height="6" rx="1.6"/>
@@ -217,7 +220,7 @@
     </div>
 
     <div class="footer" id="footer" data-start="0" data-duration="8" data-track-index="3">
-      <span class="mark"><span class="inner">
+      <span class="mark" id="mark-footer"><img class="mark-img" id="mark-img-footer" alt="" style="display:none" /><span class="inner">
         <svg width="22" height="22" viewBox="0 0 28 28" aria-hidden="true">
           <rect x="3"  y="3"  width="6" height="6" rx="1.6"/><rect x="11" y="3"  width="6" height="6" rx="1.6"/><rect x="19" y="3"  width="6" height="6" rx="1.6"/>
           <rect x="3"  y="11" width="6" height="6" rx="1.6"/><rect x="11" y="11" width="6" height="6" rx="1.6"/><rect x="19" y="11" width="6" height="6" rx="1.6"/>
@@ -286,6 +289,21 @@
     const name = brand.name || "BinaryFeed";
     document.getElementById("wordmark").textContent = name;
     document.getElementById("footer-name").textContent = name;
+
+    // ---- logo: when an image is supplied, use it as the mark (it carries its
+    //      own gradient ring + dark ground); otherwise keep the drawn SVG grid. ----
+    const logoSrc = assets.logo || brand.logo;
+    if (logoSrc) {
+      for (const [markId, imgId] of [["mark-header", "mark-img-header"], ["mark-footer", "mark-img-footer"]]) {
+        const markEl = document.getElementById(markId);
+        const imgEl2 = document.getElementById(imgId);
+        imgEl2.src = logoSrc;
+        imgEl2.style.display = "block";
+        markEl.classList.add("has-img");
+        const svg = markEl.querySelector(".inner");
+        if (svg) svg.style.display = "none";
+      }
+    }
 
     const catEl = document.getElementById("category");
     const cat = (cover.category == null ? "AI NEWS" : String(cover.category)).trim().toUpperCase();

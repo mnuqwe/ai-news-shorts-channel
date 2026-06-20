@@ -118,6 +118,17 @@ DEFAULT_BRAND = {
     "verified": True,
 }
 
+# BinaryFeed channel logo (gradient-ring newspaper mark on a dark ground). In the
+# Design-System layout the logo always sits top-left on the black canvas, so we
+# use the dark-ground variant directly rather than the old brightness-based
+# dark/light picker (which chose an overlay color based on the media).
+BINARYFEED_LOGO = REPO_ROOT / "assets" / "brands" / "binaryfeed" / "logo-dark.png"
+
+
+def _channel_logo() -> str:
+    """Absolute path to the BinaryFeed channel logo, or '' if missing."""
+    return str(BINARYFEED_LOGO) if BINARYFEED_LOGO.exists() else ""
+
 
 def _is_video(path: Path) -> bool:
     return path.suffix.lower() in VIDEO_EXTS
@@ -280,9 +291,9 @@ def _render_slide_plate(*, title: str, body: list[str], brand: dict[str, Any],
     if run.returncode != 0 or not green_png.exists():
         return None
 
+    # Keep the brand as-is (incl. the channel logo) so the frozen plate carries
+    # the top-left logo + footer mark that get composited over the video.
     plate_brand = dict(brand)
-    plate_brand.setdefault("logo", "")
-    plate_brand["logo_mode"] = "hidden"
     cfg = {
         "slides_dir": str(green_dir.resolve()),
         "duration": 3,
@@ -577,11 +588,13 @@ def build_carousel(
 
     cover_slides_dir = work / "cover_slides"
     _stage_single_media(cover_thumb, cover_slides_dir)
-    logo_path, logo_mode = _resolve_cover_logo(cover_thumb)
 
+    # BinaryFeed logo always sits top-left on the black canvas (not over media),
+    # so use the channel logo directly rather than the brightness-based picker.
+    channel_logo = _channel_logo()
     cover_brand = dict(brand)
-    cover_brand["logo"] = logo_path
-    cover_brand["logo_mode"] = logo_mode
+    cover_brand["logo"] = channel_logo
+    cover_brand["logo_mode"] = "dark" if channel_logo else "hidden"
     cover_cfg = {
         "slides_dir": str(cover_slides_dir.resolve()),
         "duration": 5,
@@ -609,10 +622,10 @@ def build_carousel(
 
     # ---- Inner slides (2..N) — rendered concurrently --------------------
     slide_brand = dict(brand)
-    # Inner slides keep branding minimal: the lockup already carries the name,
-    # so the redundant circular logo badge is hidden to avoid covering media.
-    slide_brand.setdefault("logo", "")
-    slide_brand["logo_mode"] = "hidden"
+    # The BinaryFeed logo sits top-left in the header (and footer), on the black
+    # canvas — clear of the media card — so every slide carries it.
+    slide_brand["logo"] = channel_logo
+    slide_brand["logo_mode"] = "dark" if channel_logo else "hidden"
 
     workers = _slide_concurrency()
     log.info("[slides] rendering %d slides, up to %d at a time", len(slides), workers)

@@ -20,6 +20,48 @@ Options:
 
 For the interactive version (browse/curate/group before producing): `.venv/bin/python scripts/autopilot.py`
 
+## Edit the carousel before (or after) rendering
+
+`run_batch.py` writes the AI-generated manifest to `output/batch/<date>/carousel.yaml`
+and renders it in the same run. To tweak the headlines, body text, categories, slide
+order, or which clips are used, **edit that `carousel.yaml`** and re-render just the
+carousel (no re-scraping, no AI calls):
+
+```bash
+# 1. Generate the manifest + first render
+.venv/bin/python scripts/run_batch.py --top 5
+
+# 2. Edit the manifest — fix a headline, reword body, change a category,
+#    reorder slides, drop one, swap a media file, change the cover title…
+$EDITOR output/batch/2026-06-20/carousel.yaml
+
+# 3. Re-render from your edited manifest (fast — just compositing)
+.venv/bin/python scripts/make_grouped_carousel.py \
+    --config output/batch/2026-06-20/carousel.yaml
+```
+
+The manifest looks like this — every field is editable:
+
+```yaml
+title: "BIG MOVES IN AI THIS WEEK"   # cover headline
+category: "AI NEWS"                  # cover gradient label
+ratio: portrait                      # portrait (4:5) | square | vertical
+output: output/batch/2026-06-20
+brand:
+  name: BinaryFeed
+slides:                              # one per post — reorder / delete / add freely
+  - media: /abs/path/to/clip.mp4     # the downloaded video/image (or swap your own)
+    title: "Google Earth launches flight simulator"   # slide headline
+    category: "AI NEWS"              # AI NEWS | AI SERIES | RESEARCH | OPEN SOURCE |
+                                     # TOOLS | STARTUP | REDDIT DISCUSSION | PRODUCT LAUNCH
+    body:                            # 1-2 supporting sentences
+      - "Explore any location in stunning 3D. No cockpit. No limits."
+    fit: auto                        # auto | contain | crop | blur (how media fills the card)
+```
+
+Slide 1 is always the cover (built from `title` + `category`); `slides:` become pages
+2..N. Keep every slide on the same `ratio`.
+
 See [`docs/pipeline-guide.md`](docs/pipeline-guide.md) for all scripts, the full walkthrough, YAML examples, and troubleshooting.
 
 ## Setup
