@@ -117,8 +117,25 @@ class AutopilotApp(App):
 
     def _on_candidates(self, candidates: list[dict]) -> None:
         self.run_state.candidates = candidates
+        self.auto_cluster(candidates)
         if isinstance(self.screen, CandidatesScreen):
             self.screen.load_candidates(candidates)
+
+    def auto_cluster(self, candidates: list[dict]) -> None:
+        """Best-effort: suggest themed roundups from the discovered pool. Records
+        GroupSpecs the user can keep, ignore, or override via 'g'. Fail-open: any
+        error leaves groups empty (everything renders solo)."""
+        try:
+            from scripts.pipeline import grouping
+            suggested = grouping.suggest_groups(candidates) or []
+            self.run_state.groups = [
+                GroupSpec(title=g.get("title", "Top News"),
+                          member_ids=list(g.get("post_ids", [])))
+                for g in suggested if len(g.get("post_ids", [])) >= 2
+            ]
+        except Exception as e:  # noqa: BLE001 — clustering is never fatal
+            log.warning("auto-cluster failed (fail-open to solo): %s", e)
+            self.run_state.groups = []
 
     def confirm_group(self, title: str, member_ids: list[str]) -> None:
         """Record a confirmed roundup group, rendered as ONE carousel (cover +

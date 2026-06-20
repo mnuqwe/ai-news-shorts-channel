@@ -123,3 +123,28 @@ async def test_selecting_a_row_shows_checkbox_not_blank():
         assert _cell_text(table.get_cell(key0, cols[0])) == "[x]"
         # Reddit tag in title preserved (not eaten as markup)
         assert _cell_text(table.get_cell(key0, cols[5])) == "[D] Why transformers win"
+
+
+def test_auto_cluster_records_suggested_groups(monkeypatch):
+    from scripts.tui.app import AutopilotApp
+    from scripts.tui.run_state import GroupSpec
+    from scripts.pipeline import grouping
+
+    monkeypatch.setattr(grouping, "suggest_groups",
+        lambda cands, **k: [{"theme": "models", "title": "3 New Models",
+                             "post_ids": ["a", "b", "c"]}])
+    app = AutopilotApp()
+    cands = [{"id": x, "title": x} for x in ("a", "b", "c", "d")]
+    app.auto_cluster(cands)
+    assert any(isinstance(g, GroupSpec) and g.title == "3 New Models"
+               and g.member_ids == ["a", "b", "c"] for g in app.run_state.groups)
+
+
+def test_auto_cluster_failopen(monkeypatch):
+    from scripts.tui.app import AutopilotApp
+    from scripts.pipeline import grouping
+    def boom(*a, **k): raise RuntimeError("no api key")
+    monkeypatch.setattr(grouping, "suggest_groups", boom)
+    app = AutopilotApp()
+    app.auto_cluster([{"id": "a", "title": "a"}])
+    assert app.run_state.groups == []   # failed cleanly, no groups
