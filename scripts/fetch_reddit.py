@@ -169,8 +169,11 @@ def download_video_ytdlp(url: str, dest_dir: Path) -> Path | None:
     dest_dir.mkdir(parents=True, exist_ok=True)
     output_template = str(dest_dir / "01.%(ext)s")
 
-    # Try with browser cookies first (Safari, then Chrome)
-    for browser in ("safari", "chrome", "firefox"):
+    # Try with browser cookies first. Chrome is intentionally EXCLUDED: yt-dlp
+    # decrypting Chrome's cookie store triggers a macOS "Chrome Safe Storage"
+    # Keychain prompt. Safari (and Firefox) carry the logged-in Reddit session
+    # without that prompt, so we use them instead.
+    for browser in ("safari", "firefox"):
         cmd = [
             "yt-dlp",
             "--cookies-from-browser", browser,
