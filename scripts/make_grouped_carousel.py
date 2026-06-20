@@ -84,6 +84,11 @@ PYTHON = sys.executable
 VIDEO_EXTS = (".mp4", ".mov", ".webm", ".m4v")
 IMG_EXTS = (".png", ".jpg", ".jpeg", ".webp")
 
+# Auto-fit: crop a slide's media to fill the card only when cropping discards no
+# more than this fraction of the frame; beyond it, blur-fill instead. Tuned so a
+# square target crops square/4:5 clips and blur-fills portrait/landscape.
+CROP_LOSS_MAX = 0.20
+
 # Chroma key used to mark the media card while rendering the static plate, so we
 # can detect its exact rounded rect and key it out when compositing.
 CHROMA = (0, 255, 0)            # pure green
@@ -115,6 +120,26 @@ DEFAULT_BRAND = {
 
 def _is_video(path: Path) -> bool:
     return path.suffix.lower() in VIDEO_EXTS
+
+
+def decide_fit(clip_w, clip_h, target_w, target_h, override=None) -> str:
+    """Decide how one slide's media fits the card: "crop" or "blur".
+
+    crop  → scale to fill the card, cropping whatever overflows.
+    blur  → show the whole frame sharp, centered, over a blurred blown-up fill.
+
+    `override` of "crop"/"blur" forces the result; None or "auto" auto-decides
+    by crop-loss (the fraction of the frame a crop-to-fill would discard).
+    Unknown clip dimensions (probe failed) → "blur" — never crop blind."""
+    if override in ("crop", "blur"):
+        return override
+    if not clip_w or not clip_h:
+        return "blur"
+    clip_r = clip_w / clip_h
+    targ_r = target_w / target_h
+    lo, hi = sorted((clip_r, targ_r))
+    crop_loss = 1 - lo / hi
+    return "crop" if crop_loss <= CROP_LOSS_MAX else "blur"
 
 
 def _media_duration(path: Path) -> float | None:
