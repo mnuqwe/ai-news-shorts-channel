@@ -561,6 +561,7 @@ def _write_group_config(*, title: str, members: list[dict], out_dir: Path,
             "media": str(media),
             "title": _member_slide_title(m),
             "body": _member_slide_body(m),
+            "fit": "auto",
         })
 
     config: dict = {

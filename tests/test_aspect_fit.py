@@ -101,3 +101,25 @@ def test_fast_filtergraph_blur_branch():
     assert "gblur=sigma=24" in fg
     assert "force_original_aspect_ratio=decrease" in fg   # sharp foreground
     assert ":color=0x161619" not in fg                    # no flat-grey pad bars
+
+
+# ---- production roundup wiring ---------------------------------------------
+import yaml
+
+
+def _make_member(tmp_path, name):
+    media = tmp_path / f"{name}.jpg"
+    media.write_bytes(b"img")
+    return {"id": name, "title": f"{name} thing", "media_path": str(media),
+            "draft": {"headline": f"{name} headline", "body_bullets": ["a", "b"]}}
+
+
+def test_group_config_stamps_fit_auto(tmp_path):
+    from scripts.pipeline import engine
+    members = [_make_member(tmp_path, "a"), _make_member(tmp_path, "b")]
+    cfg_path = engine._write_group_config(
+        title="Roundup", members=members, out_dir=tmp_path, ratio="square",
+    )
+    data = yaml.safe_load(cfg_path.read_text())
+    assert len(data["slides"]) == 2
+    assert all(s["fit"] == "auto" for s in data["slides"])
