@@ -718,6 +718,7 @@ def produce_group(*, title: str, members: list[dict], out_dir: Path,
                 try:
                     proc.wait(timeout=5)
                 except subprocess.TimeoutExpired:
+                    log.warning("orchestrator ignored SIGTERM; killing")
                     proc.kill()
                     proc.wait()
                 raise CancelledError("make_grouped_carousel.py cancelled")
