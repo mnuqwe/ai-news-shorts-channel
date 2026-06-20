@@ -20,6 +20,23 @@ Options:
 
 For the interactive version (browse/curate/group before producing): `.venv/bin/python scripts/autopilot.py`
 
+### What runs end-to-end
+
+**`scripts/run_batch.py`** is the single orchestrator — it drives the whole pipeline and calls into these modules in order:
+
+```
+scripts/run_batch.py                      ← the one file that runs everything
+  │
+  ├─ scripts/pipeline/sources.py  discover()   scrape subreddits + LLM niche-rank
+  ├─ scripts/pipeline/engine.py   enrich()      screenshot + download media, then…
+  │     └─ scripts/auto_draft.py  draft_from_topic()   AI headline / body / category
+  ├─ (writes output/batch/<date>/carousel.yaml)
+  └─ scripts/make_grouped_carousel.py --config <that yaml>   render the carousel
+        └─ scripts/make_carousel.py  →  HyperFrames (renderer/templates/carousel-*)
+```
+
+So: edit **`run_batch.py`** to change the flow; edit the **`renderer/templates/carousel-*`** files to change how slides look.
+
 ## Edit the carousel before (or after) rendering
 
 `run_batch.py` writes the AI-generated manifest to `output/batch/<date>/carousel.yaml`
