@@ -42,3 +42,37 @@ def test_timer_cell_active_stalled_badge():
     assert kind == "stalled"
     assert "stalled" in cell
     assert "40s" in cell
+
+
+def test_batch_runner_calls_produce_group_for_groups(monkeypatch, tmp_path):
+    from scripts.tui.app import AutopilotApp
+    from scripts.tui.run_state import GroupSpec
+
+    app = AutopilotApp()
+    app.run_state.candidates = [
+        {"id": x, "title": x, "url": f"https://x/{x}"} for x in ("a", "b", "c")
+    ]
+    app.run_state.queue_from_candidates([0, 1, 2])
+    for it in app.run_state.queue:
+        it.format = "carousel"; it.template = "carousel-static"
+    app.run_state.groups = [GroupSpec(title="Pair", member_ids=["a", "b"])]
+
+    calls = {"group": 0, "solo": 0}
+    monkeypatch.setattr(app.engine, "enrich", lambda *a, **k: None)
+    monkeypatch.setattr(app.engine, "produce_group",
+                        lambda **k: (calls.__setitem__("group", calls["group"] + 1)
+                                     or tmp_path))
+    monkeypatch.setattr(app.engine, "produce",
+                        lambda *a, **k: (calls.__setitem__("solo", calls["solo"] + 1)
+                                         or tmp_path))
+    # Isolate the partition->route logic: _on_batch_done pushes a screen (needs a
+    # running app) and call_from_thread needs a live event loop, so stub both.
+    # The template registry isn't loaded (no on_mount), so stub _resolve_template
+    # too — otherwise the solo item's produce() call is swallowed by the error path.
+    monkeypatch.setattr(app, "_on_batch_done", lambda: None)
+    monkeypatch.setattr(app, "call_from_thread", lambda fn, *a: fn(*a))
+    monkeypatch.setattr(app, "_resolve_template", lambda name: object())
+
+    app._run_batch_sync()   # synchronous core extracted from _produce_worker
+    assert calls["group"] == 1   # one roundup for {a,b}
+    assert calls["solo"] == 1    # c rendered solo

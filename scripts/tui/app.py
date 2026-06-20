@@ -182,43 +182,87 @@ class AutopilotApp(App):
 
     def _produce_worker(self):
         app = self
+        app.run_worker(app._run_batch_sync, thread=True, exclusive=True,
+                       group="produce")
 
-        def _run():
-            for idx, item in enumerate(app.run_state.queue):
-                if item.stage == "cancelled" or item.template is None:
-                    continue
-                cancel_event = threading.Event()
-                app._cancel_events[idx] = cancel_event
-                report = make_report(item)
-                try:
-                    app.engine.enrich(item.candidate, item.format, report)
-                    for w in item.candidate.get("warnings", []):
-                        if w not in item.warnings:
-                            item.warnings.append(w)
-                    template = app._resolve_template(item.template)
-                    out = app.engine.produce(
-                        item, template, item.format, report,
-                        cancel_event=cancel_event,
-                    )
-                    item.output_dir = str(out)
-                    if item.stage != "done":
-                        item.stage = "done"
-                except app.engine.CancelledError:
-                    if item.stage != "cancelled":
-                        item.stage = "cancelled"
-                    item.warnings.append("cancelled by user")
-                except Exception as exc:  # noqa: BLE001 — one bad item never kills the run
-                    import traceback
-                    err_msg = str(exc) or type(exc).__name__
-                    report("error", err_msg)
-                    item.stage = "error"
-                    item.warnings.append(f"error: {err_msg}")
-                    log.error("produce failed for %s:\n%s",
-                              item.candidate.get("title", "?"),
-                              traceback.format_exc())
-            app.call_from_thread(app._on_batch_done)
+    def _run_batch_sync(self):
+        app = self
+        groups, solo = app.run_state.partition_queue()
 
-        app.run_worker(_run, thread=True, exclusive=True, group="produce")
+        # --- roundups: one carousel per group ---
+        for gi, (group, members) in enumerate(groups):
+            cancel_event = threading.Event()
+            app._cancel_events[f"group-{gi}"] = cancel_event
+            lead = members[0]
+            report = make_report(lead)
+            try:
+                for m in members:
+                    app.engine.enrich(m.candidate, m.format or "carousel", report)
+                    for w in m.candidate.get("warnings", []):
+                        if w not in lead.warnings:
+                            lead.warnings.append(w)
+                ratio = lead.candidate.get("ratio") or "square"
+                out_dir = lead.candidate.get("output_dir") or str(
+                    app.engine._item_output_dir(lead.candidate))
+                out = app.engine.produce_group(
+                    title=group.title, members=[m.candidate for m in members],
+                    out_dir=Path(out_dir), ratio=ratio, report=report,
+                    cancel_event=cancel_event,
+                )
+                for m in members:
+                    m.output_dir = str(out)
+                    if m.stage != "done":
+                        m.stage = "done"
+            except app.engine.CancelledError:
+                for m in members:
+                    if m.stage != "cancelled":
+                        m.stage = "cancelled"
+                    m.warnings.append("cancelled by user")
+            except Exception as exc:  # noqa: BLE001
+                import traceback
+                err_msg = str(exc) or type(exc).__name__
+                report("error", err_msg)
+                for m in members:
+                    m.stage = "error"
+                    m.warnings.append(f"error: {err_msg}")
+                log.error("group produce failed for %s:\n%s",
+                          group.title, traceback.format_exc())
+
+        # --- solo items: one cover image each ---
+        for idx, item in enumerate(solo):
+            if item.stage == "cancelled" or item.template is None:
+                continue
+            cancel_event = threading.Event()
+            app._cancel_events[idx] = cancel_event
+            report = make_report(item)
+            try:
+                app.engine.enrich(item.candidate, item.format, report)
+                for w in item.candidate.get("warnings", []):
+                    if w not in item.warnings:
+                        item.warnings.append(w)
+                template = app._resolve_template(item.template)
+                out = app.engine.produce(
+                    item, template, item.format, report,
+                    cancel_event=cancel_event,
+                )
+                item.output_dir = str(out)
+                if item.stage != "done":
+                    item.stage = "done"
+            except app.engine.CancelledError:
+                if item.stage != "cancelled":
+                    item.stage = "cancelled"
+                item.warnings.append("cancelled by user")
+            except Exception as exc:  # noqa: BLE001
+                import traceback
+                err_msg = str(exc) or type(exc).__name__
+                report("error", err_msg)
+                item.stage = "error"
+                item.warnings.append(f"error: {err_msg}")
+                log.error("produce failed for %s:\n%s",
+                          item.candidate.get("title", "?"),
+                          traceback.format_exc())
+
+        app.call_from_thread(app._on_batch_done)
 
     def _resolve_template(self, name: str):
         # Use the registry cached once at startup (no per-item re-glob).
