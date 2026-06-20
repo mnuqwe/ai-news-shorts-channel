@@ -156,6 +156,24 @@ def _media_duration(path: Path) -> float | None:
         return None
 
 
+def _probe_dimensions(path: Path) -> tuple[int | None, int | None]:
+    """Probe a media file's pixel (width, height) via ffprobe; (None, None) if
+    unknown. Used to auto-decide crop vs blur-fill for a slide's media."""
+    try:
+        out = subprocess.run(
+            ["ffprobe", "-v", "quiet", "-select_streams", "v:0",
+             "-show_entries", "stream=width,height",
+             "-of", "csv=p=0:s=x", str(path)],
+            capture_output=True, text=True, timeout=15,
+        )
+        dims = out.stdout.strip().split("x")
+        if len(dims) == 2 and dims[0].isdigit() and dims[1].isdigit():
+            return int(dims[0]), int(dims[1])
+    except Exception:  # noqa: BLE001 — ffprobe missing / unparseable
+        pass
+    return (None, None)
+
+
 def _slide_duration(media: Path, requested: int | None) -> int:
     """Clamp a slide's duration to make_carousel's 2-30s window.
 

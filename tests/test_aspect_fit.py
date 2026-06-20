@@ -58,3 +58,9 @@ def test_vertical_target_matching_clip_crops():
 def test_vertical_target_square_clip_blurs():
     # square clip into 9:16 slide → 44% loss → blur
     assert mgc.decide_fit(1080, 1080, 1080, 1920) == "blur"
+
+
+# ---- dimension probe ------------------------------------------------------
+def test_probe_dimensions_missing_file_returns_none():
+    # ffprobe can't read a nonexistent file → (None, None), no exception.
+    assert mgc._probe_dimensions(Path("/no/such/clip.mp4")) == (None, None)
