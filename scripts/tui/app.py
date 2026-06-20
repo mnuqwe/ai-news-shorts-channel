@@ -120,6 +120,17 @@ class AutopilotApp(App):
         if isinstance(self.screen, CandidatesScreen):
             self.screen.load_candidates(candidates)
 
+    def confirm_group(self, title: str, member_ids: list[str]) -> None:
+        """Record a confirmed roundup group. The batch runner renders it as ONE
+        carousel (cover + one slide per member)."""
+        from scripts.tui.run_state import GroupSpec
+        # Replace any existing group covering the same members.
+        ids = set(member_ids)
+        self.run_state.groups = [
+            g for g in self.run_state.groups if not (set(g.member_ids) & ids)
+        ]
+        self.run_state.groups.append(GroupSpec(title=title, member_ids=list(member_ids)))
+
     # ---- Screen 2 -> queue + Screen 3 -----------------------------------
     def queue_and_setup(self, indices: list[int]) -> None:
         self.run_state.queue_from_candidates(indices)

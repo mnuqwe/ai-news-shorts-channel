@@ -64,6 +64,20 @@ def _stub_engine():
     )
 
 
+def test_accepting_group_records_groupspec(monkeypatch):
+    from scripts.tui.app import AutopilotApp
+    from scripts.tui.run_state import GroupSpec
+
+    app = AutopilotApp()
+    app.run_state.candidates = [
+        {"id": "a", "title": "A"}, {"id": "b", "title": "B"}, {"id": "c", "title": "C"},
+    ]
+    # Simulate a confirmed group of a+b titled "Pair"
+    app.confirm_group("Pair", ["a", "b"])
+    assert any(isinstance(g, GroupSpec) and g.member_ids == ["a", "b"]
+               and g.title == "Pair" for g in app.run_state.groups)
+
+
 @pytest.mark.asyncio
 async def test_selecting_a_row_shows_checkbox_not_blank():
     """Regression: the '[x]' checkbox is Rich markup ('[x]' parses to empty),

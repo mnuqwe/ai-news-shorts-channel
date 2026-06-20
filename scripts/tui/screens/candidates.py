@@ -282,6 +282,8 @@ class CandidatesScreen(Screen):
         )
         # Store group title for the carousel
         self.app.run_state.pending_group_title = title
+        # Record the group as a real roundup spec (rendered as ONE carousel).
+        self.app.confirm_group(title, list(group.get("post_ids", [])))
 
     def action_queue(self) -> None:
         indices = sorted(self._selected) or (
