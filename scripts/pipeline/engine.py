@@ -125,19 +125,51 @@ def enrich(candidate: dict, fmt: str, report: Report) -> dict:
     return candidate
 
 
+# Selectors for the primary CONTENT element of a page, tried in order. The goal
+# is to screenshot just the post/tweet/article — not the surrounding page chrome
+# (X's "New to X?" sidebar, sign-up banners, "Relevant people", nav rails). The
+# first selector that resolves to a visible element wins; if none match we fall
+# back to the full viewport.
+_CONTENT_SELECTORS = (
+    'article[data-testid="tweet"]',   # X / Twitter — the primary tweet card
+    'article[role="article"]',        # X permalink article (older markup)
+    "shreddit-post",                  # Reddit (also handled upstream)
+    "article",                        # generic articles / blog posts
+    "main article",
+    '[role="main"] article',
+)
+
+
 def _fallback_screenshot(url: str, out_dir: Path) -> str | None:
     """Last-resort Playwright screenshot when fetch_post_playwright didn't
-    capture one. Returns the screenshot path or None on failure."""
+    capture one. Clips to the page's primary content element (tweet/article)
+    when one is found, so X tweets don't drag in the sign-up sidebar/banners;
+    otherwise captures the viewport. Returns the screenshot path or None."""
+    ss_path = out_dir / "screenshot.png"
     try:
         from playwright.sync_api import sync_playwright
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
-            ctx = browser.new_context(viewport={"width": 1280, "height": 900})
+            # Taller viewport so a full tweet card fits without the page chrome.
+            ctx = browser.new_context(viewport={"width": 1080, "height": 1350})
             page = ctx.new_page()
             page.goto(url, wait_until="domcontentloaded", timeout=15000)
             page.wait_for_timeout(3000)
-            ss_path = out_dir / "screenshot.png"
-            page.screenshot(path=str(ss_path), full_page=False)
+
+            shot = None
+            for sel in _CONTENT_SELECTORS:
+                try:
+                    el = page.locator(sel).first
+                    if el.count() > 0 and el.is_visible():
+                        shot = el.screenshot(timeout=5000)
+                        break
+                except Exception:  # noqa: BLE001 — try the next selector
+                    continue
+
+            if shot is not None:
+                ss_path.write_bytes(shot)
+            else:
+                page.screenshot(path=str(ss_path), full_page=False)
             browser.close()
             if ss_path.exists() and ss_path.stat().st_size > 0:
                 return str(ss_path)
