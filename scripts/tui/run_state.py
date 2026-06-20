@@ -51,7 +51,7 @@ class RunState:
             if 0 <= i < len(self.candidates)
         ]
 
-    def partition_queue(self):
+    def partition_queue(self) -> tuple[list[tuple["GroupSpec", list[ItemState]]], list[ItemState]]:
         """Split the queue into (grouped, solo).
 
         grouped: list of (GroupSpec, [ItemState, ...]) — only members that are
@@ -64,8 +64,9 @@ class RunState:
         grouped_ids: set[str] = set()
         out_groups: list[tuple[GroupSpec, list]] = []
         for g in self.groups:
+            member_set = set(g.member_ids)
             members = [it for it in self.queue
-                       if it.candidate.get("id") in set(g.member_ids)]
+                       if it.candidate.get("id") in member_set]
             if len(members) >= 2:
                 out_groups.append((g, members))
                 grouped_ids.update(m.candidate.get("id") for m in members)

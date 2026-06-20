@@ -60,3 +60,12 @@ def test_partition_queue_no_groups_all_solo():
     groups, solo = rs.partition_queue()
     assert groups == []
     assert [m.candidate["id"] for m in solo] == ["a", "b"]
+
+
+def test_partition_queue_single_member_group_degrades_to_solo():
+    rs = _rs_with_queue(["a", "b", "c"])
+    # group lists 2 ids but only one ("a") is actually in the queue -> degrade
+    rs.groups = [GroupSpec(title="Lonely", member_ids=["a", "zzz"])]
+    groups, solo = rs.partition_queue()
+    assert groups == []
+    assert [m.candidate["id"] for m in solo] == ["a", "b", "c"]
