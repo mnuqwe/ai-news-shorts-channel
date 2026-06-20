@@ -98,6 +98,7 @@ class AutopilotApp(App):
         def _run():
             report = app._discovery_report()
             candidates = app.engine.discover(sources, report)
+            app.auto_cluster(candidates)   # background thread — blocking LLM call OK here
             app.call_from_thread(app._on_candidates, candidates)
 
         app.run_worker(_run, thread=True, exclusive=True, group="discover")
@@ -117,7 +118,6 @@ class AutopilotApp(App):
 
     def _on_candidates(self, candidates: list[dict]) -> None:
         self.run_state.candidates = candidates
-        self.auto_cluster(candidates)
         if isinstance(self.screen, CandidatesScreen):
             self.screen.load_candidates(candidates)
 
