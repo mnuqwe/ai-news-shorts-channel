@@ -31,7 +31,7 @@
 
   HOW IT GETS PARAMETERIZED
   -------------------------
-  The orchestrator substitutes the <script id="post-data"> block at build
+  The orchestrator substitutes the post-data JSON block at build
   time. All DOM construction reads from window.POST_DATA.
   ============================================================================
 -->
@@ -137,7 +137,9 @@
       font-size: 108px;
       line-height: 1.0;
       letter-spacing: -0.04em;
-      color: #fff;
+      color: #ffffff;
+      /* legibility: lift the headline off the black ground so it reads clearly */
+      text-shadow: 0 0 1px #fff, 0 4px 24px rgba(0, 0, 0, 0.8);
       text-wrap: balance;
     }
 
@@ -822,8 +824,9 @@
     // -- Section 1: HOOK -------------------------------------------------------
     tl.fromTo("#section-hook",
       { opacity: 0 },
-      { opacity: 1, duration: 0.3, ease: "power2.out" },
+      { opacity: 1, duration: 0.3, ease: "power2.out", overwrite: "auto" },
       CUE.hookIn);
+    tl.set("#section-hook", { opacity: 1 }, CUE.hookIn + 0.3);
 
     // Label slides in
     tl.fromTo("#label-hook",
@@ -831,11 +834,15 @@
       { opacity: 1, y: 0, duration: 0.35, ease: "power2.out" },
       CUE.hookIn + 0.1);
 
-    // Headline scales in
+    // Headline scales in. overwrite:auto + an explicit hold keeps the headline
+    // at full opacity for the whole hook window — without it, HyperFrames'
+    // keyframe serialization composited it against the section fade and the
+    // text rendered as a dim grey ghost (brightness ~56 instead of 255).
     tl.fromTo("#hook-headline",
       { opacity: 0, scale: 0.92, y: 30 },
-      { opacity: 1, scale: 1, y: 0, duration: 0.5, ease: "power3.out" },
+      { opacity: 1, scale: 1, y: 0, duration: 0.5, ease: "power3.out", overwrite: "auto" },
       CUE.hookIn + 0.2);
+    tl.set("#hook-headline", { opacity: 1 }, CUE.hookIn + 0.7);
 
     // Hook fades out as source enters (additive means lower z, but we fade to
     // avoid visual clutter). Since the spec says additive, we'll fade it out

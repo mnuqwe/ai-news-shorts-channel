@@ -53,6 +53,11 @@ def main() -> int:
     print(f"{'='*78}")
     print(f"MEDIA SUMMARY: {len(images)} image posts (auto), {len(videos)} video posts (MANUAL download)")
     print(f"{'='*78}")
+
+    # Persist this run so the dashboard can browse it by date.
+    from scripts.pipeline.discovery_log import save_discovery
+    saved = save_discovery(pool, subreddits=subs, source="run_discovery")
+    print(f"\nSaved discovery run -> {saved}")
     return 0
 
 

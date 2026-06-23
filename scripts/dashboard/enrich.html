@@ -1,0 +1,104 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Binary Feed — Enrich</title>
+<style>
+  :root { --bg:#0b0f1a; --panel:#121826; --panel2:#0e1422; --line:#1f2a3d;
+    --ink:#e7edf6; --dim:#8aa0bd; --accent:#22d3ee; --ok:#34d399; --bad:#f87171; --warn:#fbbf24; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  header { padding:12px 20px; border-bottom:1px solid var(--line); display:flex; gap:14px;
+           align-items:center; background:var(--panel2); position:sticky; top:0; z-index:5; }
+  header h1 { font-size:15px; margin:0; }
+  nav a { color:var(--dim); text-decoration:none; padding:6px 10px; border-radius:8px; font-size:13px; }
+  nav a.active { background:var(--accent); color:#04222b; font-weight:700; }
+  .spacer{ flex:1; }
+  .wrap { display:grid; grid-template-columns:280px 1fr; height:calc(100vh - 50px); }
+  .side { border-right:1px solid var(--line); overflow:auto; padding:14px; }
+  .body { overflow:auto; padding:18px 22px; }
+  .ctl label{ font-size:11px; color:var(--dim); display:block; margin-bottom:4px;}
+  .ctl select{ width:100%; background:var(--panel2); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:7px 9px;}
+  .runitem{ background:var(--panel); border:1px solid var(--line); border-radius:9px; padding:10px 12px; margin-top:10px; cursor:pointer;}
+  .runitem:hover{ border-color:var(--accent);} .runitem.active{ border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset;}
+  .runitem .t{ font-weight:700; font-size:13px;} .runitem .s{ color:var(--dim); font-size:11px; margin-top:2px;}
+  .item{ background:var(--panel); border:1px solid var(--line); border-radius:12px; margin-bottom:16px; overflow:hidden; display:grid; grid-template-columns:280px 1fr;}
+  .item .shot{ background:#05080f; display:flex; align-items:center; justify-content:center;}
+  .item .shot img, .item .shot video{ width:100%; max-height:340px; object-fit:contain;}
+  .item .info{ padding:14px 16px;}
+  .item .cat{ display:inline-block; font-size:10px; font-weight:700; padding:2px 8px; border-radius:99px;
+              background:rgba(34,211,238,.15); color:var(--accent); margin-bottom:6px;}
+  .item .hl{ font-weight:800; font-size:18px; margin-bottom:4px;}
+  .item .hook{ color:var(--dim); font-style:italic; margin-bottom:8px;}
+  .item ul{ margin:6px 0; padding-left:18px;} .item li{ margin-bottom:3px;}
+  .item .src a{ color:var(--accent); font-size:12px; text-decoration:none;}
+  .item .fmt{ font-size:11px; color:var(--dim); margin-top:8px;}
+  .item .warn{ color:var(--warn); font-size:12px; margin-top:6px;}
+  .empty{ color:var(--dim); padding:40px; text-align:center;}
+  .meta-row{ color:var(--dim); font-size:13px; margin-bottom:14px;} .meta-row b{ color:var(--ink);}
+</style>
+</head>
+<body>
+<header>
+  <h1>⬡ Binary Feed</h1>
+  <nav>
+    <a href="/">Layers</a><a href="/pipeline">Pipeline</a>
+    <a href="/scrape">Scrape</a><a href="/discovery">Filter+Rank</a>
+    <a href="/enrich" class="active">Enrich</a><a href="/produce">Produce</a><a href="/summary">Summary</a>
+  </nav>
+  <span class="spacer"></span>
+  <button onclick="loadIndex()" style="background:var(--panel);color:var(--ink);border:1px solid var(--line);padding:6px 12px;border-radius:8px;cursor:pointer;">↻</button>
+</header>
+<div class="wrap">
+  <div class="side"><div class="ctl"><label>Run (batch)</label></div><div id="runlist"></div></div>
+  <div class="body" id="detail"><div class="empty">Loading enrich runs…</div></div>
+</div>
+<script>
+let RUNS=[];
+function qbatch(){ return new URLSearchParams(location.search).get("batch"); }
+async function loadIndex(){
+  RUNS=(await (await fetch("/api/enrich")).json()).runs||[];
+  if(!RUNS.length){ document.getElementById("detail").innerHTML=`<div class="empty">No enrich data yet.<br>Run the <b>Pipeline</b> (it saves per-item enrichment each run).</div>`; return; }
+  document.getElementById("runlist").innerHTML=RUNS.map(r=>
+    `<div class="runitem" id="ri-${cssId(r.batch_id)}" onclick="openRun('${r.batch_id}')">
+       <div class="t">${r.date||''} · ${r.time||''}</div><div class="s">${r.count} items · ${r.batch_id}</div></div>`).join("");
+  openRun(qbatch() && RUNS.find(r=>r.batch_id===qbatch()) ? qbatch() : RUNS[0].batch_id);
+}
+async function openRun(bid){
+  document.querySelectorAll(".runitem").forEach(e=>e.classList.remove("active"));
+  const el=document.getElementById("ri-"+cssId(bid)); if(el) el.classList.add("active");
+  const r=await (await fetch("/api/enrich/"+encodeURIComponent(bid))).json();
+  renderDetail(r);
+}
+function renderDetail(r){
+  const items=(r.items||[]).map(it=>{
+    const d=it.draft||{};
+    let shot="";
+    if(it.media_url && (it.media_url.endsWith(".mp4"))) shot=`<video src="${it.media_url}" controls></video>`;
+    else if(it.screenshot_url) shot=`<img src="${it.screenshot_url}">`;
+    else if(it.media_url) shot=`<img src="${it.media_url}">`;
+    else shot=`<span class="empty">no media</span>`;
+    const bullets=(d.body_bullets||[]).map(b=>`<li>${esc(b)}</li>`).join("");
+    return `<div class="item"><div class="shot">${shot}</div><div class="info">
+      ${d.category?`<div class="cat">${esc(d.category)}</div>`:""}
+      <div class="hl">${esc(d.headline||it.title)}</div>
+      ${d.hook?`<div class="hook">${esc(d.hook)}</div>`:""}
+      ${bullets?`<ul>${bullets}</ul>`:""}
+      ${d.commentary?`<div style="color:var(--dim);font-size:12.5px;">${esc(d.commentary)}</div>`:""}
+      <div class="fmt">format: <b>${it.fmt}</b> · media: ${it.media_type||'none'}</div>
+      <div class="src">↳ <a href="${it.url}" target="_blank">${esc(it.url)}</a></div>
+      ${(it.warnings||[]).length?`<div class="warn">⚠ ${it.warnings.map(esc).join('; ')}</div>`:""}
+    </div></div>`;
+  }).join("");
+  document.getElementById("detail").innerHTML=
+    `<div class="meta-row"><b>${r.date}</b> ${r.time} · batch <b>${r.batch_id}</b> · <b>${r.count}</b> items enriched</div>`
+    + (items||`<div class="empty">No items.</div>`);
+}
+function cssId(s){return (s||"").replace(/[^a-z0-9]/gi,"_");}
+function esc(s){return (s||"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));}
+loadIndex();
+</script>
+</body>
+</html>

@@ -1,0 +1,330 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Binary Feed — Pipeline</title>
+<style>
+  :root { --bg:#0b0f1a; --panel:#121826; --panel2:#0e1422; --line:#1f2a3d;
+    --ink:#e7edf6; --dim:#8aa0bd; --accent:#22d3ee; --ok:#34d399; --bad:#f87171;
+    --run:#fbbf24; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  header { padding:12px 20px; border-bottom:1px solid var(--line); display:flex; gap:18px;
+           align-items:center; background:var(--panel2); position:sticky; top:0; z-index:5; }
+  header h1 { font-size:15px; margin:0; letter-spacing:.5px; }
+  nav a { color:var(--dim); text-decoration:none; padding:6px 12px; border-radius:8px; font-size:13px; }
+  nav a.active { background:var(--accent); color:#04222b; font-weight:700; }
+  .spacer { flex:1; }
+  .main { padding:20px; max-width:1200px; margin:0 auto; }
+  .controls { display:flex; gap:14px; align-items:flex-end; flex-wrap:wrap; margin-bottom:8px;
+              background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px; }
+  .controls label { font-size:11px; color:var(--dim); display:flex; flex-direction:column; gap:4px; }
+  .controls input { background:var(--panel2); color:var(--ink); border:1px solid var(--line);
+                    border-radius:6px; padding:7px 9px; min-width:160px; }
+  .controls .cbgroup { display:flex; flex-direction:column; gap:4px; }
+  .controls .cblbl { font-size:11px; color:var(--dim); }
+  .controls .cbs { display:flex; gap:14px; flex-wrap:wrap; }
+  .controls .cb { display:flex; align-items:center; gap:6px; font-size:13px; color:var(--ink); cursor:pointer; }
+  .engsel { display:flex; gap:8px; margin-bottom:12px; align-items:center; }
+  .engsel .lab { font-size:12px; color:var(--dim); margin-right:4px; }
+  .engsel button { background:var(--panel); color:var(--ink); border:1px solid var(--line);
+                   padding:6px 14px; border-radius:99px; cursor:pointer; font-size:13px; }
+  .engsel button.active { background:var(--accent); color:#04222b; border-color:var(--accent); font-weight:700; }
+  .resume { padding:10px 14px; margin-bottom:12px; display:flex; gap:10px; align-items:center; flex-wrap:wrap; }
+  .resume .lab { font-size:12px; color:var(--dim); }
+  .resume select { background:var(--panel2); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:5px 8px; font-size:12px; min-width:260px; }
+  .resume .clear { background:none; border:1px solid var(--line); color:var(--dim); border-radius:6px; padding:4px 10px; cursor:pointer; font-size:12px; }
+  .controls .go { background:var(--accent); color:#04222b; border:none; font-weight:800;
+                  padding:9px 22px; border-radius:8px; cursor:pointer; font-size:14px; }
+  .controls .go:disabled { opacity:.5; cursor:default; }
+  .hint { color:var(--dim); font-size:12px; margin:10px 2px 18px; }
+
+  .stages { display:flex; gap:0; align-items:stretch; margin-bottom:20px; }
+  .stage { flex:1; background:var(--panel); border:1px solid var(--line); border-radius:12px;
+           padding:14px; position:relative; transition:all .2s; }
+  .stage + .stage { margin-left:26px; }
+  .stage::after { content:"▸"; position:absolute; right:-21px; top:50%; transform:translateY(-50%);
+                  color:var(--line); font-size:18px; }
+  .stage:last-child::after { content:""; }
+  .stage .st-title { font-weight:700; font-size:14px; margin-bottom:6px; display:flex; gap:8px; align-items:center; }
+  .stage .st-desc { color:var(--dim); font-size:11.5px; min-height:48px; }
+  .stage .st-status { margin-top:8px; font-size:12px; font-weight:700; }
+  .stage .dot { width:10px; height:10px; border-radius:50%; background:var(--line); display:inline-block; }
+  /* states */
+  .stage.idle .dot{ background:var(--line);} .stage.idle .st-status{ color:var(--dim);}
+  .stage.run { border-color:var(--run); box-shadow:0 0 0 1px var(--run) inset; }
+  .stage.run .dot{ background:var(--run); animation:pulse 1s infinite; }
+  .stage.run .st-status{ color:var(--run);}
+  .stage.done { border-color:var(--ok); }
+  .stage.done .dot{ background:var(--ok);} .stage.done .st-status{ color:var(--ok);}
+  .stage.err { border-color:var(--bad);} .stage.err .dot{ background:var(--bad);} .stage.err .st-status{ color:var(--bad);}
+  @keyframes pulse { 0%,100%{opacity:1;} 50%{opacity:.35;} }
+
+  .substages { margin-bottom:20px; }
+  .substages .row { display:flex; gap:10px; align-items:center; padding:6px 10px; border-bottom:1px solid var(--line);
+                    font-size:13px; }
+  .substages .row .ic { width:18px; text-align:center; }
+  .substages .row .ttl { flex:1; } .substages .row .tag { color:var(--dim); font-size:11px; }
+
+  .split { display:grid; grid-template-columns:1fr 1fr; gap:16px; }
+  .box { background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  .box h3 { margin:0; padding:10px 14px; font-size:12px; text-transform:uppercase; letter-spacing:1px;
+            color:var(--dim); border-bottom:1px solid var(--line); }
+  .logs { background:#05080f; padding:10px 14px; height:340px; overflow:auto;
+          font:12px/1.45 "SF Mono",ui-monospace,Menlo,monospace; }
+  .logline{ white-space:pre-wrap; } .logmeta{ color:var(--accent);} .logok{color:var(--ok);font-weight:700;} .logbad{color:var(--bad);font-weight:700;}
+  .outs { padding:12px; height:340px; overflow:auto; display:grid;
+          grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; align-content:start; }
+  .ocard { background:var(--panel2); border:1px solid var(--line); border-radius:8px; overflow:hidden; }
+  .ocard video,.ocard img{ width:100%; display:block; max-height:200px; object-fit:contain; background:#05080f; }
+  .ocard .t{ padding:6px 8px; font-size:11px; color:var(--dim); }
+  .empty{ color:var(--dim); padding:24px; text-align:center; grid-column:1/-1;}
+</style>
+</head>
+<body>
+<header>
+  <h1>⬡ Binary Feed</h1>
+  <nav>
+    <a href="/">Layers</a>
+    <a href="/pipeline" class="active">Pipeline</a>
+    <a href="/scrape">Scrape</a>
+    <a href="/discovery">Filter+Rank</a>
+    <a href="/enrich">Enrich</a>
+    <a href="/produce">Produce</a>
+    <a href="/summary">Summary</a>
+    <a href="/history">History</a>
+  </nav>
+  <span class="spacer"></span>
+  <span class="hint" id="branchtag"></span>
+</header>
+
+<div class="main">
+  <div class="engsel" id="engsel"></div>
+  <div class="controls" id="controls"></div>
+  <div class="resume box" id="resumebox"></div>
+  <div class="hint">Runs the full <b>scrape → rank → enrich → produce</b> flow on <b>feat/autopilot-tui</b>.
+    Each stage turns <span style="color:var(--ok)">green</span> when complete and the next begins automatically.
+    <b>Click any completed (green) stage to jump to its output.</b> Run it daily for a fresh batch.</div>
+
+  <div class="stages" id="stages"></div>
+  <div class="substages box" id="substages" style="display:none;">
+    <h3>Items</h3><div id="subrows"></div>
+  </div>
+
+  <div class="split">
+    <div class="box"><h3>Live log</h3><div class="logs" id="logs"><span class="logmeta">Idle. Press “Run full pipeline”.</span></div></div>
+    <div class="box"><h3>Produced this run</h3><div class="outs" id="outs"><div class="empty">Nothing yet.</div></div></div>
+  </div>
+</div>
+
+<script>
+let PIPE=null, curES=null, RUN_OUTS=[], CUR_BATCH=null, ENGINE="run_pipeline";
+
+// where each completed stage links to (for the click-through). {batch} filled at runtime.
+const STAGE_LINK={ scrape:"/scrape", rank:"/discovery",
+  enrich:"/enrich?batch={batch}", produce:"/produce?batch={batch}", done:"/summary?batch={batch}" };
+
+async function load(){
+  PIPE = await (await fetch("/api/pipeline")).json();
+  const p = PIPE.command.params.map(pp =>{
+    if(pp.type==="checkboxes"){
+      const def=pp.default||[];
+      const boxes=(pp.choices||[]).map(c=>
+        `<label class="cb"><input type="checkbox" data-cb="${pp.name}" value="${c.value}" ${def.includes(c.value)?'checked':''}> ${c.label}</label>`).join("");
+      return `<div class="cbgroup"><div class="cblbl">${pp.label}</div><div class="cbs">${boxes}</div></div>`;
+    }
+    if(pp.type==="select")
+      return `<label>${pp.label}<select data-p="${pp.name}" title="${pp.help||''}">`+
+        (pp.choices||[]).map(c=>`<option ${c===pp.default?'selected':''}>${c}</option>`).join("")+`</select></label>`;
+    return `<label>${pp.label}<input data-p="${pp.name}" type="${pp.type==='number'?'number':'text'}" value="${pp.default||''}"></label>`;
+  }).join("");
+  document.getElementById("controls").innerHTML = p +
+    `<button class="go" id="go" onclick="runPipeline()">▶ Run full pipeline</button>`;
+  document.getElementById("stages").innerHTML = PIPE.stages.map(s =>
+    `<div class="stage idle" id="st-${s.key}" onclick="stageClick('${s.key}')">
+       <div class="st-title"><span class="dot"></span>${s.title}</div>
+       <div class="st-desc">${s.desc}</div>
+       <div class="st-status" id="status-${s.key}">waiting</div>
+     </div>`).join("");
+  document.getElementById("branchtag").textContent = PIPE.command.cwd.split("/").pop();
+  renderEngineSel();
+  await loadResumeOptions();
+}
+
+// engine toggle: run_pipeline (staged, multi-format) vs run_batch (grouped carousel)
+function renderEngineSel(){
+  document.getElementById("engsel").innerHTML =
+    `<span class="lab">Engine:</span>
+     <button id="eng-run_pipeline" class="active" onclick="setEngine('run_pipeline')">run_pipeline · staged + multi-format</button>
+     <button id="eng-run_batch" onclick="setEngine('run_batch')">run_batch · one grouped carousel (README)</button>`;
+}
+function setEngine(e){
+  ENGINE=e;
+  document.getElementById("eng-run_pipeline").classList.toggle("active", e==="run_pipeline");
+  document.getElementById("eng-run_batch").classList.toggle("active", e==="run_batch");
+  // run_batch ignores formats/resume; gray them out
+  document.getElementById("resumebox").style.opacity = e==="run_batch" ? .4 : 1;
+}
+
+// resume picker: choose a saved Filter+Rank result to skip scrape+rank
+async function loadResumeOptions(){
+  const j=await (await fetch("/api/discovery")).json();
+  const runs=j.runs||[];
+  const opts=`<option value="">— run fresh (scrape + rank now) —</option>`+
+    runs.map(r=>`<option value="${r.id}">${r.date} ${r.time} · kept ${r.total} · ${(r.subreddits||[]).join(',')}</option>`).join("");
+  document.getElementById("resumebox").innerHTML=
+    `<span class="lab">Resume from a saved Filter+Rank (skip scrape+rank):</span>
+     <select id="resumeSel">${opts}</select>
+     <span class="lab" style="color:var(--dim)">↳ reuses that ranked pool; runs enrich + produce forward.</span>`;
+}
+
+function stageClick(key){
+  const el=document.getElementById("st-"+key);
+  if(!el || !el.classList.contains("done")) return;   // only completed stages are clickable
+  let href=STAGE_LINK[key]; if(!href) return;
+  href=href.replace("{batch}", encodeURIComponent(CUR_BATCH||""));
+  location.href=href;
+}
+
+function setStage(key, state, status){
+  const el=document.getElementById("st-"+key); if(!el) return;
+  el.className="stage "+state;
+  if(state==="done"){ el.style.cursor="pointer"; el.title="Click to view this stage's output"; }
+  else { el.style.cursor="default"; el.title=""; }
+  if(status!==undefined) document.getElementById("status-"+key).textContent=status;
+}
+function resetStages(){ PIPE.stages.forEach(s=>setStage(s.key,"idle","waiting")); CUR_BATCH=null; }
+
+const LS_KEY="bf_active_pipeline_run";
+
+async function runPipeline(){
+  const params={}; document.querySelectorAll("[data-p]").forEach(i=>params[i.dataset.p]=i.value);
+  // collect checkbox groups (e.g. formats) into comma-joined values
+  document.querySelectorAll("[data-cb]").forEach(cb=>{
+    if(cb.checked){ params[cb.dataset.cb]=(params[cb.dataset.cb]?params[cb.dataset.cb]+",":"")+cb.value; }
+  });
+  if(ENGINE==="run_pipeline" && params.formats===undefined){ alert("Pick at least one output format."); return; }
+  const resumeSel=document.getElementById("resumeSel");
+  const fromDisc = (ENGINE==="run_pipeline" && resumeSel) ? resumeSel.value : "";
+  const go=document.getElementById("go"); go.disabled=true; go.textContent="running…";
+  resetStages(); RUN_OUTS=[]; renderOuts();
+  const logs=document.getElementById("logs"); logs.innerHTML="";
+  document.getElementById("substages").style.display="none";
+  document.getElementById("subrows").innerHTML="";
+
+  const j = await (await fetch("/api/pipeline/run",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({params, engine:ENGINE, from_discovery: fromDisc||undefined})})).json();
+  localStorage.setItem(LS_KEY, j.run_id);   // remember so a returning tab can rejoin
+  addLog("$ "+j.cmd,"logmeta");
+  attachStream(j.run_id, 0, 0);
+}
+
+// Connect (or reconnect) to a run's stream. The server replays from index 0,
+// so on a rejoin we skip the lines/events we already rebuilt from the snapshot.
+function attachStream(runId, skipLines=0, skipEvents=0){
+  const go=document.getElementById("go"); go.disabled=true; go.textContent="running…";
+  let li=0, ei=0;
+  if(curES) curES.close();
+  curES=new EventSource("/api/runs/"+runId+"/stream");
+  curES.onmessage=ev=>{ const d=JSON.parse(ev.data);
+    if(d.line!==undefined){ if(li++ >= skipLines) addLog(d.line); }
+    if(d.event){ if(ei++ >= skipEvents) handleEvent(d.event); }
+    if(d.done){ addLog("— pipeline exited "+d.returncode+" —", d.returncode===0?"logok":"logbad");
+      curES.close(); go.disabled=false; go.textContent="▶ Run full pipeline";
+      localStorage.removeItem(LS_KEY); setTimeout(loadRunOuts,400); } };
+  curES.onerror=()=>{ /* run gone from server memory (e.g. server restarted) */
+    curES.close(); go.disabled=false; go.textContent="▶ Run full pipeline"; };
+}
+
+// On page (re)load, rejoin an in-flight run if there is one.
+async function rejoinActiveRun(){
+  const runId=localStorage.getItem(LS_KEY);
+  if(!runId) return;
+  const r=await fetch("/api/runs/"+runId+"/state");
+  if(!r.ok){ localStorage.removeItem(LS_KEY); return; }
+  const st=await r.json();
+  // rebuild logs + stage state from the snapshot
+  const logs=document.getElementById("logs"); logs.innerHTML="";
+  addLog("↻ Rejoined run "+runId,"logmeta");
+  (st.lines||[]).forEach(l=>addLog(l));
+  resetStages(); RUN_OUTS=[];
+  (st.events||[]).forEach(handleEvent);
+  if(st.done){
+    addLog("— pipeline exited "+st.returncode+" —", st.returncode===0?"logok":"logbad");
+    localStorage.removeItem(LS_KEY);
+    setTimeout(loadRunOuts,300);
+  } else {
+    // resume live updates, skipping what we already replayed from the snapshot
+    attachStream(runId, (st.lines||[]).length, (st.events||[]).length);
+  }
+}
+
+function handleEvent(e){
+  const key=e.stage;
+  if(e.batch) CUR_BATCH=e.batch;            // remember the run's batch id for deep links
+  if(e.status==="start"){ setStage(key,"run","running…"); }
+  else if(e.status==="picked"){            // rank emits the chosen top-N item list
+    if(e.items) showItems(e.items);
+  }
+  else if(e.status==="done"){
+    let label="done";
+    if(key==="scrape")  label=`✓ ${e.scraped} scraped → ${e.deduped} deduped`;
+    if(key==="rank")    label=`✓ kept ${e.kept}/${e.scraped} (${e.rejected} dropped)`;
+    if(key==="enrich")  label=`✓ ${e.enriched}/${e.n} enriched`;
+    if(key==="produce") label=`✓ ${e.produced}/${e.n} produced`;
+    if(key==="done")    label=`✓ ${e.produced}/${e.total} posts · click for summary`;
+    setStage(key,"done",label+" · view →");
+    if(key==="done") setTimeout(loadRunOuts,600);
+  }
+  else if(e.status==="error"){ setStage(key,"err","error: "+(e.error||"failed")); }
+  else if(e.status==="item"){ updateItem(e); }
+}
+
+function showItems(items){
+  document.getElementById("substages").style.display="";
+  document.getElementById("subrows").innerHTML = items.map(it =>
+    `<div class="row" id="item-${it.i}">
+       <span class="ic" id="ic-${it.i}">○</span>
+       <span class="ttl">${esc(it.title)}</span>
+       <span class="tag">${it.fmt}</span>
+     </div>`).join("");
+}
+function updateItem(e){
+  const ic=document.getElementById("ic-"+e.i); if(!ic) return;
+  if(e.stage==="enrich") ic.textContent = e.ok ? "◑" : "✕";
+  if(e.stage==="produce") ic.textContent = e.ok ? "●" : "✕";
+  ic.style.color = e.ok===false ? "var(--bad)" : (e.stage==="produce"&&e.ok ? "var(--ok)":"var(--run)");
+  if(e.stage==="produce"&&e.ok&&e.out){ RUN_OUTS.push({title:e.title,out:e.out,fmt:e.fmt}); }
+}
+
+// After the run, pull the freshly indexed outputs and show the ones from this run
+async function loadRunOuts(){
+  const j = await (await fetch("/api/outputs")).json();
+  const wanted = new Set(RUN_OUTS.map(o => o.out));
+  const matched = [];
+  for(const p of j.posts){
+    const files=[...p.videos,...p.images].map(m=>m.dir||"");
+    // match by directory path contained in produced out path
+    for(const o of RUN_OUTS){ if(o.out && o.out.includes(p.rel)){ matched.push(p); break; } }
+  }
+  renderOuts(matched.length?matched:[]);
+}
+function renderOuts(list){
+  const el=document.getElementById("outs");
+  if(!list || !list.length){ el.innerHTML=`<div class="empty">${RUN_OUTS.length?'indexing…':'Nothing yet.'}</div>`; return; }
+  el.innerHTML = list.map(p=>{
+    const m = p.videos.length ? `<video src="${p.videos[0].url}" controls preload="metadata"></video>`
+            : p.images.length ? `<img src="${p.images[0].url}">` : "";
+    return `<div class="ocard">${m}<div class="t">${esc(p.title)}</div></div>`;
+  }).join("");
+}
+
+function addLog(line,cls){ const l=document.getElementById("logs"); const d=document.createElement("div");
+  d.className="logline "+(cls||""); d.textContent=line; l.appendChild(d); l.scrollTop=l.scrollHeight; }
+function esc(s){return (s||"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));}
+(async()=>{ await load(); await rejoinActiveRun(); })();
+</script>
+</body>
+</html>

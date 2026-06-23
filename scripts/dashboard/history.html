@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Binary Feed — Run History</title>
+<style>
+  :root { --bg:#0b0f1a; --panel:#121826; --panel2:#0e1422; --line:#1f2a3d;
+    --ink:#e7edf6; --dim:#8aa0bd; --accent:#22d3ee; --ok:#34d399; --bad:#f87171; --run:#fbbf24; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  header { padding:12px 20px; border-bottom:1px solid var(--line); display:flex; gap:14px;
+           align-items:center; background:var(--panel2); position:sticky; top:0; z-index:5; }
+  header h1 { font-size:15px; margin:0; }
+  nav a { color:var(--dim); text-decoration:none; padding:6px 10px; border-radius:8px; font-size:13px; }
+  nav a.active { background:var(--accent); color:#04222b; font-weight:700; }
+  .spacer{ flex:1; }
+  .main{ padding:18px 22px; max-width:1100px; margin:0 auto;}
+  table{ width:100%; border-collapse:collapse; font-size:13px;}
+  th{ text-align:left; color:var(--dim); font-size:11px; text-transform:uppercase; letter-spacing:.5px; padding:8px 10px; border-bottom:1px solid var(--line);}
+  td{ padding:10px; border-bottom:1px solid var(--line); vertical-align:top;}
+  tr:hover td{ background:var(--panel);}
+  .st{ font-size:11px; font-weight:700; padding:2px 8px; border-radius:99px;}
+  .ok{ background:rgba(52,211,153,.15); color:var(--ok);} .bad{ background:rgba(248,113,113,.15); color:var(--bad);} .running{ background:rgba(251,191,36,.15); color:var(--run);}
+  .funnel{ font-family:ui-monospace,Menlo,monospace; color:var(--dim);}
+  .funnel b{ color:var(--ink);}
+  .fmt{ font-size:10px; background:rgba(34,211,238,.12); color:var(--accent); padding:1px 6px; border-radius:4px; margin-right:3px;}
+  .links a{ color:var(--accent); text-decoration:none; font-size:12px; margin-right:10px;}
+  .empty{ color:var(--dim); padding:40px; text-align:center;}
+  .lbl{ font-size:12px;}
+</style>
+</head>
+<body>
+<header>
+  <h1>⬡ Binary Feed</h1>
+  <nav>
+    <a href="/">Layers</a><a href="/pipeline">Pipeline</a>
+    <a href="/scrape">Scrape</a><a href="/discovery">Filter+Rank</a>
+    <a href="/enrich">Enrich</a><a href="/produce">Produce</a>
+    <a href="/summary">Summary</a><a href="/history" class="active">History</a>
+  </nav>
+  <span class="spacer"></span>
+  <button onclick="load()" style="background:var(--panel);color:var(--ink);border:1px solid var(--line);padding:6px 12px;border-radius:8px;cursor:pointer;">↻</button>
+</header>
+<div class="main">
+  <h2 style="font-size:16px;">Pipeline run history</h2>
+  <div id="tbl"><div class="empty">Loading…</div></div>
+</div>
+<script>
+function ts(s){ if(!s) return "—"; const d=new Date(s*1000); return d.toLocaleString(); }
+async function load(){
+  const j=await (await fetch("/api/history")).json();
+  const runs=j.runs||[];
+  if(!runs.length){ document.getElementById("tbl").innerHTML=`<div class="empty">No runs yet. Run the <b>Pipeline</b>.</div>`; return; }
+  const rows=runs.map(r=>{
+    const status = r.done===false ? `<span class="st running">running</span>`
+      : (r.returncode===0 ? `<span class="st ok">done</span>` : `<span class="st bad">exit ${r.returncode??'?'}</span>`);
+    const funnel = `<span class="funnel">scrape <b>${r.scraped??'—'}</b> → kept <b>${r.kept??'—'}</b> → produced <b>${r.produced??'—'}</b></span>`;
+    const fmts=(r.formats||[]).map(f=>`<span class="fmt">${f}</span>`).join("") || '<span class="dim">—</span>';
+    const links = r.batch ? `<div class="links">
+        <a href="/summary?batch=${encodeURIComponent(r.batch)}">summary</a>
+        <a href="/produce?batch=${encodeURIComponent(r.batch)}">output</a>
+        <a href="/enrich?batch=${encodeURIComponent(r.batch)}">drafts</a></div>` : '';
+    return `<tr>
+      <td class="lbl">${ts(r.started)}</td>
+      <td>${status}</td>
+      <td>${esc(r.label||'')}</td>
+      <td>${fmts}</td>
+      <td>${funnel}</td>
+      <td>${links}</td>
+    </tr>`;
+  }).join("");
+  document.getElementById("tbl").innerHTML=
+    `<table><thead><tr><th>When</th><th>Status</th><th>Run</th><th>Formats</th><th>Funnel</th><th>View</th></tr></thead><tbody>${rows}</tbody></table>`;
+}
+function esc(s){return (s||"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));}
+load();
+</script>
+</body>
+</html>

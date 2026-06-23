@@ -1,0 +1,127 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Binary Feed — Scrape (raw)</title>
+<style>
+  :root { --bg:#0b0f1a; --panel:#121826; --panel2:#0e1422; --line:#1f2a3d;
+    --ink:#e7edf6; --dim:#8aa0bd; --accent:#22d3ee; --ok:#34d399; --bad:#f87171; --warn:#fbbf24; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  header { padding:12px 20px; border-bottom:1px solid var(--line); display:flex; gap:18px;
+           align-items:center; background:var(--panel2); position:sticky; top:0; z-index:5; }
+  header h1 { font-size:15px; margin:0; letter-spacing:.5px; }
+  nav a { color:var(--dim); text-decoration:none; padding:6px 12px; border-radius:8px; font-size:13px; }
+  nav a.active { background:var(--accent); color:#04222b; font-weight:700; }
+  .spacer { flex:1; }
+  .wrap { display:grid; grid-template-columns:300px 1fr; height:calc(100vh - 50px); }
+  .side { border-right:1px solid var(--line); overflow:auto; padding:14px; }
+  .body { overflow:auto; padding:18px 22px; }
+  .ctl label { font-size:11px; color:var(--dim); display:block; margin-bottom:4px; }
+  .ctl select { width:100%; background:var(--panel2); color:var(--ink);
+                border:1px solid var(--line); border-radius:6px; padding:7px 9px; }
+  .runitem { background:var(--panel); border:1px solid var(--line); border-radius:9px;
+             padding:10px 12px; margin-bottom:8px; cursor:pointer; margin-top:10px; }
+  .runitem:hover { border-color:var(--accent); } .runitem.active { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; }
+  .runitem .time { font-weight:700; font-size:13px; } .runitem .sub { color:var(--dim); font-size:11px; margin-top:2px; }
+  .note { background:rgba(251,191,36,.10); border:1px solid rgba(251,191,36,.3); color:var(--warn);
+          padding:10px 14px; border-radius:9px; font-size:12.5px; margin-bottom:16px; }
+  .meta-row { display:flex; gap:18px; flex-wrap:wrap; margin-bottom:12px; color:var(--dim); font-size:13px; }
+  .meta-row b { color:var(--ink); }
+  .srcpills span { display:inline-block; font-size:11px; padding:3px 9px; border-radius:99px; margin:0 6px 6px 0;
+                   background:rgba(34,211,238,.12); color:var(--accent); }
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th { text-align:left; color:var(--dim); font-size:11px; text-transform:uppercase; letter-spacing:.5px;
+       padding:8px 10px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--bg); }
+  td { padding:9px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  tr:hover td { background:var(--panel); }
+  .rank { color:var(--dim); } .title a { color:var(--ink); text-decoration:none; } .title a:hover { color:var(--accent); }
+  .src { color:var(--dim); font-size:11px; }
+  .badge { font-size:10px; font-weight:700; padding:1px 6px; border-radius:4px; }
+  .b-img{ background:rgba(52,211,153,.15); color:var(--ok);} .b-vid{ background:rgba(251,191,36,.15); color:var(--warn);}
+  .b-none{ background:rgba(138,160,189,.12); color:var(--dim);}
+  .empty { color:var(--dim); padding:40px; text-align:center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>⬡ Binary Feed</h1>
+  <nav>
+    <a href="/">Layers</a>
+    <a href="/pipeline">Pipeline</a>
+    <a href="/scrape" class="active">Scrape</a>
+    <a href="/discovery">Filter+Rank</a>
+    <a href="/enrich">Enrich</a>
+    <a href="/produce">Produce</a>
+    <a href="/summary">Summary</a>
+  </nav>
+  <span class="spacer"></span>
+  <button onclick="loadIndex()" style="background:var(--panel);color:var(--ink);border:1px solid var(--line);padding:6px 12px;border-radius:8px;cursor:pointer;">↻ Refresh</button>
+</header>
+
+<div class="wrap">
+  <div class="side">
+    <div class="ctl"><label>Filter by date</label><select id="dateSel" onchange="renderRuns()"></select></div>
+    <div id="runlist"></div>
+  </div>
+  <div class="body" id="detail"><div class="empty">Loading scrape runs…</div></div>
+</div>
+
+<script>
+let INDEX={runs:[],dates:[]};
+async function loadIndex(){
+  INDEX = await (await fetch("/api/scrape")).json();
+  const sel=document.getElementById("dateSel");
+  if(!INDEX.dates.length){
+    sel.innerHTML="<option>— no runs —</option>"; document.getElementById("runlist").innerHTML="";
+    document.getElementById("detail").innerHTML=`<div class="empty">No raw scrapes saved yet.<br>Run <b>Layer 1a · Scrape</b> or the <b>Pipeline</b>.</div>`;
+    return;
+  }
+  sel.innerHTML=`<option value="all">All dates (${INDEX.runs.length})</option>`+
+    INDEX.dates.map(d=>{const n=INDEX.runs.filter(r=>r.date===d).length;return `<option value="${d}">${d} (${n})</option>`;}).join("");
+  renderRuns();
+}
+function renderRuns(){
+  const date=document.getElementById("dateSel").value;
+  const runs=INDEX.runs.filter(r=>date==="all"||r.date===date);
+  document.getElementById("runlist").innerHTML=runs.map(r=>
+    `<div class="runitem" id="ri-${cssId(r.id)}" onclick="openRun('${r.id}')">
+       <div class="time">${r.date} · ${r.time}</div>
+       <div class="sub">${r.total} raw posts · ${r.source||''}</div>
+       <div class="sub">${(r.subreddits||[]).join(', ')}</div></div>`).join("") || `<div class="empty">none</div>`;
+  if(runs.length) openRun(runs[0].id);
+}
+async function openRun(id){
+  document.querySelectorAll(".runitem").forEach(e=>e.classList.remove("active"));
+  const el=document.getElementById("ri-"+cssId(id)); if(el) el.classList.add("active");
+  const [date,stamp]=id.split("/");
+  const r=await (await fetch(`/api/scrape/${date}/${stamp}`)).json();
+  renderDetail(r);
+}
+function renderDetail(r){
+  const pills=Object.entries(r.by_source||{}).map(([k,v])=>`<span>${esc(k)}: ${v}</span>`).join("");
+  const rows=(r.candidates||[]).map((c,i)=>{
+    const mt=c.media_type||"none"; const mb=mt==="image"?"b-img":mt==="video"?"b-vid":"b-none";
+    return `<tr><td class="rank">${i+1}</td>
+      <td><span class="badge ${mb}">${mt}</span></td>
+      <td>${c.score??"—"} ▲ · ${c.num_comments??"—"} 💬</td>
+      <td class="title"><a href="${c.url}" target="_blank">${esc(c.title||"")}</a>
+        <div class="src">${esc(c.source_handle||"")}</div></td></tr>`;
+  }).join("");
+  document.getElementById("detail").innerHTML=`
+    <div class="note">⚠ This is the <b>RAW scrape</b> — every post pulled from the subreddits, <b>before</b> any
+      filtering or ranking. The Filter + Rank stage decides which of these survive.</div>
+    <div class="meta-row"><div><b>${r.date}</b> at <b>${r.time}</b></div>
+      <div>source: <b>${r.source||"—"}</b></div><div>total scraped: <b>${r.total}</b></div></div>
+    <div class="srcpills" style="margin-bottom:14px;">${pills}</div>
+    <table><thead><tr><th>#</th><th>Media</th><th>Engagement</th><th>Title · source</th></tr></thead>
+      <tbody>${rows||`<tr><td colspan="4" class="empty">No posts.</td></tr>`}</tbody></table>`;
+}
+function cssId(s){return s.replace(/[^a-z0-9]/gi,"_");}
+function esc(s){return (s||"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));}
+loadIndex();
+</script>
+</body>
+</html>

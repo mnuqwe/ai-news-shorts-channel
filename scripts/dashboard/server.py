@@ -1,0 +1,775 @@
+#!/usr/bin/env python3
+"""Binary Feed Control Room — a local web UI to run each branch's pipeline
+commands, watch live logs, and browse every produced output in one place.
+
+Two branches are served from two git worktrees that share one .venv:
+
+  * feat/autopilot-tui  -> the folder this file lives in (full discover->produce)
+  * main                -> a sibling worktree (legacy render-only CLIs)
+
+Run:
+    .venv/bin/python scripts/dashboard/server.py
+    # then open http://127.0.0.1:8765
+
+Nothing here mutates git state. It only spawns the repo's own scripts as
+subprocesses and serves files out of output/, queue/, and posts/.
+"""
+from __future__ import annotations
+
+import asyncio
+import json
+import os
+import shlex
+import time
+from pathlib import Path
+
+from fastapi import FastAPI, File, Form, Request, UploadFile
+from fastapi.responses import (
+    FileResponse,
+    HTMLResponse,
+    JSONResponse,
+    StreamingResponse,
+)
+
+# ---------------------------------------------------------------------------
+# Layout: this file is <feat-worktree>/scripts/dashboard/server.py
+# ---------------------------------------------------------------------------
+FEAT_ROOT = Path(__file__).resolve().parent.parent.parent          # the feat worktree
+PARENT = FEAT_ROOT.parent                                          # binary-feed/
+MAIN_ROOT = PARENT / "ai-news-main"                                # the main worktree
+VENV_PY = FEAT_ROOT / ".venv" / "bin" / "python"
+PY = str(VENV_PY if VENV_PY.exists() else "python3")
+
+HERE = Path(__file__).resolve().parent
+INDEX_HTML = HERE / "index.html"
+PIPELINE_HTML = HERE / "pipeline.html"
+DISCOVERY_HTML = HERE / "discovery.html"
+SCRAPE_HTML = HERE / "scrape.html"
+ENRICH_HTML = HERE / "enrich.html"
+PRODUCE_HTML = HERE / "produce.html"
+SUMMARY_HTML = HERE / "summary.html"
+HISTORY_HTML = HERE / "history.html"
+
+# ---------------------------------------------------------------------------
+# Command catalog — what each branch can run NON-INTERACTIVELY.
+# Each command: id, branch, label, group, argv (list), cwd, blurb, and any
+# `params` the UI should collect (name/label/type/default/choices).
+# argv may contain "{param}" placeholders filled from the POST body.
+# ---------------------------------------------------------------------------
+def _examples(root: Path) -> list[str]:
+    d = root / "examples"
+    if not d.exists():
+        return []
+    return sorted(p.name for p in d.glob("*.yaml"))
+
+
+def _post_dirs(root: Path) -> list[str]:
+    base = root / "posts"
+    if not base.exists():
+        return []
+    out = []
+    for date_dir in sorted(base.iterdir()):
+        if not date_dir.is_dir() or date_dir.name.startswith("_"):
+            continue
+        for slug in sorted(date_dir.iterdir()):
+            if slug.is_dir():
+                out.append(f"posts/{date_dir.name}/{slug.name}")
+    return out
+
+
+def build_catalog() -> list[dict]:
+    """Individual, manually-runnable LAYERS. Kept deliberately small: one card
+    per layer that a human would test in isolation. The full chained run lives
+    on the Pipeline page (run_pipeline.py), not here."""
+    cat: list[dict] = []
+    ex_feat = _examples(FEAT_ROOT)
+
+    # ---- Layer 1a: Scrape (raw pool, before filter/rank) ----
+    cat.append({
+        "id": "layer1a-scrape",
+        "layer": 1,
+        "label": "Layer 1a · Scrape (raw)",
+        "branch": "feat/autopilot-tui",
+        "blurb": "Live-scrape subreddits into the raw candidate pool — NO filtering "
+                 "or ranking yet. Saves the full scrape; browse it on the Scrape page.",
+        "argv": [PY, "scripts/run_scrape_rank.py", "--only", "scrape",
+                 "--subreddits", "{subs}"],
+        "cwd": str(FEAT_ROOT),
+        "params": [
+            {"name": "subs", "label": "Subreddits (comma-separated)", "type": "text",
+             "default": "r/LocalLLaMA,r/ClaudeAI,r/singularity"},
+        ],
+        "watch": None,
+    })
+
+    # ---- Layer 1b: Filter + Rank (ranks the latest scrape) ----
+    cat.append({
+        "id": "layer1b-rank",
+        "layer": 1,
+        "label": "Layer 1b · Filter + Rank",
+        "branch": "feat/autopilot-tui",
+        "blurb": "Run the LLM niche-relevance filter on the LATEST scrape: keep "
+                 "on-niche posts, drop the rest, rank survivors. Browse on Discovery runs.",
+        "argv": [PY, "scripts/run_scrape_rank.py", "--only", "rank"],
+        "cwd": str(FEAT_ROOT),
+        "params": [],
+        "watch": None,
+    })
+
+    # ---- Layer 2: Enrich + Produce one item (carousel render) ----
+    cat.append({
+        "id": "layer2-carousel",
+        "layer": 2,
+        "label": "Layer 2 · Render a carousel",
+        "branch": "feat/autopilot-tui",
+        "blurb": "Render a 1:1 Instagram carousel from a ready-made YAML preset "
+                 "(no discovery — tests the render path in isolation).",
+        "argv": [PY, "scripts/make_carousel.py", "--config", "examples/{example}"],
+        "cwd": str(FEAT_ROOT),
+        "params": [
+            {"name": "example", "label": "Example config", "type": "select",
+             "choices": ex_feat, "default": ex_feat[0] if ex_feat else ""},
+        ],
+        "watch": "output",
+    })
+
+    # ---- Layer 3: Render a 9:16 video ----
+    cat.append({
+        "id": "layer3-video",
+        "layer": 3,
+        "label": "Layer 3 · Render a 9:16 video",
+        "branch": "feat/autopilot-tui",
+        "blurb": "Frame a screenshot as a 9:16 short with music (no AI draft). "
+                 "Tests the video render path in isolation.",
+        "argv": [PY, "scripts/make_simple_video.py", "--config", "examples/{example}"],
+        "cwd": str(FEAT_ROOT),
+        "params": [
+            {"name": "example", "label": "Example config", "type": "select",
+             "choices": ex_feat, "default": ex_feat[0] if ex_feat else ""},
+        ],
+        "watch": "output",
+    })
+
+    return cat
+
+
+# Pipeline stage definitions for the Pipeline page (drives run_pipeline.py).
+PIPELINE = {
+    "command": {
+        "cwd": str(FEAT_ROOT),
+        "params": [
+            {"name": "top", "label": "How many posts", "type": "number", "default": "3"},
+            {"name": "subreddits", "label": "Subreddits (comma-separated)", "type": "text",
+             "default": "r/LocalLLaMA,r/ClaudeAI,r/singularity"},
+            {"name": "formats", "label": "Output formats", "type": "checkboxes",
+             "choices": [
+                 {"value": "reel", "label": "9:16 Reel (video)"},
+                 {"value": "carousel", "label": "Single carousel (post)"},
+                 {"value": "grouped", "label": "Grouped roundup carousel"},
+             ], "default": ["carousel"]},
+        ],
+    },
+    "stages": [
+        {"key": "scrape", "title": "1 · Scrape",
+         "desc": "Live-scrape subreddits into the raw candidate pool (no filtering yet)."},
+        {"key": "rank", "title": "2 · Filter + Rank",
+         "desc": "LLM niche-relevance: drop off-niche posts, rank survivors, pick top N."},
+        {"key": "enrich", "title": "3 · Enrich",
+         "desc": "Per item: capture screenshot, download media, AI-draft the copy."},
+        {"key": "produce", "title": "4 · Produce",
+         "desc": "Per item: render a 9:16 video or 1:1 carousel."},
+        {"key": "done", "title": "5 · Done",
+         "desc": "Summary — all produced posts appear in the gallery."},
+    ],
+}
+
+
+# ---------------------------------------------------------------------------
+# Output indexer — find every produced post across both worktrees.
+# ---------------------------------------------------------------------------
+MEDIA_EXTS = {".mp4", ".png", ".jpg", ".jpeg", ".webp"}
+
+
+def _rel_to_served(path: Path) -> str | None:
+    """Map an absolute path under either worktree to a /media URL the server
+    can resolve. Returns None if the path is outside both roots."""
+    for root, tag in ((FEAT_ROOT, "feat"), (MAIN_ROOT, "main")):
+        try:
+            rel = path.resolve().relative_to(root.resolve())
+            return f"/media/{tag}/{rel.as_posix()}"
+        except (ValueError, OSError):
+            continue
+    return None
+
+
+def _scan_dir_for_posts(base: Path, branch_tag: str, kind: str) -> list[dict]:
+    """A 'post' is any leaf dir containing a renderable artifact. We collect the
+    dir's videos, images, and known sidecar files (caption.md, metadata.json,
+    manifest.json, script.json)."""
+    posts: list[dict] = []
+    if not base.exists():
+        return posts
+    for dirpath, _dirs, files in os.walk(base):
+        d = Path(dirpath)
+        # skip intermediate/hyperframes scaffolding as standalone posts
+        if d.name in ("_intermediates", "hyperframes", "slides", "media"):
+            continue
+        fileset = set(files)
+        media = [f for f in files if Path(f).suffix.lower() in MEDIA_EXTS]
+        has_post = bool(media) or {"caption.md", "metadata.json", "manifest.json",
+                                    "script.json"} & fileset
+        if not has_post:
+            continue
+        videos = sorted(f for f in media if f.lower().endswith(".mp4"))
+        images = sorted(f for f in media if not f.lower().endswith(".mp4"))
+
+        def url(fn: str) -> str | None:
+            return _rel_to_served(d / fn)
+
+        # read small sidecars inline
+        sidecars = {}
+        for name in ("metadata.json", "manifest.json", "caption.md", "script.json"):
+            if name in fileset:
+                try:
+                    sidecars[name] = (d / name).read_text(encoding="utf-8")[:8000]
+                except Exception:
+                    pass
+
+        title = d.name
+        # prefer a human title from sidecars
+        for key in ("metadata.json", "manifest.json", "script.json"):
+            if key in sidecars:
+                try:
+                    obj = json.loads(sidecars[key])
+                    title = (obj.get("title")
+                             or (obj.get("draft") or {}).get("headline")
+                             or (obj.get("script") or {}).get("headline")
+                             or obj.get("topic") or title)
+                except Exception:
+                    pass
+
+        posts.append({
+            "id": f"{branch_tag}:{kind}:{d.relative_to(base).as_posix()}",
+            "branch_tag": branch_tag,
+            "kind": kind,
+            "dir": str(d),
+            "rel": d.relative_to(base).as_posix(),
+            "title": title,
+            "mtime": max((os.path.getmtime(d / f) for f in files), default=0),
+            "videos": [{"name": v, "url": url(v)} for v in videos],
+            "images": [{"name": i, "url": url(i)} for i in images],
+            "sidecars": sidecars,
+        })
+    return posts
+
+
+def _load_batches() -> tuple[list[dict], dict[str, str]]:
+    """Return (batch list, dir->batch_id map). batch dir paths are absolute."""
+    batches: list[dict] = []
+    dir_to_batch: dict[str, str] = {}
+    bdir = FEAT_ROOT / "output" / "batches"
+    if bdir.exists():
+        for f in sorted(bdir.glob("*.json"), reverse=True):
+            try:
+                obj = json.loads(f.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+            batches.append({
+                "batch_id": obj.get("batch_id", f.stem),
+                "date": obj.get("date"), "time": obj.get("time"),
+                "count": obj.get("count", 0),
+                "subreddits": obj.get("subreddits", []),
+            })
+            for m in obj.get("members", []):
+                d = str(Path(m["dir"]).resolve())
+                dir_to_batch[d] = obj.get("batch_id", f.stem)
+    return batches, dir_to_batch
+
+
+def build_outputs() -> list[dict]:
+    posts: list[dict] = []
+    # feat worktree
+    posts += _scan_dir_for_posts(FEAT_ROOT / "output", "feat", "output")
+    posts += _scan_dir_for_posts(FEAT_ROOT / "queue", "feat", "queue")
+    # main worktree
+    if MAIN_ROOT.exists():
+        posts += _scan_dir_for_posts(MAIN_ROOT / "output", "main", "output")
+        posts += _scan_dir_for_posts(MAIN_ROOT / "queue", "main", "queue")
+    # tag each post with its batch (if any)
+    _batches, dir_to_batch = _load_batches()
+    for p in posts:
+        p["batch_id"] = dir_to_batch.get(str(Path(p["dir"]).resolve()))
+    posts.sort(key=lambda p: p["mtime"], reverse=True)
+    return posts
+
+
+# ---------------------------------------------------------------------------
+# App + run registry
+# ---------------------------------------------------------------------------
+app = FastAPI(title="Binary Feed Control Room")
+CATALOG = build_catalog()
+CATALOG_BY_ID = {c["id"]: c for c in CATALOG}
+RUNS: dict[str, dict] = {}   # run_id -> {proc, lines, done, cmd, started}
+
+
+@app.get("/", response_class=HTMLResponse)
+def index() -> HTMLResponse:
+    return HTMLResponse(INDEX_HTML.read_text(encoding="utf-8"))
+
+
+@app.get("/pipeline", response_class=HTMLResponse)
+def pipeline_page() -> HTMLResponse:
+    return HTMLResponse(PIPELINE_HTML.read_text(encoding="utf-8"))
+
+
+@app.get("/discovery", response_class=HTMLResponse)
+def discovery_page() -> HTMLResponse:
+    return HTMLResponse(DISCOVERY_HTML.read_text(encoding="utf-8"))
+
+
+@app.get("/scrape", response_class=HTMLResponse)
+def scrape_page() -> HTMLResponse:
+    return HTMLResponse(SCRAPE_HTML.read_text(encoding="utf-8"))
+
+
+@app.get("/enrich", response_class=HTMLResponse)
+def enrich_page() -> HTMLResponse:
+    return HTMLResponse(ENRICH_HTML.read_text(encoding="utf-8"))
+
+
+@app.get("/produce", response_class=HTMLResponse)
+def produce_page() -> HTMLResponse:
+    return HTMLResponse(PRODUCE_HTML.read_text(encoding="utf-8"))
+
+
+@app.get("/summary", response_class=HTMLResponse)
+def summary_page() -> HTMLResponse:
+    return HTMLResponse(SUMMARY_HTML.read_text(encoding="utf-8"))
+
+
+@app.get("/history", response_class=HTMLResponse)
+def history_page() -> HTMLResponse:
+    return HTMLResponse(HISTORY_HTML.read_text(encoding="utf-8"))
+
+
+@app.get("/api/commands")
+def api_commands() -> JSONResponse:
+    return JSONResponse({
+        "catalog": CATALOG,
+        "feat_root": str(FEAT_ROOT),
+        "main_root": str(MAIN_ROOT) if MAIN_ROOT.exists() else None,
+        "main_available": MAIN_ROOT.exists(),
+    })
+
+
+@app.get("/api/pipeline")
+def api_pipeline() -> JSONResponse:
+    return JSONResponse(PIPELINE)
+
+
+@app.post("/api/pipeline/run")
+async def api_pipeline_run(request: Request) -> JSONResponse:
+    """Build the pipeline argv from params. Supports:
+       - engine: 'run_pipeline' (staged, multi-format) or 'run_batch' (one grouped carousel)
+       - from_discovery: a saved Filter+Rank id to resume from (run_pipeline only)
+    """
+    body = await request.json()
+    p = body.get("params", {})
+    engine_name = body.get("engine", "run_pipeline")
+    top = str(p.get("top", "3"))
+    subs = str(p.get("subreddits", "r/LocalLLaMA,r/ClaudeAI,r/singularity"))
+    formats = str(p.get("formats", "carousel"))
+    from_disc = body.get("from_discovery")
+
+    if engine_name == "run_batch":
+        argv = [PY, "scripts/run_batch.py", "--top", top, "--subreddits", subs]
+        label = "Pipeline (run_batch · grouped carousel)"
+    else:
+        argv = [PY, "scripts/run_pipeline.py", "--top", top,
+                "--subreddits", subs, "--formats", formats]
+        if from_disc:
+            argv += ["--from-discovery", from_disc]
+        label = f"Pipeline (run_pipeline · {formats})"
+        if from_disc:
+            label += f" · resume {from_disc}"
+    return await _spawn(argv, PIPELINE["command"]["cwd"], label=label,
+                        branch="feat/autopilot-tui")
+
+
+@app.get("/api/outputs")
+def api_outputs() -> JSONResponse:
+    return JSONResponse({"posts": build_outputs()})
+
+
+@app.get("/api/batches")
+def api_batches() -> JSONResponse:
+    batches, _ = _load_batches()
+    return JSONResponse({"batches": batches})
+
+
+DISCOVERY_DIR = FEAT_ROOT / "output" / "discovery"
+SCRAPE_DIR = FEAT_ROOT / "output" / "scrape"
+ENRICH_DIR = FEAT_ROOT / "output" / "enrich"
+
+
+def _index_runs(base: Path) -> dict:
+    runs = []
+    if base.exists():
+        for date_dir in sorted(base.iterdir(), reverse=True):
+            if not date_dir.is_dir():
+                continue
+            for f in sorted(date_dir.glob("*.json"), reverse=True):
+                try:
+                    obj = json.loads(f.read_text(encoding="utf-8"))
+                except Exception:
+                    continue
+                runs.append({
+                    "id": f"{date_dir.name}/{f.stem}",
+                    "date": obj.get("date", date_dir.name),
+                    "time": obj.get("time", f.stem),
+                    "ran_at": obj.get("ran_at"),
+                    "source": obj.get("source"),
+                    "subreddits": obj.get("subreddits", []),
+                    "total": obj.get("total", 0),
+                    "scraped_total": obj.get("scraped_total"),
+                    "rejected_total": obj.get("rejected_total"),
+                    "media_summary": obj.get("media_summary", {}),
+                    "by_source": obj.get("by_source", {}),
+                })
+    dates = sorted({r["date"] for r in runs}, reverse=True)
+    return {"runs": runs, "dates": dates}
+
+
+def _read_run(base: Path, date: str, stamp: str) -> JSONResponse:
+    f = (base / date / f"{stamp}.json").resolve()
+    try:
+        f.relative_to(base.resolve())
+    except ValueError:
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    if not f.exists():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    return JSONResponse(json.loads(f.read_text(encoding="utf-8")))
+
+
+@app.get("/api/discovery")
+def api_discovery_index() -> JSONResponse:
+    return JSONResponse(_index_runs(DISCOVERY_DIR))
+
+
+@app.get("/api/discovery/{date}/{stamp}")
+def api_discovery_run(date: str, stamp: str) -> JSONResponse:
+    return _read_run(DISCOVERY_DIR, date, stamp)
+
+
+@app.get("/api/scrape")
+def api_scrape_index() -> JSONResponse:
+    return JSONResponse(_index_runs(SCRAPE_DIR))
+
+
+@app.get("/api/scrape/{date}/{stamp}")
+def api_scrape_run(date: str, stamp: str) -> JSONResponse:
+    return _read_run(SCRAPE_DIR, date, stamp)
+
+
+@app.get("/api/enrich")
+def api_enrich_index() -> JSONResponse:
+    """List enrich records (one per pipeline run), keyed by batch id."""
+    runs = []
+    if ENRICH_DIR.exists():
+        for f in sorted(ENRICH_DIR.glob("*.json"), reverse=True):
+            try:
+                obj = json.loads(f.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+            runs.append({"batch_id": obj.get("batch_id", f.stem),
+                         "date": obj.get("date"), "time": obj.get("time"),
+                         "count": obj.get("count", 0)})
+    return JSONResponse({"runs": runs})
+
+
+@app.get("/api/enrich/{batch_id}")
+def api_enrich_run(batch_id: str) -> JSONResponse:
+    f = (ENRICH_DIR / f"{batch_id}.json").resolve()
+    try:
+        f.relative_to(ENRICH_DIR.resolve())
+    except ValueError:
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    if not f.exists():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    return JSONResponse(json.loads(f.read_text(encoding="utf-8")))
+
+
+# --- asset replace + re-render --------------------------------------------
+def _safe_post_dir(rel_dir: str) -> Path | None:
+    """Resolve a post dir under the feat worktree's output/ or queue/; guard traversal."""
+    d = (FEAT_ROOT / rel_dir).resolve()
+    for base in (FEAT_ROOT / "output", FEAT_ROOT / "queue"):
+        try:
+            d.relative_to(base.resolve())
+            return d
+        except ValueError:
+            continue
+    return None
+
+
+@app.get("/api/post-detail")
+def api_post_detail(dir: str) -> JSONResponse:
+    """Source URL + the replaceable assets (screenshot + downloaded media) for one post."""
+    d = _safe_post_dir(dir)
+    if not d or not d.exists():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    source_url = None
+    enr = d / "enriched.json"
+    if enr.exists():
+        try:
+            source_url = json.loads(enr.read_text()).get("url")
+        except Exception:
+            pass
+    assets = []
+    # the screenshot and any files under media/ are the replaceable source assets
+    for cand in ["screenshot.png", *[f"media/{p.name}" for p in (d / "media").glob("*")
+                                     if p.is_file()]]:
+        ap = d / cand
+        if ap.exists():
+            assets.append({"name": cand, "url": _rel_to_served(ap),
+                           "size": ap.stat().st_size})
+    can_rerender = (d / "enriched.json").exists()
+    return JSONResponse({"dir": dir, "source_url": source_url,
+                         "assets": assets, "can_rerender": can_rerender})
+
+
+@app.post("/api/replace-asset")
+async def api_replace_asset(dir: str = Form(...), asset: str = Form(...),
+                            file: UploadFile = File(...)) -> JSONResponse:
+    """Overwrite one asset (screenshot.png or media/<file>) with an uploaded file."""
+    d = _safe_post_dir(dir)
+    if not d or not d.exists():
+        return JSONResponse({"error": "bad dir"}, status_code=400)
+    target = (d / asset).resolve()
+    try:
+        target.relative_to(d.resolve())          # asset must stay inside the post dir
+    except ValueError:
+        return JSONResponse({"error": "bad asset path"}, status_code=400)
+    if not target.exists():
+        return JSONResponse({"error": "no such asset to replace"}, status_code=404)
+    data = await file.read()
+    target.write_bytes(data)
+    return JSONResponse({"ok": True, "asset": asset, "bytes": len(data)})
+
+
+@app.post("/api/rerender")
+async def api_rerender(request: Request) -> JSONResponse:
+    """Re-render a post from its (now-updated) assets via scripts/rerender.py."""
+    body = await request.json()
+    d = _safe_post_dir(body.get("dir", ""))
+    if not d:
+        return JSONResponse({"error": "bad dir"}, status_code=400)
+    rel = str(d.relative_to(FEAT_ROOT.resolve()))
+    argv = [PY, "scripts/rerender.py", "--dir", rel]
+    if body.get("format"):
+        argv += ["--format", body["format"]]
+    return await _spawn(argv, str(FEAT_ROOT), label=f"Re-render {d.name}",
+                        branch="feat/autopilot-tui")
+
+
+def _resolve_argv(cmd: dict, params: dict) -> list[str]:
+    argv: list[str] = []
+    split_last = cmd.get("argv_split_last")
+    for i, tok in enumerate(cmd["argv"]):
+        if "{" in tok and "}" in tok:
+            # fill placeholder
+            filled = tok
+            for k, v in params.items():
+                filled = filled.replace("{" + k + "}", str(v))
+            # if this token is exactly a param that should split into many argv
+            is_last = (i == len(cmd["argv"]) - 1)
+            if split_last and is_last:
+                argv += shlex.split(filled)
+            else:
+                argv.append(filled)
+        else:
+            argv.append(tok)
+    return argv
+
+
+async def _spawn(argv: list[str], cwd: str, label: str, branch: str) -> JSONResponse:
+    """Start a subprocess, capture stdout lines AND parse @@STAGE markers."""
+    run_id = f"run-{int(time.time()*1000)}"
+    proc = await asyncio.create_subprocess_exec(
+        *argv, cwd=cwd,
+        stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.STDOUT,
+    )
+    rec = {"proc": proc, "lines": [], "events": [], "done": False,
+           "cmd": " ".join(shlex.quote(a) for a in argv),
+           "label": label, "branch": branch,
+           "started": time.time(), "returncode": None}
+    RUNS[run_id] = rec
+
+    async def pump():
+        assert proc.stdout
+        async for raw in proc.stdout:
+            line = raw.decode("utf-8", "replace").rstrip("\n")
+            if line.startswith("@@STAGE "):
+                try:
+                    rec["events"].append(json.loads(line[len("@@STAGE "):]))
+                except Exception:
+                    rec["lines"].append(line)
+            else:
+                rec["lines"].append(line)
+        rec["returncode"] = await proc.wait()
+        rec["done"] = True
+        _persist_run(run_id, rec)   # save to disk so history survives restarts
+
+    asyncio.create_task(pump())
+    return JSONResponse({"run_id": run_id, "cmd": rec["cmd"],
+                         "label": rec["label"], "branch": rec["branch"]})
+
+
+RUNS_DIR = FEAT_ROOT / "output" / "runs"
+
+
+def _persist_run(run_id: str, rec: dict) -> None:
+    """Write a compact run-history record (no live proc handle)."""
+    try:
+        RUNS_DIR.mkdir(parents=True, exist_ok=True)
+        # pull the run's batch id from events if present
+        batch = None
+        for e in rec["events"]:
+            if e.get("batch"):
+                batch = e["batch"]
+        (RUNS_DIR / f"{run_id}.json").write_text(json.dumps({
+            "run_id": run_id, "label": rec["label"], "branch": rec["branch"],
+            "cmd": rec["cmd"], "started": rec["started"],
+            "returncode": rec["returncode"], "batch": batch,
+            "events": rec["events"], "lines": rec["lines"][-200:],
+        }, ensure_ascii=False), encoding="utf-8")
+    except Exception:
+        pass
+
+
+@app.post("/api/run")
+async def api_run(request: Request) -> JSONResponse:
+    body = await request.json()
+    cmd = CATALOG_BY_ID.get(body.get("id"))
+    if not cmd:
+        return JSONResponse({"error": "unknown command id"}, status_code=400)
+    argv = _resolve_argv(cmd, body.get("params", {}))
+    return await _spawn(argv, cmd["cwd"], cmd["label"], cmd["branch"])
+
+
+@app.get("/api/history")
+def api_history() -> JSONResponse:
+    """All past pipeline runs (persisted to disk), newest first, with a per-stage
+    summary so the History page can show the funnel without re-streaming."""
+    out = []
+    # in-memory live runs first
+    seen = set()
+    for rid, r in RUNS.items():
+        seen.add(rid)
+        out.append(_history_summary(rid, {
+            "run_id": rid, "label": r["label"], "branch": r["branch"],
+            "started": r["started"], "returncode": r["returncode"],
+            "events": r["events"], "done": r["done"]}))
+    # then persisted ones not already live
+    if RUNS_DIR.exists():
+        for f in sorted(RUNS_DIR.glob("*.json"), reverse=True):
+            if f.stem in seen:
+                continue
+            try:
+                obj = json.loads(f.read_text(encoding="utf-8"))
+            except Exception:
+                continue
+            obj["done"] = True
+            out.append(_history_summary(f.stem, obj))
+    out.sort(key=lambda r: r.get("started") or 0, reverse=True)
+    return JSONResponse({"runs": out})
+
+
+def _history_summary(run_id: str, obj: dict) -> dict:
+    """Condense a run's events into stage counts for the history list."""
+    ev = obj.get("events", [])
+    by = {}
+    for e in ev:
+        if e.get("status") in ("done", "picked"):
+            by[e["stage"]] = e
+    label_only = obj.get("label", "")
+    return {
+        "run_id": run_id, "label": label_only, "branch": obj.get("branch"),
+        "started": obj.get("started"), "done": obj.get("done"),
+        "returncode": obj.get("returncode"), "batch": obj.get("batch"),
+        "scraped": (by.get("scrape") or {}).get("scraped"),
+        "kept": (by.get("rank") or {}).get("kept"),
+        "formats": (by.get("rank") or {}).get("formats") or (by.get("produce") or {}).get("formats"),
+        "produced": (by.get("done") or by.get("produce") or {}).get("produced"),
+    }
+
+
+@app.get("/api/runs/{run_id}/stream")
+async def api_stream(run_id: str):
+    rec = RUNS.get(run_id)
+    if not rec:
+        return JSONResponse({"error": "unknown run"}, status_code=404)
+
+    async def gen():
+        sent_lines = 0
+        sent_events = 0
+        while True:
+            while sent_lines < len(rec["lines"]):
+                yield f"data: {json.dumps({'line': rec['lines'][sent_lines]})}\n\n"
+                sent_lines += 1
+            while sent_events < len(rec["events"]):
+                yield f"data: {json.dumps({'event': rec['events'][sent_events]})}\n\n"
+                sent_events += 1
+            if rec["done"] and sent_lines >= len(rec["lines"]) and sent_events >= len(rec["events"]):
+                yield f"data: {json.dumps({'done': True, 'returncode': rec['returncode']})}\n\n"
+                return
+            await asyncio.sleep(0.4)
+
+    return StreamingResponse(gen(), media_type="text/event-stream")
+
+
+@app.get("/api/runs")
+def api_runs() -> JSONResponse:
+    return JSONResponse({"runs": [
+        {"run_id": rid, "label": r["label"], "branch": r["branch"],
+         "cmd": r["cmd"], "done": r["done"], "returncode": r["returncode"],
+         "lines": len(r["lines"]), "started": r["started"]}
+        for rid, r in sorted(RUNS.items(), reverse=True)
+    ]})
+
+
+@app.get("/api/runs/{run_id}/state")
+def api_run_state(run_id: str) -> JSONResponse:
+    """Full snapshot of a run so a returning tab can rebuild without streaming."""
+    rec = RUNS.get(run_id)
+    if not rec:
+        return JSONResponse({"error": "unknown run"}, status_code=404)
+    return JSONResponse({
+        "run_id": run_id, "label": rec["label"], "branch": rec["branch"],
+        "cmd": rec["cmd"], "done": rec["done"], "returncode": rec["returncode"],
+        "started": rec["started"], "lines": rec["lines"], "events": rec["events"],
+    })
+
+
+@app.get("/media/{tag}/{path:path}")
+def media(tag: str, path: str):
+    root = FEAT_ROOT if tag == "feat" else MAIN_ROOT
+    full = (root / path).resolve()
+    try:
+        full.relative_to(root.resolve())   # path-traversal guard
+    except ValueError:
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    if not full.exists():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    return FileResponse(str(full))
+
+
+if __name__ == "__main__":
+    import uvicorn
+    print(f"\n  Binary Feed Control Room")
+    print(f"  feat worktree: {FEAT_ROOT}")
+    print(f"  main worktree: {MAIN_ROOT}  ({'present' if MAIN_ROOT.exists() else 'MISSING'})")
+    print(f"  layers: {len(CATALOG)}  |  pipeline stages: {len(PIPELINE['stages'])}")
+    print(f"\n  Layers page:   http://127.0.0.1:8765/")
+    print(f"  Pipeline page: http://127.0.0.1:8765/pipeline\n")
+    uvicorn.run(app, host="127.0.0.1", port=8765, log_level="warning")

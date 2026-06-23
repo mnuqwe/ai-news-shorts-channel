@@ -1,0 +1,192 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Binary Feed — Discovery runs</title>
+<style>
+  :root { --bg:#0b0f1a; --panel:#121826; --panel2:#0e1422; --line:#1f2a3d;
+    --ink:#e7edf6; --dim:#8aa0bd; --accent:#22d3ee; --ok:#34d399; --bad:#f87171; --warn:#fbbf24; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  header { padding:12px 20px; border-bottom:1px solid var(--line); display:flex; gap:18px;
+           align-items:center; background:var(--panel2); position:sticky; top:0; z-index:5; }
+  header h1 { font-size:15px; margin:0; letter-spacing:.5px; }
+  nav a { color:var(--dim); text-decoration:none; padding:6px 12px; border-radius:8px; font-size:13px; }
+  nav a.active { background:var(--accent); color:#04222b; font-weight:700; }
+  .spacer { flex:1; }
+  .wrap { display:grid; grid-template-columns:300px 1fr; height:calc(100vh - 50px); }
+  .side { border-right:1px solid var(--line); overflow:auto; padding:14px; }
+  .body { overflow:auto; padding:18px 22px; }
+  .ctl { margin-bottom:14px; }
+  .ctl label { font-size:11px; color:var(--dim); display:block; margin-bottom:4px; }
+  .ctl input, .ctl select { width:100%; background:var(--panel2); color:var(--ink);
+                            border:1px solid var(--line); border-radius:6px; padding:7px 9px; }
+  .runlist { margin-top:10px; }
+  .runitem { background:var(--panel); border:1px solid var(--line); border-radius:9px;
+             padding:10px 12px; margin-bottom:8px; cursor:pointer; }
+  .runitem:hover { border-color:var(--accent); }
+  .runitem.active { border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; }
+  .runitem .time { font-weight:700; font-size:13px; }
+  .runitem .sub { color:var(--dim); font-size:11px; margin-top:2px; }
+  .meta-row { display:flex; gap:18px; flex-wrap:wrap; margin-bottom:16px; color:var(--dim); font-size:13px; }
+  .meta-row b { color:var(--ink); }
+  .summary-pills span { display:inline-block; font-size:11px; font-weight:700; padding:3px 9px;
+                        border-radius:99px; margin-right:6px; }
+  .p-img{ background:rgba(52,211,153,.15); color:var(--ok);} .p-vid{ background:rgba(251,191,36,.15); color:var(--warn);}
+  .p-oth{ background:rgba(138,160,189,.15); color:var(--dim);}
+  table { width:100%; border-collapse:collapse; font-size:13px; }
+  th { text-align:left; color:var(--dim); font-size:11px; text-transform:uppercase; letter-spacing:.5px;
+       padding:8px 10px; border-bottom:1px solid var(--line); position:sticky; top:0; background:var(--bg); }
+  td { padding:9px 10px; border-bottom:1px solid var(--line); vertical-align:top; }
+  tr:hover td { background:var(--panel); }
+  .rank { color:var(--dim); font-weight:700; }
+  .score { font-weight:700; color:var(--accent); }
+  .rel { font-weight:700; }
+  .title a { color:var(--ink); text-decoration:none; }
+  .title a:hover { color:var(--accent); text-decoration:underline; }
+  .why { color:var(--dim); font-size:12px; margin-top:3px; }
+  .badge { font-size:10px; font-weight:700; padding:1px 6px; border-radius:4px; }
+  .b-img{ background:rgba(52,211,153,.15); color:var(--ok);} .b-vid{ background:rgba(251,191,36,.15); color:var(--warn);}
+  .b-none{ background:rgba(138,160,189,.12); color:var(--dim);}
+  .b-dl{ background:rgba(248,113,113,.15); color:var(--bad); margin-left:5px; }
+  .src { color:var(--dim); font-size:11px; }
+  .empty { color:var(--dim); padding:40px; text-align:center; }
+</style>
+</head>
+<body>
+<header>
+  <h1>⬡ Binary Feed</h1>
+  <nav>
+    <a href="/">Layers</a>
+    <a href="/pipeline">Pipeline</a>
+    <a href="/scrape">Scrape</a>
+    <a href="/discovery" class="active">Filter+Rank</a>
+    <a href="/enrich">Enrich</a>
+    <a href="/produce">Produce</a>
+    <a href="/summary">Summary</a>
+  </nav>
+  <span class="spacer"></span>
+  <button onclick="loadIndex()" style="background:var(--panel);color:var(--ink);border:1px solid var(--line);padding:6px 12px;border-radius:8px;cursor:pointer;">↻ Refresh</button>
+</header>
+
+<div class="wrap">
+  <div class="side">
+    <div class="ctl">
+      <label>Filter by date</label>
+      <select id="dateSel" onchange="renderRuns()"></select>
+    </div>
+    <div class="runlist" id="runlist"></div>
+  </div>
+  <div class="body" id="detail"><div class="empty">Loading discovery runs…</div></div>
+</div>
+
+<script>
+let INDEX={runs:[],dates:[]}, CURRENT=null;
+
+async function loadIndex(){
+  INDEX = await (await fetch("/api/discovery")).json();
+  const sel=document.getElementById("dateSel");
+  if(!INDEX.dates.length){
+    sel.innerHTML="<option>— no runs yet —</option>";
+    document.getElementById("runlist").innerHTML="";
+    document.getElementById("detail").innerHTML=
+      `<div class="empty">No discovery runs saved yet.<br>Run <b>Layer 1 · Discover</b> or the full <b>Pipeline</b>, then come back here.</div>`;
+    return;
+  }
+  sel.innerHTML = `<option value="all">All dates (${INDEX.runs.length})</option>` +
+    INDEX.dates.map(d=>{
+      const n=INDEX.runs.filter(r=>r.date===d).length;
+      return `<option value="${d}">${d} (${n} run${n>1?'s':''})</option>`;
+    }).join("");
+  renderRuns();
+}
+
+function renderRuns(){
+  const date=document.getElementById("dateSel").value;
+  const runs = INDEX.runs.filter(r=> date==="all" || r.date===date);
+  document.getElementById("runlist").innerHTML = runs.map(r=>{
+    const ms=r.media_summary||{};
+    return `<div class="runitem" id="ri-${cssId(r.id)}" onclick="openRun('${r.id}')">
+      <div class="time">${r.date} · ${r.time}</div>
+      <div class="sub">${r.total} candidates · ${r.source||''}</div>
+      <div class="sub">${(r.subreddits||[]).join(', ')}</div>
+    </div>`;
+  }).join("") || `<div class="empty">No runs on this date.</div>`;
+  if(runs.length) openRun(runs[0].id);
+}
+
+async function openRun(id){
+  CURRENT=id;
+  document.querySelectorAll(".runitem").forEach(e=>e.classList.remove("active"));
+  const el=document.getElementById("ri-"+cssId(id)); if(el) el.classList.add("active");
+  const [date,stamp]=id.split("/");
+  const r = await (await fetch(`/api/discovery/${date}/${stamp}`)).json();
+  renderDetail(r);
+}
+
+function renderDetail(r){
+  const ms=r.media_summary||{};
+  const rows = (r.candidates||[]).map((c,i)=>{
+    const mt=c.media_type||"none";
+    const mb = mt==="image"?"b-img":mt==="video"?"b-vid":"b-none";
+    const dl = c.needs_media_download ? `<span class="badge b-dl">manual DL</span>`:"";
+    const rel = c.relevance!=null ? c.relevance.toFixed(1) : "—";
+    const relColor = c.relevance>=7?"var(--ok)":c.relevance>=5?"var(--warn)":"var(--dim)";
+    const fs = c.final_score!=null ? c.final_score.toFixed(1) : "—";
+    return `<tr>
+      <td class="rank">${i+1}</td>
+      <td><span class="rel" style="color:${relColor}">${rel}</span></td>
+      <td class="score">${fs}</td>
+      <td><span class="badge ${mb}">${mt}</span>${dl}</td>
+      <td>${c.score??"—"} ▲ · ${c.num_comments??"—"} 💬</td>
+      <td class="title">
+        <a href="${c.url}" target="_blank">${esc(c.title||"")}</a>
+        <div class="src">${esc(c.source_handle||"")}</div>
+        ${c.relevance_reason?`<div class="why">↳ ${esc(c.relevance_reason)}</div>`:""}
+      </td>
+    </tr>`;
+  }).join("");
+  // rejected (filtered-out) rows
+  const rejRows = (r.rejected||[]).map((c,i)=>{
+    const rel = c.relevance!=null ? c.relevance.toFixed(1) : "—";
+    return `<tr style="opacity:.75">
+      <td class="rank">${i+1}</td>
+      <td><span class="rel" style="color:var(--bad)">${rel}</span></td>
+      <td class="title"><a href="${c.url}" target="_blank">${esc(c.title||"")}</a>
+        <div class="src">${esc(c.source_handle||"")}</div>
+        ${c.relevance_reason?`<div class="why">↳ ${esc(c.relevance_reason)}</div>`:""}</td>
+    </tr>`;
+  }).join("");
+  const scraped = r.scraped_total!=null ? r.scraped_total : "—";
+
+  document.getElementById("detail").innerHTML = `
+    <div class="meta-row">
+      <div><b>${r.date}</b> at <b>${r.time}</b></div>
+      <div>source: <b>${r.source||"—"}</b></div>
+      <div>subreddits: <b>${(r.subreddits||[]).join(', ')||"—"}</b></div>
+      <div>scraped <b>${scraped}</b> → kept <b style="color:var(--ok)">${r.total}</b>
+           → dropped <b style="color:var(--bad)">${r.rejected_total||0}</b></div>
+    </div>
+    <div class="summary-pills" style="margin-bottom:16px;">
+      <span class="p-img">${ms.image||0} image (auto)</span>
+      <span class="p-vid">${ms.video||0} video (manual DL)</span>
+      <span class="p-oth">${ms.other||0} text/other</span>
+    </div>
+    <h3 style="font-size:13px;color:var(--ok);margin:0 0 6px;">✓ KEPT — ranked survivors</h3>
+    <table>
+      <thead><tr><th>#</th><th>Rel</th><th>Score</th><th>Media</th><th>Engagement</th><th>Title · source · why kept</th></tr></thead>
+      <tbody>${rows||`<tr><td colspan="6" class="empty">No candidates.</td></tr>`}</tbody>
+    </table>
+    ${rejRows ? `<h3 style="font-size:13px;color:var(--bad);margin:24px 0 6px;">✕ FILTERED OUT — ${r.rejected_total} dropped as off-niche</h3>
+    <table><thead><tr><th>#</th><th>Rel</th><th>Title · source · why dropped</th></tr></thead>
+      <tbody>${rejRows}</tbody></table>` : ""}`;
+}
+
+function cssId(s){return s.replace(/[^a-z0-9]/gi,"_");}
+function esc(s){return (s||"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));}
+loadIndex();
+</script>
+</body>
+</html>

@@ -1,0 +1,246 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Binary Feed — Layers</title>
+<style>
+  :root { --bg:#0b0f1a; --panel:#121826; --panel2:#0e1422; --line:#1f2a3d;
+    --ink:#e7edf6; --dim:#8aa0bd; --accent:#22d3ee; --ok:#34d399; --bad:#f87171; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  header { padding:12px 20px; border-bottom:1px solid var(--line); display:flex; gap:18px;
+           align-items:center; background:var(--panel2); position:sticky; top:0; z-index:5; }
+  header h1 { font-size:15px; margin:0; letter-spacing:.5px; }
+  nav a { color:var(--dim); text-decoration:none; padding:6px 12px; border-radius:8px; font-size:13px; }
+  nav a.active { background:var(--accent); color:#04222b; font-weight:700; }
+  .spacer { flex:1; }
+  button.refresh { background:var(--panel); color:var(--ink); border:1px solid var(--line);
+                   padding:6px 12px; border-radius:8px; cursor:pointer; }
+  .wrap { display:grid; grid-template-columns: 420px 1fr; height:calc(100vh - 50px); }
+  .left { border-right:1px solid var(--line); overflow:auto; padding:16px; }
+  .right { display:grid; grid-template-rows: 220px 1fr; overflow:hidden; }
+  .logs { border-bottom:1px solid var(--line); background:#05080f; padding:10px 14px; overflow:auto;
+          font:12px/1.45 "SF Mono",ui-monospace,Menlo,monospace; }
+  .gallery { overflow:auto; padding:14px; }
+  .intro { color:var(--dim); font-size:12px; margin-bottom:14px; }
+  .cmd { background:var(--panel); border:1px solid var(--line); border-radius:12px;
+         padding:14px; margin-bottom:14px; }
+  .cmd .label { font-weight:700; font-size:15px; margin-bottom:5px; }
+  .cmd .blurb { color:var(--dim); font-size:12.5px; margin-bottom:10px; }
+  .cmd .params { display:flex; flex-wrap:wrap; gap:10px; margin-bottom:10px; }
+  .cmd label { font-size:11px; color:var(--dim); display:flex; flex-direction:column; gap:4px; }
+  .cmd input, .cmd select { background:var(--panel2); color:var(--ink); border:1px solid var(--line);
+                            border-radius:6px; padding:6px 8px; min-width:150px; }
+  .cmd .run { background:var(--accent); color:#04222b; border:none; font-weight:700;
+              padding:7px 16px; border-radius:8px; cursor:pointer; }
+  .cmd .run:disabled { opacity:.5; cursor:default; }
+  .logline { white-space:pre-wrap; }
+  .logmeta { color:var(--accent); } .logdone-ok { color:var(--ok); font-weight:700; }
+  .logdone-bad { color:var(--bad); font-weight:700; }
+  .filters { display:flex; gap:8px; margin-bottom:10px; }
+  .filters button { background:var(--panel); color:var(--ink); border:1px solid var(--line);
+                    padding:5px 10px; border-radius:99px; cursor:pointer; font-size:12px; }
+  .filters button.active { background:var(--accent); color:#04222b; border-color:var(--accent); font-weight:700; }
+  .batchbar { display:flex; gap:8px; align-items:center; margin-bottom:10px; flex-wrap:wrap; }
+  .batchbar label { color:var(--dim); font-size:12px; }
+  .batchbar select { background:var(--panel2); color:var(--ink); border:1px solid var(--line);
+                     border-radius:6px; padding:5px 8px; font-size:12px; min-width:220px; }
+  .count { color:var(--dim); font-size:12px; margin-bottom:8px; }
+  .cards { display:grid; grid-template-columns:repeat(auto-fill,minmax(250px,1fr)); gap:14px; }
+  .card .media { cursor:zoom-in; }
+  .card .bpill { font-size:9px; background:rgba(251,191,36,.15); color:#fbbf24; padding:1px 6px;
+                 border-radius:99px; margin-left:4px; }
+  /* lightbox */
+  .lb { position:fixed; inset:0; background:rgba(2,5,12,.88); display:none; z-index:50;
+        align-items:center; justify-content:center; padding:30px; }
+  .lb.open { display:flex; }
+  .lb .inner { background:var(--panel); border:1px solid var(--line); border-radius:14px;
+               max-width:min(900px,92vw); max-height:92vh; overflow:auto; display:flex; flex-direction:column; }
+  .lb .lbmedia { background:#05080f; display:flex; align-items:center; justify-content:center; }
+  .lb video, .lb img { max-width:100%; max-height:70vh; display:block; object-fit:contain; }
+  .lb .strip { display:flex; gap:6px; overflow-x:auto; padding:8px; background:#05080f; }
+  .lb .strip img { width:80px; height:80px; object-fit:cover; border-radius:6px; cursor:pointer; border:2px solid transparent; }
+  .lb .strip img.sel { border-color:var(--accent); }
+  .lb .lbbody { padding:14px 18px; }
+  .lb .lbtitle { font-weight:700; font-size:16px; margin-bottom:6px; }
+  .lb .lbmeta { color:var(--dim); font-size:12px; margin-bottom:10px; }
+  .lb details pre { white-space:pre-wrap; word-break:break-word; max-height:240px; overflow:auto;
+                    background:var(--panel2); padding:8px; border-radius:6px; font-size:11px; }
+  .lb .close { position:fixed; top:18px; right:24px; font-size:28px; color:var(--ink); cursor:pointer;
+               background:none; border:none; }
+  .card { background:var(--panel); border:1px solid var(--line); border-radius:12px; overflow:hidden; }
+  .card .media { background:#05080f; display:flex; align-items:center; justify-content:center; min-height:150px; }
+  .card video, .card img { width:100%; display:block; max-height:330px; object-fit:contain; }
+  .card .strip { display:flex; gap:4px; overflow-x:auto; padding:6px; background:#05080f; }
+  .card .strip img { width:56px; height:56px; object-fit:cover; border-radius:4px; cursor:pointer; }
+  .card .body { padding:10px 12px; }
+  .card .title { font-weight:600; font-size:13px; margin-bottom:4px; }
+  .card .meta { color:var(--dim); font-size:11px; margin-bottom:6px; }
+  .card details pre { white-space:pre-wrap; word-break:break-word; max-height:180px; overflow:auto;
+                      background:var(--panel2); padding:8px; border-radius:6px; font-size:11px; }
+  .empty { color:var(--dim); padding:30px; text-align:center; }
+  .pill { display:inline-block; font-size:10px; font-weight:700; padding:2px 7px; border-radius:99px;
+          background:rgba(34,211,238,.15); color:var(--accent); }
+</style>
+</head>
+<body>
+<header>
+  <h1>⬡ Binary Feed</h1>
+  <nav>
+    <a href="/" class="active">Layers</a>
+    <a href="/pipeline">Pipeline</a>
+    <a href="/scrape">Scrape</a>
+    <a href="/discovery">Filter+Rank</a>
+    <a href="/enrich">Enrich</a>
+    <a href="/produce">Produce</a>
+    <a href="/summary">Summary</a>
+  </nav>
+  <span class="spacer"></span>
+  <button class="refresh" onclick="loadOutputs()">↻ Refresh outputs</button>
+</header>
+
+<div class="wrap">
+  <div class="left">
+    <div class="intro">Run and validate <b>one layer at a time</b>. Each card runs a single
+      stage in isolation so you can test it before chaining the whole flow on the Pipeline page.</div>
+    <div id="catalog"><div class="empty">Loading layers…</div></div>
+  </div>
+  <div class="right">
+    <div class="logs" id="logs"><span class="logmeta">Idle. Run a layer on the left.</span></div>
+    <div class="gallery">
+      <div class="filters" id="filters"></div>
+      <div class="batchbar" id="batchbar"></div>
+      <div class="count" id="count"></div>
+      <div class="cards" id="cards"></div>
+    </div>
+  </div>
+</div>
+
+<!-- lightbox overlay -->
+<div class="lb" id="lb" onclick="if(event.target.id==='lb')closeLb()">
+  <button class="close" onclick="closeLb()">✕</button>
+  <div class="inner" id="lbInner"></div>
+</div>
+
+<script>
+let CATALOG=[], OUTPUTS=[], FILTER="all", BATCH="all", BATCHES=[], curES=null;
+
+async function loadCommands(){
+  const j = await (await fetch("/api/commands")).json();
+  CATALOG = j.catalog; renderCatalog();
+}
+function renderCatalog(){
+  document.getElementById("catalog").innerHTML = CATALOG.map(c => {
+    const params = (c.params||[]).map(p => p.type==="select"
+      ? `<label>${p.label}<select data-p="${p.name}">${(p.choices||[]).map(ch=>`<option>${ch}</option>`).join("")}</select></label>`
+      : `<label>${p.label}<input data-p="${p.name}" type="${p.type==='number'?'number':'text'}" value="${p.default||''}"></label>`
+    ).join("");
+    return `<div class="cmd" id="cmd-${c.id}">
+      <div class="label">${c.label} <span class="pill">${c.branch}</span></div>
+      <div class="blurb">${c.blurb}</div>
+      <div class="params">${params}</div>
+      <button class="run" onclick="runCmd('${c.id}')">▶ Run this layer</button>
+    </div>`;
+  }).join("");
+}
+async function runCmd(id){
+  const card=document.getElementById("cmd-"+id), params={};
+  card.querySelectorAll("[data-p]").forEach(i=>params[i.dataset.p]=i.value);
+  const btn=card.querySelector(".run"); btn.disabled=true; btn.textContent="running…";
+  const logs=document.getElementById("logs"); logs.innerHTML="";
+  const j = await (await fetch("/api/run",{method:"POST",headers:{"Content-Type":"application/json"},
+    body:JSON.stringify({id,params})})).json();
+  if(j.error){ addLog("ERROR: "+j.error,"logdone-bad"); btn.disabled=false; btn.textContent="▶ Run this layer"; return; }
+  addLog("$ "+j.cmd,"logmeta");
+  if(curES) curES.close();
+  curES=new EventSource("/api/runs/"+j.run_id+"/stream");
+  curES.onmessage=ev=>{ const d=JSON.parse(ev.data);
+    if(d.line!==undefined) addLog(d.line);
+    if(d.done){ addLog("— exited "+d.returncode+" —", d.returncode===0?"logdone-ok":"logdone-bad");
+      curES.close(); btn.disabled=false; btn.textContent="▶ Run this layer"; setTimeout(loadOutputs,600); } };
+}
+function addLog(line,cls){ const l=document.getElementById("logs"); const d=document.createElement("div");
+  d.className="logline "+(cls||""); d.textContent=line; l.appendChild(d); l.scrollTop=l.scrollHeight; }
+
+async function loadOutputs(){
+  const [oj, bj] = await Promise.all([
+    fetch("/api/outputs").then(r=>r.json()),
+    fetch("/api/batches").then(r=>r.json()).catch(()=>({batches:[]})),
+  ]);
+  OUTPUTS=oj.posts; BATCHES=bj.batches||[];
+  renderFilters(); renderBatchBar(); renderCards();
+}
+function renderFilters(){
+  const c={all:OUTPUTS.length,feat:0,main:0}; OUTPUTS.forEach(p=>c[p.branch_tag]=(c[p.branch_tag]||0)+1);
+  document.getElementById("filters").innerHTML=[["all","All"],["feat","feat/autopilot-tui"],["main","main"]]
+    .map(([k,l])=>`<button class="${FILTER===k?'active':''}" onclick="setFilter('${k}')">${l} (${c[k]||0})</button>`).join("");
+}
+function renderBatchBar(){
+  const counts={}; OUTPUTS.forEach(p=>{ if(p.batch_id) counts[p.batch_id]=(counts[p.batch_id]||0)+1; });
+  const unbatched=OUTPUTS.filter(p=>!p.batch_id).length;
+  let opts=`<option value="all">All batches (${OUTPUTS.length})</option>`;
+  BATCHES.forEach(b=>{ const n=counts[b.batch_id]||0;
+    opts+=`<option value="${b.batch_id}">${b.date||""} ${b.time||""} · ${(b.subreddits||[]).join(', ')} (${n})</option>`; });
+  if(unbatched) opts+=`<option value="__none">Ungrouped / older (${unbatched})</option>`;
+  document.getElementById("batchbar").innerHTML =
+    `<label>Batch:</label><select onchange="setBatch(this.value)">${opts}</select>`;
+  const sel=document.querySelector("#batchbar select"); if(sel) sel.value=BATCH;
+}
+function setFilter(k){ FILTER=k; renderFilters(); renderCards(); }
+function setBatch(b){ BATCH=b; renderCards(); }
+function visible(){
+  return OUTPUTS.filter(p=>{
+    if(FILTER!=="all" && p.branch_tag!==FILTER) return false;
+    if(BATCH==="all") return true;
+    if(BATCH==="__none") return !p.batch_id;
+    return p.batch_id===BATCH;
+  });
+}
+function renderCards(){
+  const list=visible();
+  document.getElementById("count").textContent=list.length+" outputs"+(BATCH!=="all"?" in this batch":"");
+  document.getElementById("cards").innerHTML = list.length ? list.map((p,i)=>cardHTML(p,i)).join("")
+    : `<div class="empty">No outputs for this filter. Run a layer or the pipeline.</div>`;
+}
+function cardHTML(p,i){
+  let media;
+  if(p.videos.length) media=`<div class="media" onclick="openLb(${i})"><video src="${p.videos[0].url}" preload="metadata" muted></video></div>`;
+  else if(p.images.length) media=`<div class="media" onclick="openLb(${i})"><img src="${p.images[0].url}"></div>`;
+  else media=`<div class="media"><span class="empty">no media</span></div>`;
+  const bp = p.batch_id ? `<span class="bpill">batch</span>` : "";
+  return `<div class="card">${media}<div class="body">
+    <div class="title">${esc(p.title)}</div>
+    <div class="meta"><span class="pill">${p.branch_tag}</span> ${p.kind} · ${p.rel} ${bp}</div></div></div>`;
+}
+
+// ---- lightbox ----
+function openLb(visIdx){
+  const p=visible()[visIdx]; if(!p) return;
+  let media;
+  if(p.videos.length) media=`<div class="lbmedia"><video src="${p.videos[0].url}" controls autoplay></video></div>`;
+  else if(p.images.length){
+    media=`<div class="lbmedia"><img id="lbimg" src="${p.images[0].url}"></div>`;
+    if(p.images.length>1) media+=`<div class="strip">`+p.images.map((im,j)=>
+      `<img src="${im.url}" class="${j===0?'sel':''}" onclick="lbSwap('${im.url}',this)">`).join("")+`</div>`;
+  } else media=`<div class="lbmedia"><span class="empty">no media</span></div>`;
+  const side=Object.entries(p.sidecars||{}).map(([n,t])=>`<details><summary>${n}</summary><pre>${esc(t)}</pre></details>`).join("");
+  document.getElementById("lbInner").innerHTML = media + `<div class="lbbody">
+    <div class="lbtitle">${esc(p.title)}</div>
+    <div class="lbmeta"><span class="pill">${p.branch_tag}</span> ${p.kind} · ${p.rel}${p.batch_id?` · batch ${esc(p.batch_id)}`:""}</div>
+    ${side}</div>`;
+  document.getElementById("lb").classList.add("open");
+}
+function lbSwap(url,el){ document.getElementById("lbimg").src=url;
+  document.querySelectorAll(".lb .strip img").forEach(i=>i.classList.remove("sel")); el.classList.add("sel"); }
+function closeLb(){ document.getElementById("lb").classList.remove("open");
+  document.getElementById("lbInner").innerHTML=""; }
+document.addEventListener("keydown",e=>{ if(e.key==="Escape") closeLb(); });
+
+function cssId(s){return s.replace(/[^a-z0-9]/gi,"_");}
+function esc(s){return (s||"").replace(/[&<>]/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;"}[c]));}
+loadCommands(); loadOutputs();
+</script>
+</body>
+</html>
