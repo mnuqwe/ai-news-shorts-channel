@@ -20,6 +20,8 @@ import asyncio
 import json
 import os
 import shlex
+import subprocess
+import sys
 import time
 from pathlib import Path
 
@@ -749,6 +751,47 @@ def api_run_state(run_id: str) -> JSONResponse:
         "cmd": rec["cmd"], "done": rec["done"], "returncode": rec["returncode"],
         "started": rec["started"], "lines": rec["lines"], "events": rec["events"],
     })
+
+
+@app.post("/api/open-folder")
+async def api_open_folder(request: Request) -> JSONResponse:
+    """Reveal a produced post's folder in the OS file manager (Finder on macOS).
+
+    Only opens dirs that resolve INSIDE one of the known worktree roots — the
+    same guard the /media route uses — so this can't be coaxed into opening an
+    arbitrary path on the host."""
+    body = await request.json()
+    raw = body.get("dir", "")
+    target = Path(raw)
+    if not target.is_absolute():
+        target = (FEAT_ROOT / raw)
+    target = target.resolve()
+    # must live under a known worktree root
+    inside = any(_is_within(target, root) for root in (FEAT_ROOT, MAIN_ROOT))
+    if not inside:
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    if not target.exists():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    if target.is_file():
+        target = target.parent
+    try:
+        if sys.platform == "darwin":
+            subprocess.run(["open", str(target)], check=True)
+        elif sys.platform.startswith("win"):
+            os.startfile(str(target))  # type: ignore[attr-defined]
+        else:
+            subprocess.run(["xdg-open", str(target)], check=True)
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"error": f"could not open: {e}"}, status_code=500)
+    return JSONResponse({"ok": True, "opened": str(target)})
+
+
+def _is_within(path: Path, root: Path) -> bool:
+    try:
+        path.resolve().relative_to(root.resolve())
+        return True
+    except (ValueError, OSError):
+        return False
 
 
 @app.get("/media/{tag}/{path:path}")
