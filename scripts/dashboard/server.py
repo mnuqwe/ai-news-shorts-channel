@@ -194,11 +194,17 @@ MEDIA_EXTS = {".mp4", ".png", ".jpg", ".jpeg", ".webp"}
 
 def _rel_to_served(path: Path) -> str | None:
     """Map an absolute path under either worktree to a /media URL the server
-    can resolve. Returns None if the path is outside both roots."""
+    can resolve. Returns None if the path is outside both roots. Appends the
+    file's mtime as ?v= so re-rendered assets bust the browser cache."""
     for root, tag in ((FEAT_ROOT, "feat"), (MAIN_ROOT, "main")):
         try:
             rel = path.resolve().relative_to(root.resolve())
-            return f"/media/{tag}/{rel.as_posix()}"
+            url = f"/media/{tag}/{rel.as_posix()}"
+            try:
+                url += f"?v={int(path.stat().st_mtime)}"
+            except OSError:
+                pass
+            return url
         except (ValueError, OSError):
             continue
     return None
@@ -564,10 +570,67 @@ def api_post_detail(dir: str) -> JSONResponse:
 @app.post("/api/replace-asset")
 async def api_replace_asset(dir: str = Form(...), asset: str = Form(...),
                             file: UploadFile = File(...)) -> JSONResponse:
-    """Overwrite one asset (screenshot.png, media/<file>, cover.png, slide_N.*)."""
+    """Overwrite one asset (screenshot.png, media/<file>, cover.png, slide_N.*).
+
+    Special case — replacing cover.png on a grouped batch: the renderer always
+    regenerates cover.png from the first slide's media, so a plain overwrite gets
+    clobbered on re-render. Instead we save the upload as cover_custom.png and set
+    `cover_media:` in group_config.yaml so the next render uses it."""
     d = _safe_post_dir(dir)
     if not d or not d.exists():
         return JSONResponse({"error": "bad dir"}, status_code=400)
+
+    is_grouped = (d / "group_config.yaml").exists()
+    if is_grouped and asset == "cover.png":
+        data = await file.read()
+        custom = d / "cover_custom.png"
+        custom.write_bytes(data)
+        # point the manifest at it so re-render honors the custom cover
+        try:
+            import yaml
+            cfg_path = d / "group_config.yaml"
+            cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
+            cfg["cover_media"] = str(custom)
+            cfg_path.write_text(yaml.dump(cfg, default_flow_style=False, allow_unicode=True),
+                                encoding="utf-8")
+        except Exception as e:  # noqa: BLE001
+            return JSONResponse({"error": f"saved image but failed to update config: {e}"},
+                                status_code=500)
+        # also overwrite the visible cover.png now so the gallery updates immediately
+        (d / "cover.png").write_bytes(data)
+        return JSONResponse({"ok": True, "asset": "cover.png", "bytes": len(data),
+                             "note": "custom cover set; will persist across re-renders"})
+
+    # Replacing a grouped slide (slide_N.*): the user wants to swap the PHOTO/VIDEO
+    # inside the card and KEEP the title + body + branding rendered on top. So we
+    # treat the upload as new SOURCE MEDIA: save it and repoint slides[pos].media at
+    # it. Re-render then composites the text overlay back over the new media.
+    # slide_2 -> slides[0], slide_3 -> slides[1], ... (slide_1 is the cover).
+    import re as _re
+    m = _re.match(r"slide_(\d+)\.", asset)
+    if is_grouped and m:
+        slide_n = int(m.group(1))
+        pos = slide_n - 2
+        data = await file.read()
+        try:
+            import yaml
+            cfg_path = d / "group_config.yaml"
+            cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
+            slides = cfg.get("slides") or []
+            if pos < 0 or pos >= len(slides):
+                return JSONResponse({"error": f"no slide at position {slide_n}"}, status_code=400)
+            new_media = d / f"slide_{slide_n}_media{Path(asset).suffix}"
+            new_media.write_bytes(data)
+            slides[pos]["media"] = str(new_media)
+            slides[pos].pop("rendered", None)   # drop any stale verbatim pin
+            cfg_path.write_text(yaml.dump(cfg, default_flow_style=False, allow_unicode=True),
+                                encoding="utf-8")
+        except Exception as e:  # noqa: BLE001
+            return JSONResponse({"error": f"saved media but failed to update config: {e}"},
+                                status_code=500)
+        return JSONResponse({"ok": True, "asset": asset, "bytes": len(data),
+                             "note": "slide media swapped; re-render to composite text over it"})
+
     target = (d / asset).resolve()
     try:
         target.relative_to(d.resolve())          # asset must stay inside the post dir
@@ -590,6 +653,15 @@ async def api_rerender(request: Request) -> JSONResponse:
     if not d:
         return JSONResponse({"error": "bad dir"}, status_code=400)
 
+    # Reject if a re-render for THIS dir is already running. Two renders sharing
+    # the same output/_work dir corrupt each other's intermediate files.
+    target_key = str(d.resolve())
+    for rec in RUNS.values():
+        if not rec.get("done") and rec.get("target_dir") == target_key:
+            return JSONResponse(
+                {"error": "a re-render for this post is already running; wait for it to finish"},
+                status_code=409)
+
     if (d / "group_config.yaml").exists():
         cfg = str(d / "group_config.yaml")
         argv = [PY, "scripts/make_grouped_carousel.py", "--config", cfg]
@@ -601,7 +673,35 @@ async def api_rerender(request: Request) -> JSONResponse:
             argv += ["--format", body["format"]]
         label = f"Re-render {d.name}"
     return await _spawn(argv, str(FEAT_ROOT), label=label,
-                        branch="feat/autopilot-tui")
+                        branch="feat/autopilot-tui", target_dir=target_key)
+
+
+@app.post("/api/delete-post")
+async def api_delete_post(request: Request) -> JSONResponse:
+    """Delete a produced post directory. On macOS, move it into ~/.Trash so it's
+    recoverable (with a numeric suffix on name collision); elsewhere rmtree."""
+    import shutil
+
+    body = await request.json()
+    d = _safe_post_dir(body.get("dir", ""))
+    if not d:
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    if not d.exists():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    try:
+        trash = Path.home() / ".Trash"
+        if sys.platform == "darwin" and trash.is_dir():
+            dest = trash / d.name
+            n = 1
+            while dest.exists():
+                dest = trash / f"{d.name} ({n})"
+                n += 1
+            shutil.move(str(d), str(dest))
+            return JSONResponse({"ok": True, "deleted": str(d), "trashed_to": str(dest)})
+        shutil.rmtree(d)
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"error": f"delete failed: {e}"}, status_code=500)
+    return JSONResponse({"ok": True, "deleted": str(d)})
 
 
 def _resolve_argv(cmd: dict, params: dict) -> list[str]:
@@ -624,8 +724,11 @@ def _resolve_argv(cmd: dict, params: dict) -> list[str]:
     return argv
 
 
-async def _spawn(argv: list[str], cwd: str, label: str, branch: str) -> JSONResponse:
-    """Start a subprocess, capture stdout lines AND parse @@STAGE markers."""
+async def _spawn(argv: list[str], cwd: str, label: str, branch: str,
+                 target_dir: str | None = None) -> JSONResponse:
+    """Start a subprocess, capture stdout lines AND parse @@STAGE markers.
+    target_dir (if given) records the output dir this run writes to, so the
+    re-render endpoint can refuse a second concurrent run for the same dir."""
     run_id = f"run-{int(time.time()*1000)}"
     proc = await asyncio.create_subprocess_exec(
         *argv, cwd=cwd,
@@ -633,7 +736,7 @@ async def _spawn(argv: list[str], cwd: str, label: str, branch: str) -> JSONResp
     )
     rec = {"proc": proc, "lines": [], "events": [], "done": False,
            "cmd": " ".join(shlex.quote(a) for a in argv),
-           "label": label, "branch": branch,
+           "label": label, "branch": branch, "target_dir": target_dir,
            "started": time.time(), "returncode": None}
     RUNS[run_id] = rec
 
@@ -834,7 +937,8 @@ def media(tag: str, path: str):
         return JSONResponse({"error": "forbidden"}, status_code=403)
     if not full.exists():
         return JSONResponse({"error": "not found"}, status_code=404)
-    return FileResponse(str(full))
+    # discourage stale caching so re-rendered assets always reflect the latest bytes
+    return FileResponse(str(full), headers={"Cache-Control": "no-cache, max-age=0"})
 
 
 if __name__ == "__main__":

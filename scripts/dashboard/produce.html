@@ -6,7 +6,7 @@
 <title>Binary Feed — Produce</title>
 <style>
   :root { --bg:#0b0f1a; --panel:#121826; --panel2:#0e1422; --line:#1f2a3d;
-    --ink:#e7edf6; --dim:#8aa0bd; --accent:#22d3ee; --ok:#34d399; }
+    --ink:#e7edf6; --dim:#8aa0bd; --accent:#22d3ee; --ok:#34d399; --bad:#f87171; }
   * { box-sizing:border-box; }
   body { margin:0; background:var(--bg); color:var(--ink);
          font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
@@ -26,6 +26,17 @@
   .card .media{ background:#05080f; min-height:150px; cursor:zoom-in; display:flex; align-items:center; justify-content:center;}
   .card video,.card img{ width:100%; max-height:320px; object-fit:contain;}
   .card .body{ padding:10px 12px;} .card .title{ font-weight:600; font-size:13px;} .card .meta{ color:var(--dim); font-size:11px; margin-top:3px;}
+  .cardx{ margin-top:8px; background:transparent; border:1px solid var(--line); color:var(--bad); border-radius:6px; padding:4px 10px; font-size:11px; cursor:pointer; }
+  .cardx:hover{ border-color:var(--bad); background:rgba(248,113,113,.1); }
+  .cardx:disabled{ opacity:.5; cursor:default; }
+  .selbar{ display:flex; align-items:center; gap:14px; margin-bottom:10px; padding:8px 12px; background:var(--panel); border:1px solid var(--line); border-radius:8px; }
+  .selbar .cb{ display:flex; align-items:center; gap:7px; font-size:13px; color:var(--ink); cursor:pointer; }
+  .delsel{ background:var(--bad); border:none; color:#3a0d0d; font-weight:700; border-radius:7px; padding:6px 14px; font-size:12px; cursor:pointer; }
+  .delsel:disabled{ opacity:.4; cursor:default; }
+  .card{ position:relative; }
+  .card.selected{ border-color:var(--accent); box-shadow:0 0 0 1px var(--accent) inset; }
+  .cardsel{ position:absolute; top:8px; left:8px; z-index:3; background:rgba(2,5,12,.7); border-radius:6px; padding:3px 5px; display:flex; cursor:pointer; }
+  .cardsel input{ width:17px; height:17px; cursor:pointer; }
   .empty{ color:var(--dim); padding:40px; text-align:center; grid-column:1/-1;}
   .lb{ position:fixed; inset:0; background:rgba(2,5,12,.88); display:none; z-index:50; align-items:center; justify-content:center; padding:30px;}
   .lb.open{ display:flex;} .lb .inner{ background:var(--panel); border:1px solid var(--line); border-radius:14px; max-width:min(900px,92vw); max-height:92vh; overflow:auto;}
@@ -60,6 +71,12 @@
 </header>
 <div class="main">
   <div class="bar" id="bar"></div>
+  <div class="selbar" id="selbar">
+    <label class="cb"><input type="checkbox" id="selAll" onchange="toggleAll(this.checked)"> Select all</label>
+    <span id="selcount" class="count" style="margin:0;"></span>
+    <span class="spacer" style="flex:1;"></span>
+    <button id="delSel" class="delsel" onclick="deleteSelected(this)" disabled>🗑 Delete selected</button>
+  </div>
   <div class="count" id="count"></div>
   <div class="cards" id="cards"></div>
 </div>
@@ -80,20 +97,72 @@ function renderBar(){
   document.getElementById("bar").innerHTML=`<label>Batch:</label><select onchange="setBatch(this.value)">${opts}</select>`;
   const sel=document.querySelector("#bar select"); if(sel) sel.value=BATCH;
 }
-function setBatch(b){ BATCH=b; renderCards(); }
+function setBatch(b){ BATCH=b; SELECTED=new Set(); renderCards(); }
 function visible(){ return OUTPUTS.filter(p=> BATCH==="all" ? true : p.batch_id===BATCH); }
 function renderCards(){
   const list=visible();
   document.getElementById("count").textContent=list.length+" produced posts"+(BATCH!=="all"?" in this batch":"");
   document.getElementById("cards").innerHTML=list.length? list.map((p,i)=>card(p,i)).join("") : `<div class="empty">No produced posts for this batch.</div>`;
+  syncSelBar();
 }
 function card(p,i){
   let m;
   if(p.videos.length) m=`<div class="media" onclick="openLb(${i})"><video src="${p.videos[0].url}" muted preload="metadata"></video></div>`;
   else if(p.images.length) m=`<div class="media" onclick="openLb(${i})"><img src="${p.images[0].url}"></div>`;
   else m=`<div class="media"><span class="empty">no media</span></div>`;
-  return `<div class="card">${m}<div class="body"><div class="title">${esc(p.title)}</div>
-    <div class="meta">${p.kind} · ${p.rel}</div></div></div>`;
+  const checked = SELECTED.has(i) ? "checked" : "";
+  return `<div class="card${SELECTED.has(i)?' selected':''}">
+    <label class="cardsel" onclick="event.stopPropagation()"><input type="checkbox" ${checked} onchange="toggleOne(${i}, this.checked)"></label>
+    ${m}<div class="body"><div class="title">${esc(p.title)}</div>
+    <div class="meta">${p.kind} · ${p.rel}</div>
+    <button class="cardx" title="Delete this post" onclick="event.stopPropagation(); deleteCard(${i}, this)">🗑 Delete</button>
+    </div></div>`;
+}
+let SELECTED=new Set();
+function toggleOne(i, on){ if(on) SELECTED.add(i); else SELECTED.delete(i); renderCards(); }
+function toggleAll(on){
+  SELECTED = on ? new Set(visible().map((_,i)=>i)) : new Set();
+  renderCards();
+}
+function syncSelBar(){
+  const n=SELECTED.size;
+  document.getElementById("selcount").textContent = n ? `${n} selected` : "";
+  document.getElementById("delSel").disabled = n===0;
+  const all=document.getElementById("selAll");
+  const vis=visible().length;
+  if(all){ all.checked = vis>0 && n===vis; all.indeterminate = n>0 && n<vis; }
+}
+async function deleteSelected(btn){
+  const idxs=[...SELECTED]; if(!idxs.length) return;
+  const posts=idxs.map(i=>visible()[i]).filter(Boolean);
+  const dirs=posts.map(serveDirToRel).filter(Boolean);
+  if(!dirs.length){ alert("None of the selected posts are removable (feat-side output/queue only)."); return; }
+  if(!confirm(`Delete ${dirs.length} selected post(s)? (moves to Trash on macOS)`)) return;
+  btn.textContent="deleting…"; btn.disabled=true;
+  let ok=0, fail=0;
+  for(const dir of dirs){
+    try{
+      const r=await (await fetch("/api/delete-post",{method:"POST",headers:{"Content-Type":"application/json"},
+        body:JSON.stringify({dir})})).json();
+      r.ok ? ok++ : fail++;
+    }catch(e){ fail++; }
+  }
+  SELECTED=new Set();
+  await load();
+  btn.textContent="🗑 Delete selected";
+  if(fail) alert(`Deleted ${ok}, failed ${fail}.`);
+}
+async function deleteCard(i, btn){
+  const p=visible()[i]; if(!p) return;
+  const reldir=serveDirToRel(p);
+  if(!reldir){ alert("Can't delete: only feat-side output/queue posts are removable."); return; }
+  if(!confirm(`Delete "${p.title}"? (moves to Trash on macOS)`)) return;
+  btn.textContent="deleting…"; btn.disabled=true;
+  try{
+    const r=await (await fetch("/api/delete-post",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({dir:reldir})})).json();
+    if(r.ok){ load(); } else { btn.textContent="✗ "+(r.error||"failed"); btn.disabled=false; }
+  }catch(e){ btn.textContent="✗ "+e; btn.disabled=false; }
 }
 let LB_DIR=null;
 async function openLb(i){
@@ -107,7 +176,7 @@ async function openLb(i){
   const side=Object.entries(p.sidecars||{}).map(([n,t])=>`<details><summary>${n}</summary><pre>${esc(t)}</pre></details>`).join("");
   document.getElementById("lbInner").innerHTML=m+`<div class="lbbody"><div style="font-weight:700;font-size:16px;">${esc(p.title)}</div>
     <div style="color:var(--dim);font-size:12px;margin:6px 0;"><span class="pill">${p.branch_tag}</span> ${p.kind} · ${p.rel}</div>
-    <div style="margin:8px 0;"><button class="upbtn" onclick="openFolder('${esc(p.dir)}',this)">📂 Open folder in Finder</button></div>
+    <div style="margin:8px 0;"><button class="upbtn" onclick="openFolder('${esc(p.dir)}',this)">📂 Open folder in Finder</button> <button class="upbtn" style="color:var(--bad);" onclick="deletePost(this)">🗑 Delete</button></div>
     <div id="lbtools">loading source + assets…</div>${side}</div>`;
   document.getElementById("lb").classList.add("open");
   loadTools(p);
@@ -157,16 +226,28 @@ async function replaceAsset(name, input){
   if(st) st.textContent = r.ok ? `✓ replaced ${name} (${Math.round(r.bytes/1024)} KB) — now re-render` : ("✗ "+(r.error||"failed"));
 }
 
-let reES=null;
+let reES=null, reBusy=false;
+function setReBusy(on){
+  reBusy=on;
+  const btn=document.querySelector(".rebtn");
+  if(btn){ btn.disabled=on; btn.textContent = on ? "⏳ rendering…" : "↻ Re-render with replaced assets"; }
+  // also lock the replace inputs so assets can't change mid-render
+  document.querySelectorAll('#lbtools .upbtn input[type=file]').forEach(i=>i.disabled=on);
+}
 async function reRender(){
   if(!LB_DIR) return;
+  if(reBusy) return;   // ignore double-clicks: a render is already in flight
   const fmt=document.getElementById("refmt").value;
   const st=document.getElementById("restatus"); st.textContent="re-rendering…";
   const logbox=document.getElementById("relogbox");
   if(logbox){ logbox.style.display="block"; logbox.textContent=""; }
-  const j=await (await fetch("/api/rerender",{method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({dir:LB_DIR, format:fmt||undefined})})).json();
-  if(j.error){ st.textContent="✗ "+j.error; return; }
+  setReBusy(true);
+  let j;
+  try{
+    j=await (await fetch("/api/rerender",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({dir:LB_DIR, format:fmt||undefined})})).json();
+  }catch(e){ st.textContent="✗ "+e; setReBusy(false); return; }
+  if(j.error){ st.textContent="✗ "+j.error; setReBusy(false); return; }
   if(reES) reES.close();
   reES=new EventSource("/api/runs/"+j.run_id+"/stream");
   reES.onmessage=ev=>{ const d=JSON.parse(ev.data);
@@ -176,6 +257,7 @@ async function reRender(){
     }
     if(d.done){
       reES.close();
+      setReBusy(false);
       if(d.returncode===0){
         st.textContent="✓ re-rendered — opening folder…";
         if(logbox) logbox.textContent+="\n✓ Done! Opening folder in Finder…\n";
@@ -195,6 +277,17 @@ async function openFolder(dir,btn){
     btn.textContent = r.ok ? "📂 Opened ✓" : ("✗ "+(r.error||"failed"));
   }catch(e){ btn.textContent="✗ "+e; }
   setTimeout(()=>{ btn.textContent=orig; }, 1800);
+}
+async function deletePost(btn){
+  if(!LB_DIR) return;
+  if(!confirm("Delete this produced post? (moves to Trash on macOS)")) return;
+  btn.textContent="deleting…"; btn.disabled=true;
+  try{
+    const r=await (await fetch("/api/delete-post",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({dir:LB_DIR})})).json();
+    if(r.ok){ closeLb(); load(); }
+    else { btn.textContent="✗ "+(r.error||"failed"); btn.disabled=false; }
+  }catch(e){ btn.textContent="✗ "+e; btn.disabled=false; }
 }
 function lbSwap(u,el){ document.getElementById("lbimg").src=u; document.querySelectorAll(".lb .strip img").forEach(i=>i.classList.remove("sel")); el.classList.add("sel"); }
 function closeLb(){ document.getElementById("lb").classList.remove("open"); document.getElementById("lbInner").innerHTML=""; }

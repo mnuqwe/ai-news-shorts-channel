@@ -471,6 +471,16 @@ def _render_one_slide(
     slide_title: str = slide["title"]
     slide_body: list[str] = slide.get("body") or []
     slide_category: str = slide.get("category") or ""
+    # A pinned, already-rendered slide image (e.g. user-replaced via the dashboard):
+    # copy it through verbatim instead of regenerating from source media.
+    pinned = slide.get("rendered")
+    if pinned and Path(pinned).exists():
+        suffix = Path(pinned).suffix or ".png"
+        dest = output_dir / f"slide_{index}{suffix}"
+        shutil.copy2(str(pinned), str(dest))
+        log.info("[slide %d/%d] using pinned rendered image: %s", index, total, Path(pinned).name)
+        return {"index": index, "media": str(dest), "title": slide_title, "pinned": True}
+
     duration = _slide_duration(media, slide.get("duration"))
     is_vid = _is_video(media)
     log.info("[slide %d/%d] %r (%ds) ← %s", index, total, slide_title, duration, media.name)
@@ -560,6 +570,7 @@ def build_carousel(
     brand: dict[str, Any],
     music: Path | None,
     cover_category: str = "AI NEWS",  # gradient kicker on the cover slide
+    cover_media: Path | None = None,  # explicit cover image; else derive from slides[0]
     slow_render: bool = False,      # force full browser render (skip ffmpeg fast path)
 ) -> dict[str, Any]:
     """Render the cover + every inner slide. Returns a manifest dict.
@@ -577,7 +588,11 @@ def build_carousel(
 
     # ---- Cover (slide 1) -------------------------------------------------
     log.info("[cover] %r over %d slides", title, total)
-    first_media = slides[0]["media"]
+    # Use an explicit cover image if provided (e.g. user-replaced cover); else
+    # derive the cover thumbnail from the first slide's media.
+    first_media = cover_media if (cover_media and Path(cover_media).exists()) else slides[0]["media"]
+    if cover_media and Path(cover_media).exists():
+        log.info("[cover] using explicit cover_media: %s", Path(cover_media).name)
     cover_thumb = work / "cover_thumb.png"
     if _is_video(first_media):
         if not _extract_thumbnail(first_media, cover_thumb):
@@ -683,6 +698,13 @@ def _slides_from_manifest(cfg: dict[str, Any], base: Path) -> list[dict[str, Any
             media = (base / media).resolve()
         if not media.exists():
             raise SystemExit(f"media not found: {media}")
+        # optional pinned pre-rendered slide image (user-replaced via dashboard)
+        rendered = entry.get("rendered")
+        if rendered:
+            rp = Path(rendered)
+            if not rp.is_absolute():
+                rp = (base / rp).resolve()
+            rendered = str(rp)
         slides.append({
             "media": media,
             "title": entry.get("title") or media.stem.replace("_", " "),
@@ -690,6 +712,7 @@ def _slides_from_manifest(cfg: dict[str, Any], base: Path) -> list[dict[str, Any
             "fit": _normalize_fit(entry.get("fit")),
             "category": (entry.get("category") or "").strip(),
             "duration": entry.get("duration"),
+            "rendered": rendered,
         })
     return slides
 
@@ -777,6 +800,12 @@ def main() -> int:
         title = args.title or cfg.get("title")
         hook = cfg.get("hook", args.hook)
         cover_category = args.category or cfg.get("category") or "AI NEWS"
+        cover_media_ref = cfg.get("cover_media")
+        cover_media = None
+        if cover_media_ref:
+            cover_media = Path(cover_media_ref)
+            if not cover_media.is_absolute():
+                cover_media = (base / cover_media).resolve()
         ratio = args.ratio if args.ratio != "square" else cfg.get("ratio", "square")
         slides = _slides_from_manifest(cfg, base)
         brand = {**DEFAULT_BRAND, **(cfg.get("brand") or {})}
@@ -806,6 +835,7 @@ def main() -> int:
         slides = _slides_from_args(args)
         brand = dict(DEFAULT_BRAND)
         music = args.music.resolve() if args.music else None
+        cover_media = None
         output_dir = (args.output or REPO_ROOT / "output" / "grouped-carousel").resolve()
 
     if music and not music.exists():
@@ -820,7 +850,8 @@ def main() -> int:
     manifest = build_carousel(
         title=title, hook=hook, slides=slides, ratio=ratio,
         output_dir=output_dir, brand=brand, music=music,
-        cover_category=cover_category, slow_render=args.slow_render,
+        cover_category=cover_category, cover_media=cover_media,
+        slow_render=args.slow_render,
     )
 
     ok = manifest["count_produced"]
