@@ -696,8 +696,6 @@ def _slides_from_manifest(cfg: dict[str, Any], base: Path) -> list[dict[str, Any
         media = Path(entry["media"])
         if not media.is_absolute():
             media = (base / media).resolve()
-        if not media.exists():
-            raise SystemExit(f"media not found: {media}")
         # optional pinned pre-rendered slide image (user-replaced via dashboard)
         rendered = entry.get("rendered")
         if rendered:
@@ -705,6 +703,15 @@ def _slides_from_manifest(cfg: dict[str, Any], base: Path) -> list[dict[str, Any
             if not rp.is_absolute():
                 rp = (base / rp).resolve()
             rendered = str(rp)
+        # Degrade gracefully when source media was deleted: a slide with a valid
+        # `rendered` pin can still render; otherwise drop it (warn) instead of
+        # aborting the whole carousel.
+        if not media.exists():
+            if rendered and Path(rendered).exists():
+                log.warning("media missing (%s) — using pinned rendered image", media.name)
+            else:
+                log.warning("media not found, skipping slide: %s", media)
+                continue
         slides.append({
             "media": media,
             "title": entry.get("title") or media.stem.replace("_", " "),
@@ -714,6 +721,8 @@ def _slides_from_manifest(cfg: dict[str, Any], base: Path) -> list[dict[str, Any
             "duration": entry.get("duration"),
             "rendered": rendered,
         })
+    if not slides:
+        raise SystemExit("no slides with usable media remain (all sources missing)")
     return slides
 
 
