@@ -334,10 +334,10 @@
       supportEl.appendChild(el);
     }
 
-    // Slide numbering intentionally disabled — leave the pill empty so the
-    // `.page-pill:empty { display: none; }` rule hides it entirely.
+    const total = parseInt(POST.total_slides, 10) || 0;
+    const idx = parseInt(cover.page_index, 10) || (total > 0 ? 1 : 0);
     const pillEl = document.getElementById("page-pill");
-    pillEl.textContent = "";
+    if (total > 0 && idx > 0) pillEl.textContent = `${idx} / ${total}`;
 
     // ---- auto-fit headline + support into the text budget ----
     const textBlock = document.getElementById("text-block");
