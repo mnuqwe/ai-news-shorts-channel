@@ -676,6 +676,43 @@ async def api_rerender(request: Request) -> JSONResponse:
                         branch="feat/autopilot-tui", target_dir=target_key)
 
 
+@app.get("/api/caption")
+def api_get_caption(dir: str) -> JSONResponse:
+    """Return the current caption.md text for a post (empty string if none)."""
+    d = _safe_post_dir(dir)
+    if not d or not d.exists():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    cap = d / "caption.md"
+    return JSONResponse({"caption": cap.read_text(encoding="utf-8") if cap.exists() else ""})
+
+
+@app.post("/api/generate-caption")
+async def api_generate_caption(request: Request) -> JSONResponse:
+    """(Re)generate the Instagram caption for a grouped batch from its
+    group_config.yaml slides, write caption.md, and return the text."""
+    import sys as _sys
+    if str(FEAT_ROOT / "scripts") not in _sys.path:
+        _sys.path.insert(0, str(FEAT_ROOT / "scripts"))
+    body = await request.json()
+    d = _safe_post_dir(body.get("dir", ""))
+    if not d or not d.exists():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    cfg_path = d / "group_config.yaml"
+    if not cfg_path.exists():
+        return JSONResponse({"error": "only grouped carousels have captions"}, status_code=400)
+    try:
+        import yaml
+        from pipeline.caption import write_caption_md
+        cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
+        title = cfg.get("title", "Top AI News")
+        slides = [{"title": s.get("title", ""), "body": s.get("body")}
+                  for s in (cfg.get("slides") or [])]
+        cap_path = write_caption_md(d, title, slides)
+        return JSONResponse({"ok": True, "caption": cap_path.read_text(encoding="utf-8")})
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"error": f"caption generation failed: {e}"}, status_code=500)
+
+
 @app.post("/api/delete-post")
 async def api_delete_post(request: Request) -> JSONResponse:
     """Delete a produced post directory. On macOS, move it into ~/.Trash so it's

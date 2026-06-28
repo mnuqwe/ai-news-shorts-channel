@@ -863,6 +863,15 @@ def main() -> int:
         slow_render=args.slow_render,
     )
 
+    # Generate an Instagram caption for the carousel (best-effort; never fatal).
+    try:
+        from pipeline.caption import write_caption_md
+        cap_slides = [{"title": s.get("title", ""), "body": s.get("body")} for s in slides]
+        cap_path = write_caption_md(output_dir, title, cap_slides)
+        log.info("[caption] wrote %s", cap_path.name)
+    except Exception as e:  # noqa: BLE001
+        log.warning("[caption] generation failed: %s", e)
+
     ok = manifest["count_produced"]
     expected = manifest["total_slides"]
     log.info("=" * 64)
