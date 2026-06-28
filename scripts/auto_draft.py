@@ -43,9 +43,18 @@ EMIT_VIDEO_DRAFT_TOOL = {
             "body_bullets": {
                 "type": "array",
                 "items": {"type": "string"},
-                "minItems": 3,
-                "maxItems": 5,
-                "description": "On-screen 'Why this matters' bullet points, each <=7 words.",
+                "minItems": 2,
+                "maxItems": 3,
+                "description": "2-3 sentences that READ AS ONE CONNECTED NARRATIVE. Write for a "
+                               "smart but NON-TECHNICAL audience — no jargon, no acronyms without "
+                               "explanation (say 'brain scan data' not 'fMRI', 'AI video tool' "
+                               "not 'video diffusion model'). Each sentence flows from the "
+                               "previous (what happened -> why it matters to a normal person -> "
+                               "what it could mean). TONE: informative, genuinely interested, "
+                               "easy to understand on first read — like explaining cool news to "
+                               "a curious friend. NOT dismissive or debunking. Attribute claims "
+                               "fairly ('X says') without sneering. Plain conversational phrasing, "
+                               "<=15 words each. No telegraphic fragments, no filler.",
             },
             "commentary": {
                 "type": "string",

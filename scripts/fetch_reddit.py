@@ -67,7 +67,16 @@ def fetch_post_playwright(url: str) -> dict[str, Any]:
         page.goto(url, wait_until="domcontentloaded", timeout=20000)
         page.wait_for_timeout(3000)
 
-        html = page.content()
+        # Reddit occasionally navigates/redirects after initial load — retry content()
+        for _attempt in range(3):
+            try:
+                page.wait_for_load_state("load", timeout=10000)
+                html = page.content()
+                break
+            except Exception:
+                page.wait_for_timeout(2000)
+        else:
+            html = ""
 
         # Extract post body text (selftext)
         selftext = ""

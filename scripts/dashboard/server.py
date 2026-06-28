@@ -522,10 +522,15 @@ def _safe_post_dir(rel_dir: str) -> Path | None:
 
 @app.get("/api/post-detail")
 def api_post_detail(dir: str) -> JSONResponse:
-    """Source URL + the replaceable assets (screenshot + downloaded media) for one post."""
+    """Source URL + the replaceable assets (screenshot + downloaded media) for one post.
+    Also supports grouped batch dirs (have group_config.yaml): exposes cover.png +
+    slide_N.* as replaceable assets."""
     d = _safe_post_dir(dir)
     if not d or not d.exists():
         return JSONResponse({"error": "not found"}, status_code=404)
+
+    is_grouped = (d / "group_config.yaml").exists()
+
     source_url = None
     enr = d / "enriched.json"
     if enr.exists():
@@ -533,23 +538,33 @@ def api_post_detail(dir: str) -> JSONResponse:
             source_url = json.loads(enr.read_text()).get("url")
         except Exception:
             pass
+
     assets = []
-    # the screenshot and any files under media/ are the replaceable source assets
-    for cand in ["screenshot.png", *[f"media/{p.name}" for p in (d / "media").glob("*")
-                                     if p.is_file()]]:
-        ap = d / cand
-        if ap.exists():
-            assets.append({"name": cand, "url": _rel_to_served(ap),
-                           "size": ap.stat().st_size})
-    can_rerender = (d / "enriched.json").exists()
+    if is_grouped:
+        # grouped batch: expose cover + slides as replaceable
+        for f in sorted(d.iterdir()):
+            if f.is_file() and (f.name == "cover.png" or f.name.startswith("slide_")):
+                assets.append({"name": f.name, "url": _rel_to_served(f),
+                               "size": f.stat().st_size})
+    else:
+        # single post: screenshot + media/ files
+        for cand in ["screenshot.png", *[f"media/{p.name}" for p in (d / "media").glob("*")
+                                         if p.is_file()]]:
+            ap = d / cand
+            if ap.exists():
+                assets.append({"name": cand, "url": _rel_to_served(ap),
+                               "size": ap.stat().st_size})
+
+    can_rerender = is_grouped or (d / "enriched.json").exists()
     return JSONResponse({"dir": dir, "source_url": source_url,
-                         "assets": assets, "can_rerender": can_rerender})
+                         "assets": assets, "can_rerender": can_rerender,
+                         "is_grouped": is_grouped})
 
 
 @app.post("/api/replace-asset")
 async def api_replace_asset(dir: str = Form(...), asset: str = Form(...),
                             file: UploadFile = File(...)) -> JSONResponse:
-    """Overwrite one asset (screenshot.png or media/<file>) with an uploaded file."""
+    """Overwrite one asset (screenshot.png, media/<file>, cover.png, slide_N.*)."""
     d = _safe_post_dir(dir)
     if not d or not d.exists():
         return JSONResponse({"error": "bad dir"}, status_code=400)
@@ -567,16 +582,25 @@ async def api_replace_asset(dir: str = Form(...), asset: str = Form(...),
 
 @app.post("/api/rerender")
 async def api_rerender(request: Request) -> JSONResponse:
-    """Re-render a post from its (now-updated) assets via scripts/rerender.py."""
+    """Re-render a post from its (now-updated) assets.
+    Grouped batches (group_config.yaml present) -> make_grouped_carousel.py.
+    Single posts (enriched.json present) -> scripts/rerender.py."""
     body = await request.json()
     d = _safe_post_dir(body.get("dir", ""))
     if not d:
         return JSONResponse({"error": "bad dir"}, status_code=400)
-    rel = str(d.relative_to(FEAT_ROOT.resolve()))
-    argv = [PY, "scripts/rerender.py", "--dir", rel]
-    if body.get("format"):
-        argv += ["--format", body["format"]]
-    return await _spawn(argv, str(FEAT_ROOT), label=f"Re-render {d.name}",
+
+    if (d / "group_config.yaml").exists():
+        cfg = str(d / "group_config.yaml")
+        argv = [PY, "scripts/make_grouped_carousel.py", "--config", cfg]
+        label = f"Re-render grouped {d.name}"
+    else:
+        rel = str(d.relative_to(FEAT_ROOT.resolve()))
+        argv = [PY, "scripts/rerender.py", "--dir", rel]
+        if body.get("format"):
+            argv += ["--format", body["format"]]
+        label = f"Re-render {d.name}"
+    return await _spawn(argv, str(FEAT_ROOT), label=label,
                         branch="feat/autopilot-tui")
 
 

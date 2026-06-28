@@ -210,7 +210,7 @@ def main() -> int:
         draft = m.get("draft") or {}
         slide_title = (draft.get("headline") or m.get("title") or "").strip()
         bullets = draft.get("body_bullets") or []
-        body = [str(b).strip() for b in bullets[:3] if str(b).strip()]
+        body = " ".join(str(b).strip() for b in bullets[:3] if str(b).strip())
         slides.append({
             "media": str(media),
             "title": slide_title,

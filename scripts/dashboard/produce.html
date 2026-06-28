@@ -134,7 +134,8 @@ async function loadTools(p){
       <select id="refmt"><option value="">format: auto</option><option value="reel">reel (9:16 video)</option><option value="carousel">carousel</option><option value="grouped">grouped</option></select>
       <button class="rebtn" onclick="reRender()">↻ Re-render with replaced assets</button>
       <span id="restatus"></span>
-    </div>` : `<div style="color:var(--dim);font-size:12px;">This post can't be re-rendered (no enriched.json).</div>`;
+    </div>
+    <div id="relogbox" style="display:none; margin-top:10px; background:var(--panel2); border:1px solid var(--line); border-radius:8px; padding:10px; max-height:300px; overflow-y:auto; font-family:ui-monospace,Menlo,monospace; font-size:11px; color:var(--dim); white-space:pre; line-height:1.6; word-break:break-word;"></div>` : `<div style="color:var(--dim);font-size:12px;">This post can't be re-rendered (no enriched.json).</div>`;
   document.getElementById("lbtools").innerHTML=
     `<div class="toolsbox">${src}<div class="alabel">Source assets — replace then re-render:</div>${assets||'<div style="color:var(--dim)">no replaceable assets</div>'}${rerender}</div>`;
 }
@@ -160,16 +161,31 @@ let reES=null;
 async function reRender(){
   if(!LB_DIR) return;
   const fmt=document.getElementById("refmt").value;
-  const st=document.getElementById("restatus"); st.textContent="re-rendering… (this takes a moment)";
+  const st=document.getElementById("restatus"); st.textContent="re-rendering…";
+  const logbox=document.getElementById("relogbox");
+  if(logbox){ logbox.style.display="block"; logbox.textContent=""; }
   const j=await (await fetch("/api/rerender",{method:"POST",headers:{"Content-Type":"application/json"},
     body:JSON.stringify({dir:LB_DIR, format:fmt||undefined})})).json();
   if(j.error){ st.textContent="✗ "+j.error; return; }
   if(reES) reES.close();
   reES=new EventSource("/api/runs/"+j.run_id+"/stream");
   reES.onmessage=ev=>{ const d=JSON.parse(ev.data);
-    if(d.line!==undefined && /DONE|ERROR|error|\[/.test(d.line)) st.textContent=d.line.slice(0,80);
-    if(d.done){ st.textContent = d.returncode===0 ? "✓ re-rendered — reloading…" : "✗ re-render failed (exit "+d.returncode+")";
-      reES.close(); if(d.returncode===0) setTimeout(()=>{ closeLb(); load(); }, 900); } };
+    if(d.line!==undefined){
+      if(logbox){ logbox.textContent+=d.line+"\n"; logbox.scrollTop=logbox.scrollHeight; }
+      if(/\[slide|\[cover|DONE/.test(d.line)) st.textContent=d.line.slice(0,80);
+    }
+    if(d.done){
+      reES.close();
+      if(d.returncode===0){
+        st.textContent="✓ re-rendered — opening folder…";
+        if(logbox) logbox.textContent+="\n✓ Done! Opening folder in Finder…\n";
+        openFolder(LB_DIR, document.createElement("span"));
+        setTimeout(()=>{ load(); }, 1500);
+      } else {
+        st.textContent="✗ re-render failed (exit "+d.returncode+")";
+      }
+    }
+  };
 }
 async function openFolder(dir,btn){
   const orig=btn.textContent; btn.textContent="opening…";

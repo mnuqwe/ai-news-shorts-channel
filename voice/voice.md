@@ -53,7 +53,7 @@ These are hard limits. The judge gate rejects drafts that exceed them.
 | `headline` | 2–5 words | Used as YT title basis. |
 | `hook` | 1 line, ≤12 words | First-2-second card; statement, not question. |
 | `commentary_line` | ≤25 words | Must contain a stance. |
-| `body[]` | 3–5 items, each ≤7 words | These are the "Why this matters" on-screen bullets. Hard cap at 7 words per bullet so they fit on a 9:16 card. |
+| `body[]` | 2–3 items, each ≤15 words | Carousel slide body. The 2–3 items must READ AS ONE CONNECTED NARRATIVE. Write for a smart but NON-TECHNICAL audience — no jargon, no unexplained acronyms (say "brain scan data" not "fMRI", "AI video tool" not "video diffusion model"). Each sentence flows from the previous (what happened → why it matters to a normal person → what it could mean). TONE: informative, genuinely interested, easy to understand on first read — like explaining cool news to a curious friend. NOT dismissive/debunking. Attribute claims fairly. Plain conversational phrasing; no telegraphic fragments or filler. |
 | `on_screen_text[]` | 2–5 items, each ≤7 words | Burned-in overlays (headline card, source attribution, screenshot caption). |
 | `cta` | ≤15 words | Pulled from the CTA library below. |
 | `caption_ig` | ≤1,500 chars (incl. hashtags) | IG cuts off hashtags around 2,200 but readability tanks past 1,500. |

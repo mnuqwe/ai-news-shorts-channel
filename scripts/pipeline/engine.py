@@ -574,14 +574,15 @@ def _member_slide_category(candidate: dict) -> str:
     return (draft.get("category") or "").strip()
 
 
-def _member_slide_body(candidate: dict) -> list[str]:
-    """2-3 supporting sentences shown beneath a roundup slide's heading.
+def _member_slide_body(candidate: dict) -> str:
+    """A single flowing paragraph for the slide body (rendered as one <p>).
 
-    Prefers the draft's body bullets; trims to the first 3 so the slide stays
-    a heading + short description rather than a paragraph. Empty if undrafted."""
+    Joins the draft's body_bullets into one string so the carousel template
+    renders them as a connected narrative, not visually separate points."""
     draft = candidate.get("draft") or {}
     bullets = draft.get("body_bullets") or []
-    return [str(b).strip() for b in bullets[:3] if str(b).strip()]
+    sentences = [str(b).strip() for b in bullets[:3] if str(b).strip()]
+    return " ".join(sentences)
 
 
 def _write_group_config(*, title: str, members: list[dict], out_dir: Path,
