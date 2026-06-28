@@ -385,7 +385,13 @@ async def api_pipeline_run(request: Request) -> JSONResponse:
 
     if engine_name == "run_batch":
         argv = [PY, "scripts/run_batch.py", "--top", top, "--subreddits", subs]
+        # Optional: also pull X/Twitter + arXiv + HF feed from data/raw/*.jsonl
+        # (the user must run ./scripts/ingest.sh first to populate it).
+        if body.get("rss") or str(p.get("rss", "")).lower() in ("1", "true", "on", "yes"):
+            argv.append("--rss")
         label = "Pipeline (run_batch · grouped carousel)"
+        if "--rss" in argv:
+            label += " + RSS/X"
     else:
         argv = [PY, "scripts/run_pipeline.py", "--top", top,
                 "--subreddits", subs, "--formats", formats]

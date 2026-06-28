@@ -1,25 +1,47 @@
 # channel.yaml — defines what this channel covers, for relevance judging.
-# The relevance judge (scripts/pipeline/relevance.py) reads this as its rubric.
-# Edit this prose to change the niche; no code changes needed.
+# The relevance judge (scripts/pipeline/relevance.py) reads this as its rubric:
+# it embeds name/audience/niche/in_scope/out_of_scope/tone_fit into the prompt
+# and scores each scraped post 0-10 for fit. Edit this prose to change the niche;
+# no code changes needed.
+#
+# NOTE: this file decides WHAT IS APT (the editorial filter). It does NOT decide
+# WHERE we scrape — that lives in:
+#   * sources.yaml          (RSS / X-Twitter / arXiv / HN / RSSHub, via ingest.sh)
+#   * the run's subreddit list (UI box / --subreddits / data/tui_sources.yaml)
 name: BinaryFeed
-audience: "Builders, ML engineers, and AI-curious developers"
+audience: "AI-curious builders, tech enthusiasts, and creators who want the cool, share-worthy side of AI & tech"
 
 # Master kill switch. true = LLM relevance filter runs in discovery.
-# false (or this file absent/malformed) = today's behavior (engagement-only sort).
+# false (or this file absent/malformed) = engagement-only sort (no niche filter).
 relevance_filter: true
 
 niche: |
-  AI and machine learning news for people who build. Model releases,
-  research breakthroughs, dev tools, agentic systems, open-weights drops,
-  benchmarks, and the occasional sharp industry take.
+  High-energy AI & tech news for a general-but-savvy audience — the stuff that
+  makes people stop scrolling. New AI model and product launches, jaw-dropping
+  AI demos and capabilities, cool new AI projects and apps, breakthrough research
+  with a tangible result, and broader tech news (gadgets, big launches, science-y
+  hardware) when it has a genuine wow-factor. Optimized for short, punchy
+  Instagram carousels posted a few times a day — favor fresh, visual, surprising,
+  high-engagement stories over dry incremental updates.
+
 in_scope:
-  - New model / product releases (any lab)
-  - Research papers with a concrete result
-  - Dev tools, agent frameworks, open-source AI
-  - Benchmarks, capability demos, "built with X" showcases
+  - New AI model / product / feature launches (any lab — OpenAI, Anthropic, Google, Meta, Mistral, xAI, open-source, etc.)
+  - Cool / surprising AI demos, capabilities, and "look what this can do" moments
+  - New AI projects, apps, tools, and open-source drops worth trying
+  - Research breakthroughs with a concrete, easy-to-grasp result
+  - Notable tech news with a wow-factor (major gadget/hardware launches, robotics, breakthrough science)
+  - Viral-but-substantive AI takes, milestones, and industry moves people are talking about
+
 out_of_scope:
-  - Crypto / web3 / token noise
-  - Generic startup or VC drama with no AI substance
-  - Pure memes with no informational hook
-  - Politics, unless it's directly AI policy
-tone_fit: "Substance over hype. A post should give us something real to say."
+  - Crypto / web3 / tokens / NFTs / trading noise
+  - Generic startup, funding, or VC drama with no concrete AI/tech substance
+  - Pure memes, ragebait, or screenshots with no informational hook
+  - Politics, unless it is directly about AI/tech policy or regulation
+  - Pure self-promotion, affiliate spam, or "follow me" growth posts
+  - Stale rehashes of week-old news with nothing new to add
+
+tone_fit: |
+  Cool, punchy, and share-worthy — substance with a wow-factor. A post should give
+  us something genuinely interesting to SAY and SHOW in a few carousel slides.
+  Prefer fresh, visual, surprising stories that a smart non-expert would screenshot
+  and send to a friend. Skip the dry, the incremental, and the hype-with-no-payoff.

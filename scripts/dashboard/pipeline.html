@@ -102,6 +102,11 @@
 
 <div class="main">
   <div class="engsel" id="engsel"></div>
+  <div class="rssbox box" id="rssbox" style="display:none;">
+    <label class="cb"><input type="checkbox" id="rssToggle"> Also include X/Twitter + arXiv + HF feed</label>
+    <span class="hint" style="color:var(--dim)">↳ pulls the latest items from <code>data/raw/*.jsonl</code>.
+      Run <code>./scripts/ingest.sh</code> first to refresh it (X/Twitter needs the RSSHub container running).</span>
+  </div>
   <div class="controls" id="controls"></div>
   <div class="resume box" id="resumebox"></div>
   <div class="hint">Runs the full <b>scrape → rank → enrich → produce</b> flow on <b>feat/autopilot-tui</b>.
@@ -166,6 +171,8 @@ function setEngine(e){
   document.getElementById("eng-run_batch").classList.toggle("active", e==="run_batch");
   // run_batch ignores formats/resume; gray them out
   document.getElementById("resumebox").style.opacity = e==="run_batch" ? .4 : 1;
+  // the --rss source toggle only applies to run_batch
+  document.getElementById("rssbox").style.display = e==="run_batch" ? "block" : "none";
 }
 
 // resume picker: choose a saved Filter+Rank result to skip scrape+rank
@@ -214,8 +221,10 @@ async function runPipeline(){
   document.getElementById("substages").style.display="none";
   document.getElementById("subrows").innerHTML="";
 
+  const rssToggle=document.getElementById("rssToggle");
+  const rss = (ENGINE==="run_batch" && rssToggle && rssToggle.checked) || undefined;
   const j = await (await fetch("/api/pipeline/run",{method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({params, engine:ENGINE, from_discovery: fromDisc||undefined})})).json();
+    body:JSON.stringify({params, engine:ENGINE, from_discovery: fromDisc||undefined, rss})})).json();
   localStorage.setItem(LS_KEY, j.run_id);   // remember so a returning tab can rejoin
   addLog("$ "+j.cmd,"logmeta");
   attachStream(j.run_id, 0, 0);
