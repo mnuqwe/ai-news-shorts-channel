@@ -224,9 +224,18 @@ def _scan_dir_for_posts(base: Path, branch_tag: str, kind: str) -> list[dict]:
             continue
         fileset = set(files)
         media = [f for f in files if Path(f).suffix.lower() in MEDIA_EXTS]
-        has_post = bool(media) or {"caption.md", "metadata.json", "manifest.json",
-                                    "script.json"} & fileset
-        if not has_post:
+        # Only FINAL renders count as posts. Interstitial source dirs (e.g.
+        # output/autopilot/<uuid>/ that hold an enriched screenshot + downloaded
+        # media but were never produced into a carousel/video) are NOT posts.
+        # A finished post has a final artifact: a render manifest, a final video,
+        # or a carousel cover/slide.
+        final_markers = {"manifest.json", "group_config.yaml", "final.mp4",
+                         "cover.mp4", "cover.png"}
+        has_final = bool(final_markers & fileset) or any(
+            f.startswith("slide_") and Path(f).suffix.lower() in MEDIA_EXTS
+            for f in files
+        )
+        if not has_final:
             continue
         videos = sorted(f for f in media if f.lower().endswith(".mp4"))
         images = sorted(f for f in media if not f.lower().endswith(".mp4"))
@@ -711,6 +720,159 @@ async def api_generate_caption(request: Request) -> JSONResponse:
         return JSONResponse({"ok": True, "caption": cap_path.read_text(encoding="utf-8")})
     except Exception as e:  # noqa: BLE001
         return JSONResponse({"error": f"caption generation failed: {e}"}, status_code=500)
+
+
+# Categories the carousel template recognizes (gradient kicker labels).
+SLIDE_CATEGORIES = [
+    "AI NEWS", "AI SERIES", "RESEARCH", "OPEN SOURCE",
+    "TOOLS", "STARTUP", "REDDIT DISCUSSION", "PRODUCT LAUNCH",
+]
+
+
+def _body_to_text(body) -> str:
+    """group_config body may be a string or a list of lines — present as one string."""
+    if isinstance(body, list):
+        return " ".join(str(b) for b in body)
+    return str(body or "")
+
+
+@app.get("/api/slide-text")
+def api_get_slide_text(dir: str) -> JSONResponse:
+    """Return the editable text of a grouped carousel: cover title + each slide's
+    title/body/category, for editing in the UI."""
+    d = _safe_post_dir(dir)
+    if not d or not d.exists():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    cfg_path = d / "group_config.yaml"
+    if not cfg_path.exists():
+        return JSONResponse({"error": "not a grouped carousel"}, status_code=400)
+    try:
+        import yaml
+        cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"error": f"could not read config: {e}"}, status_code=500)
+    slides = [{"title": s.get("title", ""),
+               "body": _body_to_text(s.get("body")),
+               "category": (s.get("category") or "").strip()}
+              for s in (cfg.get("slides") or [])]
+    return JSONResponse({"title": cfg.get("title", ""),
+                         "hook": cfg.get("hook", "The stories everyone in AI is talking about."),
+                         "slides": slides, "categories": SLIDE_CATEGORIES})
+
+
+@app.post("/api/update-slide-text")
+async def api_update_slide_text(request: Request) -> JSONResponse:
+    """Write edited cover title + slide title/body/category back into
+    group_config.yaml (media/order untouched). Re-render to apply."""
+    body = await request.json()
+    d = _safe_post_dir(body.get("dir", ""))
+    if not d or not d.exists():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    cfg_path = d / "group_config.yaml"
+    if not cfg_path.exists():
+        return JSONResponse({"error": "not a grouped carousel"}, status_code=400)
+    try:
+        import yaml
+        cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
+        if "title" in body:
+            cfg["title"] = str(body["title"]).strip()
+        if "hook" in body:
+            cfg["hook"] = str(body["hook"]).strip()
+        edits = body.get("slides") or []
+        slides = cfg.get("slides") or []
+        for i, e in enumerate(edits):
+            if i >= len(slides):
+                break
+            if "title" in e:
+                slides[i]["title"] = str(e["title"]).strip()
+            if "body" in e:
+                slides[i]["body"] = str(e["body"]).strip()
+            if "category" in e and e["category"]:
+                slides[i]["category"] = str(e["category"]).strip()
+        cfg["slides"] = slides
+        cfg_path.write_text(yaml.dump(cfg, default_flow_style=False, allow_unicode=True,
+                                      sort_keys=False), encoding="utf-8")
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"error": f"update failed: {e}"}, status_code=500)
+    return JSONResponse({"ok": True, "note": "text updated; re-render to apply"})
+
+
+@app.post("/api/reorder-slides")
+async def api_reorder_slides(request: Request) -> JSONResponse:
+    """Reorder the content slides of a grouped carousel. Body: {dir, order:[...]}
+    where `order` is a permutation of the current slide indices (0-based, in the
+    `slides:` list order). Writes the reordered list back to group_config.yaml."""
+    import yaml
+    body = await request.json()
+    d = _safe_post_dir(body.get("dir", ""))
+    if not d or not d.exists():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    cfg_path = d / "group_config.yaml"
+    if not cfg_path.exists():
+        return JSONResponse({"error": "not a grouped carousel"}, status_code=400)
+    order = body.get("order")
+    try:
+        cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
+        slides = cfg.get("slides") or []
+        if (not isinstance(order, list)
+                or sorted(order) != list(range(len(slides)))):
+            return JSONResponse(
+                {"error": "order must be a permutation of the slide indices"},
+                status_code=400)
+        cfg["slides"] = [slides[i] for i in order]
+        cfg_path.write_text(yaml.dump(cfg, default_flow_style=False,
+                                      allow_unicode=True, sort_keys=False),
+                            encoding="utf-8")
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"error": f"reorder failed: {e}"}, status_code=500)
+    return JSONResponse({"ok": True, "note": "slides reordered; re-render to apply"})
+
+
+@app.get("/api/raw-config")
+def api_get_raw_config(dir: str) -> JSONResponse:
+    """Return the raw group_config.yaml text for direct editing in the UI."""
+    d = _safe_post_dir(dir)
+    if not d or not d.exists():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    cfg_path = d / "group_config.yaml"
+    if not cfg_path.exists():
+        return JSONResponse({"error": "not a grouped carousel"}, status_code=400)
+    return JSONResponse({"yaml": cfg_path.read_text(encoding="utf-8")})
+
+
+@app.post("/api/raw-config")
+async def api_save_raw_config(request: Request) -> JSONResponse:
+    """Overwrite group_config.yaml with pasted YAML. VALIDATES first: the text
+    must parse as a YAML mapping with a non-empty `slides` list, else it's
+    rejected (so a bad paste can't corrupt the file). Re-render to apply."""
+    import yaml
+    body = await request.json()
+    d = _safe_post_dir(body.get("dir", ""))
+    if not d or not d.exists():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    cfg_path = d / "group_config.yaml"
+    if not cfg_path.exists():
+        return JSONResponse({"error": "not a grouped carousel"}, status_code=400)
+    text = body.get("yaml", "")
+    try:
+        parsed = yaml.safe_load(text)
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"error": f"invalid YAML: {e}"}, status_code=400)
+    if not isinstance(parsed, dict):
+        return JSONResponse({"error": "YAML must be a mapping (key: value …)"}, status_code=400)
+    if not isinstance(parsed.get("slides"), list) or not parsed["slides"]:
+        return JSONResponse({"error": "config must have a non-empty 'slides:' list"}, status_code=400)
+    # write a timestamped backup alongside, then save (atomic via temp + replace)
+    try:
+        bak = cfg_path.with_suffix(".yaml.bak")
+        if not bak.exists():
+            bak.write_text(cfg_path.read_text(encoding="utf-8"), encoding="utf-8")
+        tmp = cfg_path.with_suffix(".yaml.tmp")
+        tmp.write_text(text, encoding="utf-8")
+        os.replace(str(tmp), str(cfg_path))
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"error": f"save failed: {e}"}, status_code=500)
+    return JSONResponse({"ok": True, "note": "config saved; re-render to apply"})
 
 
 @app.post("/api/delete-post")

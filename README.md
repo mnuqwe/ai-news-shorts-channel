@@ -122,6 +122,8 @@ Also needed: `brew install ffmpeg yt-dlp` (video downloads + rendering).
 
 The `claude` CLI must be available for AI drafting/ranking (uses your existing Claude Code subscription — $0 marginal). Or set `ANTHROPIC_API_KEY` for direct API access.
 
+> **Log in to Reddit in Safari.** Reddit video downloads use `yt-dlp --cookies-from-browser safari`, which reuses your **logged-in Reddit session from Safari**. So before running the pipeline, open [reddit.com](https://www.reddit.com) in **Safari** and sign in. Without a logged-in Safari session, gated or higher-quality Reddit videos may fail to download (the pipeline falls back to Firefox cookies, then to no-cookie/Playwright, but Safari is the expected path). Chrome is intentionally **not** used — decrypting its cookie store triggers a macOS "Chrome Safe Storage" Keychain prompt.
+
 ## Reference
 
 - [`docs/pipeline-guide.md`](docs/pipeline-guide.md) — all scripts, full walkthrough, YAML examples, troubleshooting
