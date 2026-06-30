@@ -586,10 +586,16 @@ def _member_slide_body(candidate: dict) -> str:
 
 
 def _write_group_config(*, title: str, members: list[dict], out_dir: Path,
-                        ratio: str | None, music: str = "") -> Path:
+                        ratio: str | None, music: str = "",
+                        category: str | None = None, hook: str = "") -> Path:
     """Write a make_grouped_carousel.py manifest for a themed roundup: a cover
     plus one slide per member. Members with neither downloaded media nor a
-    screenshot are dropped. Returns the manifest path."""
+    screenshot are dropped. Returns the manifest path.
+
+    `category` (cover kicker) and `hook` (cover subheading) round out the manifest
+    so it is schema-identical to run_batch's — the dashboard Produce tab reads
+    both. When `category` is None it is derived from the most common slide
+    category; `hook` defaults to the standing BinaryFeed cover line."""
     slides: list[dict] = []
     for m in members:
         media = _member_media(m)
@@ -605,8 +611,14 @@ def _write_group_config(*, title: str, members: list[dict], out_dir: Path,
             "fit": "auto",
         })
 
+    # Cover kicker: the most common non-empty slide category (a research-heavy
+    # roundup reads "RESEARCH"; mixed → "AI NEWS"), unless one was passed in.
+    cats = [s["category"] for s in slides if s.get("category")]
+    cover_category = category or (max(set(cats), key=cats.count) if cats else "AI NEWS")
+
     config: dict = {
         "title": title,
+        "category": cover_category,
         "ratio": ratio or "square",
         "output": str(out_dir),
         "music": music or "",
@@ -616,6 +628,8 @@ def _write_group_config(*, title: str, members: list[dict], out_dir: Path,
             "accent_color": "#E91E63",
         },
         "slides": slides,
+        # cover subheading — the dashboard's grouped editor reads this.
+        "hook": hook or "The stories everyone in AI is talking about.",
     }
     config_path = out_dir / "group_config.yaml"
     config_path.write_text(yaml.dump(config, default_flow_style=False),
@@ -754,13 +768,18 @@ def produce(item_or_candidate, template: Template, fmt: str,
 def produce_group(*, title: str, members: list[dict], out_dir: Path,
                   ratio: str | None, report: Report,
                   cancel_event: threading.Event | None = None,
-                  music: str = "") -> Path:
+                  music: str = "", category: str | None = None,
+                  hook: str = "") -> Path:
     """Render a themed roundup carousel (cover + one slide per member) by writing
     a make_grouped_carousel.py manifest and running it. Mirrors produce()'s
-    subprocess/stdout/cancel/error contract. Returns the output dir."""
+    subprocess/stdout/cancel/error contract. Returns the output dir.
+
+    `category`/`hook` are forwarded to the manifest so it is UI-editable (the
+    dashboard Produce tab reads the cover kicker + subheading)."""
     out_dir.mkdir(parents=True, exist_ok=True)
     config_path = _write_group_config(
         title=title, members=members, out_dir=out_dir, ratio=ratio, music=music,
+        category=category, hook=hook,
     )
     cmd = [PYTHON, str(SCRIPTS / "make_grouped_carousel.py"),
            "--config", str(config_path), "--output", str(out_dir)]

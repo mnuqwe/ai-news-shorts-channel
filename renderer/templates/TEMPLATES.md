@@ -42,7 +42,7 @@ fully supported. Keep every slide in one carousel on the **same** ratio.
 The gradient kicker label. Set it per slide (`slide.category` / `cover.category`) or let
 the pipeline pick it: `auto_draft.py` emits a `category` for each post (one of `AI NEWS`,
 `AI SERIES`, `RESEARCH`, `OPEN SOURCE`, `TOOLS`, `STARTUP`, `REDDIT DISCUSSION`,
-`PRODUCT LAUNCH`), which the engine / `run_batch.py` thread into the slide config.
+`PRODUCT LAUNCH`), which the engine / `run_pipeline.py` thread into the slide config.
 
 ### Page counter (`page_index` + `total_slides`)
 

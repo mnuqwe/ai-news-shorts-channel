@@ -1,35 +1,49 @@
 #!/usr/bin/env python3
-"""run_pipeline.py — the full daily pipeline, emitting STRUCTURED STAGE MARKERS
-so a UI (or any consumer) can track stage-by-stage progress.
+"""run_pipeline.py — THE single pipeline entry point, emitting STRUCTURED STAGE
+MARKERS so a UI (or any consumer) can track stage-by-stage progress.
 
-It runs the same engine as the Autopilot TUI / run_batch.py:
+This is the one orchestrator: the dashboard's Pipeline tab drives it, and the
+old grouped-carousel entry point (run_batch.py) is now a thin alias for
+`run_pipeline.py --formats grouped`. It runs the same engine as the Autopilot TUI:
 
-    Stage 1  DISCOVER   scrape subreddits + LLM niche-relevance rank
+    Stage 1a SCRAPE     scrape subreddits (+ optional RSS/X feed) → raw pool
+    Stage 1b RANK       LLM niche-relevance (or --theme) judge → ranked pool
     Stage 2  ENRICH     per top-N item: screenshot + media + AI draft
-    Stage 3  PRODUCE    per item: render a 9:16 video or 1:1 carousel
-    Stage 4  DONE        summary
+    Stage 3  PRODUCE    per format: 9:16 reel, single carousel, and/or one
+                        grouped roundup carousel
+    Stage 4  DONE       summary + batch manifest
+
+Output formats are chosen with --formats (any combination of reel,carousel,grouped):
+    reel     -> 9:16 narrated video per item     (diy-style template, always 9:16)
+    carousel -> single branded post per item     (carousel-static, honors --ratio)
+    grouped  -> ONE roundup carousel for the run  (cover + 1 slide/item; honors --ratio)
+                writes output/batch/<batch-id>/group_config.yaml — the UI-editable manifest
 
 Alongside normal human log lines, it prints machine-readable markers on their
 own line, prefixed with `@@STAGE ` followed by compact JSON, e.g.
 
-    @@STAGE {"stage":"discover","status":"start"}
-    @@STAGE {"stage":"discover","status":"done","count":15,"top":3}
+    @@STAGE {"stage":"scrape","status":"done","scraped":40,"deduped":39}
+    @@STAGE {"stage":"rank","status":"done","kept":12,"rejected":27}
     @@STAGE {"stage":"enrich","status":"item","i":1,"n":3,"title":"...","ok":true}
-    @@STAGE {"stage":"produce","status":"item","i":1,"n":3,"fmt":"carousel","out":"/abs/path","ok":true}
+    @@STAGE {"stage":"produce","status":"item","i":1,"n":3,"fmt":"grouped","out":"/abs/path","ok":true}
     @@STAGE {"stage":"done","status":"done","produced":3,"total":3}
 
 A stage's `status:"done"` is the signal that the next stage may begin; the UI
 turns the stage card green and advances. `status:"error"` carries `error`.
 
 Usage:
-    .venv/bin/python scripts/run_pipeline.py --top 3
-    .venv/bin/python scripts/run_pipeline.py --top 3 --subreddits r/LocalLLaMA,r/ClaudeAI
-    .venv/bin/python scripts/run_pipeline.py --top 3 --order carousel,video,carousel
+    .venv/bin/python scripts/run_pipeline.py --formats grouped --top 5
+    .venv/bin/python scripts/run_pipeline.py --formats reel,carousel --top 3
+    .venv/bin/python scripts/run_pipeline.py --formats grouped --theme "best new AI tools"
+    .venv/bin/python scripts/run_pipeline.py --formats grouped --rss --no-reddit
+    .venv/bin/python scripts/run_pipeline.py --from-discovery 2026-06-20/224720 --formats grouped
 """
 from __future__ import annotations
 
 import argparse
 import json
+import os
+import subprocess
 import sys
 import traceback
 from pathlib import Path
@@ -66,15 +80,61 @@ def _report(stage: str, message: str, pct=None) -> None:
     print(f"    [{stage}] {message}", flush=True)
 
 
-def _order(n: int, override: str | None) -> list[str]:
-    if override:
-        seq = [s.strip() for s in override.split(",") if s.strip()]
-        bad = [s for s in seq if s not in FORMAT_TEMPLATE]
-        if bad:
-            raise SystemExit(f"--order values must be one of {list(FORMAT_TEMPLATE)}")
-        return [seq[i % len(seq)] for i in range(n)]
-    cycle = ["carousel", "video"]
-    return [cycle[i % 2] for i in range(n)]
+def _generate_title(post_titles: list[str]) -> str:
+    """Ask Claude to write a short, punchy carousel cover headline based on
+    the posts being featured. Falls back to a generic title on failure.
+    (Ported verbatim from run_batch.py so the merged grouped path keeps the
+    same proven SEO-first heuristic.)"""
+    fallback = f"TOP {len(post_titles)} AI NEWS"
+    prompt = (
+        "Posts featured in an Instagram carousel:\n\n"
+        + "\n".join(f"- {t}" for t in post_titles)
+        + "\n\nWrite the carousel COVER headline. This is the single most important "
+        "line for Instagram search — Instagram indexes it, and people find the post "
+        "by typing keywords and brand/company names. So:\n"
+        "- LEAD WITH KEYWORDS people actually search: 'AI', plus the biggest named "
+        "entity in the posts above (a company, lab, product, or person) when one "
+        "stands out.\n"
+        "- Good shapes: 'AI BREAKTHROUGHS THIS WEEK', 'META, GOOGLE & OPENAI THIS "
+        "WEEK', 'THIS WEEK IN AI'.\n"
+        "- Do NOT write a poetic or abstract line (e.g. 'HUMANITY DECODES AND "
+        "BUILDS') — it has zero search value.\n"
+        "Reply with ONLY a 3-7 word ALL-CAPS headline, no quotes, no preamble, no "
+        "explanation, nothing but the headline itself on a single line."
+    )
+
+    def _clean(raw: str) -> str:
+        lines = [ln.strip().strip('"').strip("*").strip() for ln in raw.splitlines() if ln.strip()]
+        if not lines:
+            return ""
+        cand = lines[-1]
+        low = cand.lower()
+        bad = ("headline", "all-caps", "all caps", "i'll ", "i will ", "here", "theme")
+        if len(cand) > 70 or len(cand.split()) > 9 or any(b in low for b in bad):
+            return ""
+        return cand.upper()
+
+    try:
+        api_key = os.environ.get("ANTHROPIC_API_KEY")
+        if api_key:
+            import anthropic
+            client = anthropic.Anthropic(api_key=api_key)
+            resp = client.messages.create(
+                model="claude-sonnet-4-20250514",
+                max_tokens=50,
+                messages=[{"role": "user", "content": prompt}],
+            )
+            return _clean(resp.content[0].text) or fallback
+        else:
+            result = subprocess.run(
+                ["claude", "-p"], input=prompt,
+                capture_output=True, text=True, timeout=30,
+            )
+            if result.returncode == 0 and result.stdout.strip():
+                return _clean(result.stdout) or fallback
+    except Exception as e:
+        print(f"  [title] AI title generation failed: {e}", flush=True)
+    return fallback
 
 
 def main() -> int:
@@ -89,7 +149,34 @@ def main() -> int:
     ap.add_argument("--from-discovery", default=None, metavar="DATE/STAMP",
                     help="Resume from a saved Filter+Rank result (e.g. 2026-06-20/224720): "
                          "skips Scrape + Filter+Rank, reuses that ranked pool.")
+    ap.add_argument("--ratio", default="portrait",
+                    help="Aspect ratio for carousel + grouped outputs: "
+                         "portrait|4:5 (1080x1350, Instagram-recommended, default), "
+                         "square|1:1 (1080x1080), vertical|9:16 (1080x1920). "
+                         "Reels are always 9:16 regardless of this flag.")
+    # --- merged from run_batch.py: theme-filtered roundups, RSS, custom cover title ---
+    ap.add_argument("--theme", default=None,
+                    help="Work backward from an idea: rank the scraped pool by fit to "
+                         "THIS topic (e.g. \"top AI usages in game dev\") instead of the "
+                         "channel.yaml niche. Becomes the grouped cover title unless "
+                         "--title is given.")
+    ap.add_argument("--rss", action="store_true",
+                    help="Also include the latest X/Twitter + arXiv + HF items from "
+                         "data/raw/*.jsonl (run ./scripts/ingest.sh first to refresh it).")
+    ap.add_argument("--no-reddit", action="store_true",
+                    help="Skip the Reddit scrape (use with --rss for an X-only batch).")
+    ap.add_argument("--title", default=None,
+                    help="Grouped cover headline override (default: theme, else an "
+                         "AI-generated SEO headline).")
+    ap.add_argument("--output", type=Path, default=None,
+                    help="Output dir for the grouped roundup (default: "
+                         "output/batch/<batch_id>). Per-item reel/carousel outputs are "
+                         "unaffected.")
+    ap.add_argument("-v", "--verbose", action="store_true",
+                    help="Accepted for backward compat; currently unused.")
     args = ap.parse_args()
+    ratio = (args.ratio or "portrait").strip() or "portrait"
+    theme = (args.theme or "").strip() or None
     formats = [f.strip() for f in args.formats.split(",") if f.strip()]
     bad = [f for f in formats if f not in VALID_FORMATS]
     if bad:
@@ -97,8 +184,9 @@ def main() -> int:
     if not formats:
         formats = ["carousel"]
 
-    subs = ([s.strip() for s in args.subreddits.split(",") if s.strip()]
-            if args.subreddits else DEFAULT_SUBREDDITS)
+    subs = [] if args.no_reddit else (
+        [s.strip() for s in args.subreddits.split(",") if s.strip()]
+        if args.subreddits else DEFAULT_SUBREDDITS)
 
     templates = load_templates(Path(engine.TEMPLATES_DIR))
     by_name = {t.name: t for t in templates}
@@ -133,11 +221,25 @@ def main() -> int:
             return 1
     else:
         # ---------- Stage 1a: SCRAPE (raw pool, before filter/rank) ----------
-        marker(stage="scrape", status="start", subreddits=subs)
-        log(f"Scraping: {', '.join(subs)}")
+        src_desc = []
+        if subs:
+            src_desc.append(f"{len(subs)} subreddits")
+        if args.rss:
+            src_desc.append("X/arXiv/HF feed (data/raw)")
+        marker(stage="scrape", status="start", subreddits=subs, rss=bool(args.rss))
+        log(f"Scraping: {', '.join(src_desc) or 'no sources'}")
         try:
-            raw = _sources.read_reddit([s.replace("r/", "") for s in subs], _report)
+            raw = []
+            if subs:
+                raw.extend(_sources.read_reddit([s.replace("r/", "") for s in subs], _report))
+            if args.rss:
+                raw.extend(_sources.read_rss(_report))
             scraped = _sources._merge_dedup_sort(raw)
+            # Cap before the judge — the RSS archive can hold thousands of rows
+            # (mirrors sources.discover()).
+            if len(scraped) > _sources.RELEVANCE_JUDGE_CAP:
+                log(f"Capping {len(scraped)} → {_sources.RELEVANCE_JUDGE_CAP} by engagement.")
+                scraped = scraped[: _sources.RELEVANCE_JUDGE_CAP]
         except Exception as e:  # noqa: BLE001
             traceback.print_exc()
             marker(stage="scrape", status="error", error=str(e))
@@ -150,15 +252,18 @@ def main() -> int:
         log(f"Scraped {len(raw)} → {len(scraped)} after dedup.")
 
         # ---------- Stage 1b: FILTER + RANK ----------
-        marker(stage="rank", status="start", n=len(scraped))
+        # A theme makes the relevance judge the dominant filter (work-backward-
+        # from-an-idea), so it runs even when channel.yaml relevance_filter is off.
+        marker(stage="rank", status="start", n=len(scraped), theme=theme)
         try:
-            if _relevance.relevance_enabled():
+            if theme or _relevance.relevance_enabled():
                 stop = threading.Event()
+                hb_msg = f"judging theme “{theme}”…" if theme else "judging relevance…"
                 hb = threading.Thread(target=_sources._heartbeat,
-                                      args=(_report, stop, "judging relevance…"), daemon=True)
+                                      args=(_report, stop, hb_msg), daemon=True)
                 hb.start()
                 try:
-                    verdicts = _relevance.judge_relevance(scraped, _report)
+                    verdicts = _relevance.judge_relevance(scraped, _report, theme=theme)
                 finally:
                     stop.set(); hb.join(timeout=5)
                 pool = _sources._apply_relevance(list(scraped), verdicts)
@@ -205,7 +310,7 @@ def main() -> int:
         title = (cand.get("title") or "")[:80]
         log(f"[enrich {idx}/{len(chosen)}] {title}")
         try:
-            cand["ratio"] = "square"
+            cand["ratio"] = ratio
             engine.enrich(cand, "carousel", _report)
             ok = bool(cand.get("media_path")) or bool(cand.get("screenshot"))
             enrich_items.append({
@@ -248,7 +353,7 @@ def main() -> int:
             log(f"[produce {done_n}/{units}] [{fmt}] {title}")
             try:
                 if fmt == "carousel":
-                    cand["ratio"] = "square"
+                    cand["ratio"] = ratio
                 out_dir = engine.produce(cand, tmpl, engine_fmt, _report)
                 out_file = None
                 for name in ("final.mp4", "cover.mp4", "cover.png"):
@@ -266,20 +371,28 @@ def main() -> int:
 
     if "grouped" in formats:
         done_n += 1
-        out_dir = _REPO / "output" / "batch" / batch_id
-        log(f"[produce {done_n}/{units}] [grouped] roundup carousel")
+        out_dir = (args.output.resolve() if args.output
+                   else _REPO / "output" / "batch" / batch_id)
+        # Cover headline precedence: --title > --theme (uppercased) > AI-generated.
+        if args.title:
+            group_title = args.title
+        elif theme:
+            group_title = theme.upper()
+        else:
+            group_title = _generate_title([(e.get("title") or "")[:80] for e in enriched])
+        log(f"[produce {done_n}/{units}] [grouped] roundup carousel — “{group_title}”")
         try:
-            engine.produce_group(title="Top AI News", members=list(enriched),
-                                 out_dir=out_dir, ratio="square", report=_report)
+            engine.produce_group(title=group_title, members=list(enriched),
+                                 out_dir=out_dir, ratio=ratio, report=_report)
             produced.append(str(out_dir))
-            produced_dirs.append({"dir": str(out_dir), "title": "Roundup carousel",
+            produced_dirs.append({"dir": str(out_dir), "title": group_title,
                                   "fmt": "grouped"})
             marker(stage="produce", status="item", i=done_n, n=units, fmt="grouped",
-                   title="Roundup carousel", out=str(out_dir), ok=True)
+                   title=group_title, out=str(out_dir), ok=True)
         except Exception as e:  # noqa: BLE001
             traceback.print_exc()
             marker(stage="produce", status="item", i=done_n, n=units, fmt="grouped",
-                   title="Roundup carousel", ok=False, error=str(e))
+                   title=group_title, ok=False, error=str(e))
 
     marker(stage="produce", status="done", produced=len(produced), n=units, batch=batch_id)
 

@@ -278,7 +278,9 @@ async function loadTextEditor(p){
     return `<div class="sc-media">${prev}${replace}</div>`;
   };
 
-  // cover card (slide 1): cover image left, cover title + subheading right
+  // cover card (slide 1): cover image left, cover title + subheading right.
+  // The ✨ button asks Claude to (re)write the title + subheading from the
+  // slide content, steered by the optional "how should it sound?" idea box.
   let html = card(`
     <div class="alabel" style="margin:0 0 6px;">🖼 Cover</div>
     <div class="sc-grid">
@@ -290,6 +292,16 @@ async function loadTextEditor(p){
         <div class="alabel" style="margin:8px 0 4px;">Cover subheading</div>
         <input id="txt-hook" value="${esc(data.hook||'')}" placeholder="Subheading (line under the title)"
           style="width:100%; background:var(--panel2); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:6px; font-size:12px;">
+        <div style="margin-top:10px; padding-top:9px; border-top:1px dashed var(--line);">
+          <div class="alabel" style="margin:0 0 4px;">✨ Generate with AI — optional: how should it sound?</div>
+          <div style="display:flex; gap:6px; align-items:stretch;">
+            <input id="cover-idea" placeholder="e.g. punchy &amp; bold, lead with the company names, curious tone…"
+              onkeydown="if(event.key==='Enter'){event.preventDefault();genCover('${reldir}');}"
+              style="flex:1; background:var(--bg); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:6px; font-size:11px;">
+            <button class="upbtn" id="coverGen" onclick="genCover('${reldir}')" style="white-space:nowrap;">✨ Generate</button>
+          </div>
+          <span id="coverStatus" style="font-size:11px; color:var(--dim);"></span>
+        </div>
       </div>
     </div>
   `);
@@ -447,6 +459,26 @@ async function saveSlideText(reldir){
     if(s) s.textContent="✓ saved — re-rendering…";
     reRender();   // re-render picks up the edited group_config.yaml
   }catch(e){ if(s) s.textContent="✗ "+e; if(btn) btn.disabled=false; }
+}
+
+// Ask Claude to (re)write the cover title + subheading from the slides. The
+// idea box is optional steering. Fills the fields (does NOT save) so the user
+// can tweak, then Save & re-render.
+async function genCover(reldir){
+  const btn=document.getElementById("coverGen"); const s=document.getElementById("coverStatus");
+  const idea=(document.getElementById("cover-idea")||{}).value||"";
+  if(btn){ btn.disabled=true; btn.textContent="generating…"; }
+  if(s){ s.style.color="var(--dim)"; s.textContent="asking Claude for a cover…"; }
+  try{
+    const r=await (await fetch("/api/generate-cover",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({dir:reldir, guidance:idea})})).json();
+    if(r.ok){
+      if(r.title) document.getElementById("txt-cover").value=r.title;
+      if(r.hook)  document.getElementById("txt-hook").value=r.hook;
+      if(s){ s.style.color="var(--accent)"; s.textContent="✓ filled in — review, then Save & re-render"; }
+    } else { if(s){ s.style.color="#e5534b"; s.textContent="✗ "+(r.error||"failed"); } }
+  }catch(e){ if(s){ s.style.color="#e5534b"; s.textContent="✗ "+e; } }
+  if(btn){ btn.disabled=false; btn.textContent="✨ Generate"; }
 }
 
 // Instagram caption panel — shows caption.md, with copy + (re)generate.

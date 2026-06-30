@@ -4,7 +4,8 @@
 
 | I want to… | Run | Notes |
 |---|---|---|
-| **Discover + produce a grouped carousel hands-free** | `scripts/run_batch.py` | Headless. Scrapes subs, ranks, enriches, renders one multi-slide carousel. |
+| **Discover + produce hands-free** (reel / carousel / grouped roundup) | `scripts/run_pipeline.py --formats …` | The single entry point. Headless, emits `@@STAGE` markers, powers the dashboard. Scrapes subs (+RSS), ranks (niche or `--theme`), enriches, renders the chosen formats. |
+| ↳ just the grouped roundup carousel | `scripts/run_pipeline.py --formats grouped` | (`scripts/run_batch.py` is a thin alias for this.) |
 | **Same, but interactively** (review candidates, group, pick template per item) | `scripts/autopilot.py` | The TUI. Best when you want to curate before producing. |
 | **Inspect the ranked candidate pool only** (no rendering) | `scripts/run_discovery.py` | Prints the niche-filtered, ranked list + which posts need manual media download. |
 | **Produce carousels from specific Reddit URLs** | `scripts/build_carousels.py` | Enrich + render `carousel-static` for each URL you pass. |
@@ -35,15 +36,27 @@ Output:
 
 ### Step 2: Produce
 
-**Option A — Grouped carousel (one command, no TTS):**
+**Option A — Unified pipeline (one command; pick your formats):**
 
 ```bash
-.venv/bin/python scripts/run_batch.py --top 5
-.venv/bin/python scripts/run_batch.py --top 5 --title "CUSTOM TITLE"
-.venv/bin/python scripts/run_batch.py --top 3 --subreddits r/LocalLLaMA,r/singularity
+# Grouped roundup carousel (cover + N slides, no TTS)
+.venv/bin/python scripts/run_pipeline.py --formats grouped --top 5
+.venv/bin/python scripts/run_pipeline.py --formats grouped --top 5 --title "CUSTOM TITLE"
+.venv/bin/python scripts/run_pipeline.py --formats grouped --top 3 --subreddits r/LocalLLaMA,r/singularity
+
+# Work backward from an idea (rank by fit to a theme, which also becomes the cover title)
+.venv/bin/python scripts/run_pipeline.py --formats grouped --theme "best new AI tools"
+
+# Other formats — single carousels, 9:16 reels, or several at once
+.venv/bin/python scripts/run_pipeline.py --formats carousel --top 3
+.venv/bin/python scripts/run_pipeline.py --formats reel,carousel,grouped --top 3
 ```
 
-Discovers → enriches (screenshot + media download + AI draft) → AI-generates cover title → renders one grouped carousel (cover + N slides). Output in `output/batch/<date>/`.
+Discovers → enriches (screenshot + media download + AI draft) → produces the chosen
+formats. `grouped` AI-generates the cover title (unless `--title`/`--theme` given) and
+writes `output/batch/<batch-id>/group_config.yaml`; `reel`/`carousel` write one output
+per item under `output/autopilot/<id>/`. `scripts/run_batch.py` is a thin alias for
+`run_pipeline.py --formats grouped`.
 
 **Option B — Interactive TUI:**
 
@@ -74,10 +87,12 @@ Or from YAML:
 .venv/bin/python scripts/make_grouped_carousel.py --config roundup.yaml
 ```
 
-Example manifest:
+Example manifest (the schema `run_pipeline.py --formats grouped` writes and the dashboard edits):
 ```yaml
 title: "TOP 5 AI NEWS THIS WEEK"
-ratio: square
+category: "AI NEWS"                  # cover gradient kicker (defaults to most common slide category)
+hook: "The stories everyone in AI is talking about."   # cover subheading
+ratio: portrait
 output: output/weekly-roundup
 music: ""
 brand:
@@ -113,21 +128,26 @@ Auto-drafts → TTS (Kokoro) → captions (faster-whisper) → HyperFrames rende
 
 ### Step 3: Find your output
 
-- **Batch:** `output/batch/<date>/` (cover.png + slide_N.png/mp4 + group_config.yaml)
-- **TUI:** `output/autopilot/<post-id>/`
+- **Grouped (`--formats grouped`):** `output/batch/<batch-id>/` (cover.png + slide_N.png/mp4 + group_config.yaml)
+- **Per-item (`--formats reel,carousel`) + TUI:** `output/autopilot/<post-id>/`
 - **Grouped carousel:** `output/grouped-carousel/` (or `--output`)
 - **Single make_video:** `output/<template-name>/` (or `output_dir` in YAML)
 
 ## Pipeline stages under the hood
 
 ```
-discover()          Playwright scrapes each subreddit → LLM niche-relevance judge → ranked pool
+discover()          Playwright scrapes each subreddit (+RSS) → LLM niche/theme judge → ranked pool
     ↓
 enrich(candidate)   Fetch full post page → screenshot → download media → scrape comments
                     → fetch linked article → Claude AI draft (headline, body, CTA)
     ↓
-produce()           Write config YAML → run orchestrator subprocess → render → output
+produce()           reel/carousel: write config YAML → orchestrator subprocess → render → output
+produce_group()     grouped: write group_config.yaml → make_grouped_carousel.py → roundup
 ```
+
+A `--theme` makes the relevance judge rank by fit to that one-off topic (and forces the
+judge on even when `channel.yaml` has `relevance_filter: false`). `--from-discovery <id>`
+skips scrape+rank and resumes from a saved ranked pool.
 
 ## Niche-relevance filtering
 

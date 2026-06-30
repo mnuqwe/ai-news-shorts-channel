@@ -119,6 +119,93 @@ def generate_caption(title: str, slides: list[dict]) -> str:
     return _fallback(title, slides)
 
 
+def _build_cover_prompt(slides: list[dict], guidance: str | None = None) -> str:
+    """Prompt Claude for a carousel COVER title + subheading from the slides.
+    `guidance` is optional free-text from the user describing the tone/angle
+    they want (e.g. 'punchy and bold', 'lead with the company names')."""
+    lines = [
+        "You are writing the COVER of an Instagram carousel for BinaryFeed — a "
+        "channel posting share-worthy AI & tech news for a smart but "
+        "NON-TECHNICAL audience.",
+        "",
+        "The carousel contains these story slides:",
+    ]
+    for i, s in enumerate(slides, 1):
+        body = s.get("body")
+        if isinstance(body, list):
+            body = " ".join(body)
+        lines.append(f"{i}. {s.get('title','')} — {body or ''}".strip())
+    lines += [
+        "",
+        "Write the cover's TITLE and SUBHEADING. The TITLE is the single most "
+        "important line for Instagram search — Instagram indexes it and people "
+        "find the post by typing keywords + brand/company names. So:",
+        "- TITLE: 3-7 words, ALL CAPS. LEAD WITH KEYWORDS people search ('AI', "
+        "  plus the biggest named entity — a company, lab, product, or person — "
+        "  when one stands out). Good shapes: 'AI BREAKTHROUGHS THIS WEEK', "
+        "  'META, GOOGLE & OPENAI THIS WEEK', 'THIS WEEK IN AI'. Do NOT write a "
+        "  poetic/abstract line ('HUMANITY DECODES AND BUILDS') — zero search value.",
+        "- SUBHEADING: one short sentence (<=12 words) naming the concrete stories "
+        "  inside, sentence case. e.g. 'Meta brain typing, the open-source debate, "
+        "  and atom-scale science.'",
+    ]
+    if guidance and guidance.strip():
+        lines += [
+            "",
+            "IMPORTANT — the user wants the cover to follow this direction "
+            "(honor it while keeping the SEO rules above):",
+            f"  \"{guidance.strip()}\"",
+        ]
+    lines += [
+        "",
+        "Reply with EXACTLY two lines and nothing else:",
+        "TITLE: <the all-caps title>",
+        "SUBHEADING: <the subheading sentence>",
+    ]
+    return "\n".join(lines)
+
+
+def _parse_cover(raw: str) -> dict:
+    """Pull TITLE/SUBHEADING out of the model reply; tolerant of stray lines."""
+    title, subtitle = "", ""
+    for ln in raw.splitlines():
+        s = ln.strip().strip("*").strip()
+        low = s.lower()
+        if low.startswith("title:"):
+            title = s.split(":", 1)[1].strip().strip('"').strip()
+        elif low.startswith("subheading:") or low.startswith("subtitle:"):
+            subtitle = s.split(":", 1)[1].strip().strip('"').strip()
+    return {"title": title.upper() if title else "", "subtitle": subtitle}
+
+
+def generate_cover(slides: list[dict], guidance: str | None = None) -> dict:
+    """Return {'title': ..., 'subtitle': ...} for the carousel cover, generated
+    from the slide content and optional user guidance. Returns empty strings on
+    failure so the caller can keep whatever it already had."""
+    prompt = _build_cover_prompt(slides, guidance)
+    try:
+        api_key = os.environ.get("ANTHROPIC_API_KEY")
+        if api_key:
+            import anthropic
+            client = anthropic.Anthropic(api_key=api_key)
+            resp = client.messages.create(
+                model="claude-sonnet-4-5",
+                max_tokens=120,
+                messages=[{"role": "user", "content": prompt}],
+            )
+            text = "".join(b.text for b in resp.content
+                           if getattr(b, "type", "") == "text").strip()
+            return _parse_cover(text)
+        result = subprocess.run(
+            ["claude", "-p", prompt], capture_output=True, text=True, timeout=60,
+        )
+        if result.returncode == 0 and result.stdout.strip():
+            return _parse_cover(result.stdout)
+    except Exception:  # noqa: BLE001 — never kill the caller
+        pass
+    return {"title": "", "subtitle": ""}
+
+
 def write_caption_md(out_dir: Path, title: str, slides: list[dict]) -> Path:
     """Generate the caption and write it to out_dir/caption.md. Returns the path."""
     caption = generate_caption(title, slides)

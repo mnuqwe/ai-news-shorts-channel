@@ -5,27 +5,33 @@ Scrapes Reddit, ranks posts by niche-relevance, and renders branded Instagram ca
 ## Run it
 
 ```bash
-.venv/bin/python scripts/run_batch.py --top 5
+.venv/bin/python scripts/run_pipeline.py --formats grouped --top 5
 ```
 
-That's it. Scrapes Reddit → ranks by relevance → enriches each post (screenshot + downloads videos/images + AI-drafts headline/body) → renders a branded multi-slide carousel (cover + one slide per post). Output lands in `output/batch/<date>/`.
+That's it. Scrapes Reddit → ranks by relevance → enriches each post (screenshot + downloads videos/images + AI-drafts headline/body) → renders the output formats you ask for. For `grouped` it builds one branded multi-slide carousel (cover + one slide per post) in `output/batch/<batch-id>/`.
 
 Options:
 ```bash
---top N              # how many posts (default 5)
---title "..."        # force a cover headline (default: AI-generated from posts)
+--formats LIST       # comma-separated: reel (9:16 video) | carousel (single post) | grouped (one roundup)
+--top N              # how many posts (default 3)
+--title "..."        # force the grouped cover headline (default: theme, else AI-generated)
+--theme "..."        # work backward from an idea — rank the pool by fit to THIS topic
 --subreddits r/X,r/Y # override which subs to scrape
 --rss                # ALSO pull the X/Twitter + arXiv + HF feed (see below)
 --no-reddit          # skip Reddit (use with --rss for an X-only batch)
---ratio square       # square | portrait | vertical
+--ratio portrait     # portrait (4:5, recommended) | square (1:1) | vertical (9:16); reels are always 9:16
+--from-discovery ID  # resume a saved Filter+Rank result (skip scrape+rank), e.g. 2026-06-20/224720
+--output DIR         # grouped roundup output dir (default output/batch/<batch-id>)
 ```
+
+`run_pipeline.py` is the **single entry point**. It emits stage-by-stage progress markers and is what the dashboard's Pipeline tab drives — every option above is selectable in the UI. `scripts/run_batch.py` still works as a thin alias for `run_pipeline.py --formats grouped` (kept for cron / muscle-memory).
 
 For the interactive version (browse/curate/group before producing): `.venv/bin/python scripts/autopilot.py`
 
 ### Include Twitter/X (and arXiv / Hugging Face)
 
 X handles, arXiv, and HF are catalogued in [`sources.yaml`](sources.yaml) and pulled
-via a local **RSSHub** instance into `data/raw/<date>.jsonl`. `run_batch.py` reads that
+via a local **RSSHub** instance into `data/raw/<date>.jsonl`. `run_pipeline.py` reads that
 feed with `--rss`; each tweet's page is screenshotted and framed as a carousel slide.
 
 ```bash
@@ -35,34 +41,37 @@ cd infra && docker compose up -d && cd ..
 # 2. Refresh the feed (pulls X / arXiv / HF → data/raw/<today>.jsonl)
 ./scripts/ingest.sh --tier=all
 
-# 3. Run the batch including X
-.venv/bin/python scripts/run_batch.py --top 5 --rss          # Reddit + X
-.venv/bin/python scripts/run_batch.py --top 5 --rss --no-reddit   # X-only
+# 3. Run including X
+.venv/bin/python scripts/run_pipeline.py --formats grouped --top 5 --rss               # Reddit + X
+.venv/bin/python scripts/run_pipeline.py --formats grouped --top 5 --rss --no-reddit   # X-only
 ```
 
 Edit which X accounts are followed in [`sources.yaml`](sources.yaml) (the `source: x`
-rows). Without `--rss`, the batch is Reddit-only as before.
+rows). Without `--rss`, the run is Reddit-only as before.
 
 ### What runs end-to-end
 
-**`scripts/run_batch.py`** is the single orchestrator — it drives the whole pipeline and calls into these modules in order:
+**`scripts/run_pipeline.py`** is the single orchestrator — it drives the whole pipeline and calls into these modules in order:
 
 ```
-scripts/run_batch.py                      ← the one file that runs everything
-  │
-  ├─ scripts/pipeline/sources.py  discover()   scrape subreddits + LLM niche-rank
+scripts/run_pipeline.py                   ← the one file that runs everything
+  │                                          (emits @@STAGE markers; powers the dashboard)
+  ├─ scripts/pipeline/sources.py  discover()   scrape subreddits (+RSS) + LLM niche/theme rank
   ├─ scripts/pipeline/engine.py   enrich()      screenshot + download media, then…
   │     └─ scripts/auto_draft.py  draft_from_topic()   AI headline / body / category
-  ├─ (writes output/batch/<date>/group_config.yaml)
-  └─ scripts/make_grouped_carousel.py --config <that yaml>   render the carousel
-        └─ scripts/make_carousel.py  →  HyperFrames (renderer/templates/carousel-*)
+  └─ scripts/pipeline/engine.py   produce() / produce_group()
+        ├─ reel     → make_video.py        (9:16 narrated video, TTS)
+        ├─ carousel → make_carousel.py     (single branded post)
+        └─ grouped  → writes output/batch/<batch-id>/group_config.yaml,
+                      then make_grouped_carousel.py renders it
+              └─ HyperFrames (renderer/templates/carousel-*)
 ```
 
-So: edit **`run_batch.py`** to change the flow; edit the **`renderer/templates/carousel-*`** files to change how slides look.
+So: edit **`run_pipeline.py`** to change the flow; edit the **`renderer/templates/carousel-*`** files to change how slides look.
 
 ## Edit the carousel before (or after) rendering
 
-`run_batch.py` writes the AI-generated manifest to `output/batch/<date>/group_config.yaml`
+A `grouped` run writes the AI-generated manifest to `output/batch/<batch-id>/group_config.yaml`
 and renders it in the same run. To tweak the headlines, body text, categories, slide
 order, or which clips are used, **edit that `group_config.yaml`** and re-render just the
 carousel (no re-scraping, no AI calls). This is also the file the dashboard's grouped
@@ -70,15 +79,15 @@ editor reads, so you can do the same edits from the Produce tab UI:
 
 ```bash
 # 1. Generate the manifest + first render
-.venv/bin/python scripts/run_batch.py --top 5
+.venv/bin/python scripts/run_pipeline.py --formats grouped --top 5
 
 # 2. Edit the manifest — fix a headline, reword body, change a category,
 #    reorder slides, drop one, swap a media file, change the cover title…
-$EDITOR output/batch/2026-06-20/group_config.yaml
+$EDITOR output/batch/2026-06-20-201340/group_config.yaml
 
 # 3. Re-render from your edited manifest (fast — just compositing)
 .venv/bin/python scripts/make_grouped_carousel.py \
-    --config output/batch/2026-06-20/group_config.yaml
+    --config output/batch/2026-06-20-201340/group_config.yaml
 ```
 
 The manifest looks like this — every field is editable:
@@ -86,8 +95,9 @@ The manifest looks like this — every field is editable:
 ```yaml
 title: "BIG MOVES IN AI THIS WEEK"   # cover headline
 category: "AI NEWS"                  # cover gradient label
+hook: "The stories everyone in AI is talking about."   # cover subheading
 ratio: portrait                      # portrait (4:5) | square | vertical
-output: output/batch/2026-06-20
+output: output/batch/2026-06-20-201340
 brand:
   name: BinaryFeed
 slides:                              # one per post — reorder / delete / add freely
@@ -100,8 +110,8 @@ slides:                              # one per post — reorder / delete / add f
     fit: auto                        # auto | contain | crop | blur (how media fills the card)
 ```
 
-Slide 1 is always the cover (built from `title` + `category`); `slides:` become pages
-2..N. Keep every slide on the same `ratio`.
+Slide 1 is always the cover (built from `title` + `category` + `hook`); `slides:` become
+pages 2..N. Keep every slide on the same `ratio`.
 
 See [`docs/pipeline-guide.md`](docs/pipeline-guide.md) for all scripts, the full walkthrough, YAML examples, and troubleshooting.
 

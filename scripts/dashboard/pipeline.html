@@ -101,18 +101,28 @@
 </header>
 
 <div class="main">
-  <div class="engsel" id="engsel"></div>
-  <div class="themebox box" id="themebox" style="display:none; padding:12px 14px;">
-    <label class="cb" style="display:block; margin-bottom:6px;">🎯 Theme <span style="color:var(--dim); font-weight:400;">(optional — work backward from an idea)</span></label>
+  <div class="themebox box" id="themebox" style="padding:12px 14px;">
+    <label class="cb" style="display:block; margin-bottom:6px;">🎯 Theme <span style="color:var(--dim); font-weight:400;">(optional — work backward from an idea; applies to the grouped roundup)</span></label>
     <input id="themeInput" type="text" placeholder='e.g. "top AI usages in game dev", "best new AI tools"'
       style="width:100%; background:var(--panel2); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:7px 9px; font-size:13px;">
-    <span class="hint" style="color:var(--dim); display:block; margin:6px 2px 0;">↳ ranks the scraped pool by fit to THIS topic instead of the channel niche, and uses it as the cover title.
+    <span class="hint" style="color:var(--dim); display:block; margin:6px 2px 0;">↳ ranks the scraped pool by fit to THIS topic instead of the channel niche, and uses it as the grouped cover title.
       Results are bounded by what's been posted recently — widen subreddits / enable RSS for evergreen themes.</span>
   </div>
-  <div class="rssbox box" id="rssbox" style="display:none;">
+  <div class="rssbox box" id="rssbox" style="padding:12px 14px;">
     <label class="cb"><input type="checkbox" id="rssToggle"> Also include X/Twitter + arXiv + HF feed</label>
     <span class="hint" style="color:var(--dim)">↳ pulls the latest items from <code>data/raw/*.jsonl</code>.
       Run <code>./scripts/ingest.sh</code> first to refresh it (X/Twitter needs the RSSHub container running).</span>
+  </div>
+  <div class="ratiobox box" id="ratiobox" style="padding:12px 14px;">
+    <label class="cb" style="display:block; margin-bottom:6px;">📐 Aspect ratio
+      <span style="color:var(--dim); font-weight:400;">(carousel + grouped posts — reels are always 9:16)</span></label>
+    <select id="ratioInput" onchange="updateRatioHint()"
+      style="background:var(--panel2); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:6px 9px; font-size:13px; min-width:240px;">
+      <option value="portrait">Portrait 4:5 — 1080×1350 (recommended)</option>
+      <option value="square">Square 1:1 — 1080×1080</option>
+      <option value="vertical">Vertical 9:16 — 1080×1920 (full screen)</option>
+    </select>
+    <span class="hint" id="ratioHint" style="color:var(--dim); display:block; margin:6px 2px 0;"></span>
   </div>
   <div class="controls" id="controls"></div>
   <div class="resume box" id="resumebox"></div>
@@ -132,7 +142,7 @@
 </div>
 
 <script>
-let PIPE=null, curES=null, RUN_OUTS=[], CUR_BATCH=null, ENGINE="run_pipeline";
+let PIPE=null, curES=null, RUN_OUTS=[], CUR_BATCH=null;
 
 // where each completed stage links to (for the click-through). {batch} filled at runtime.
 const STAGE_LINK={ scrape:"/scrape", rank:"/discovery",
@@ -161,26 +171,19 @@ async function load(){
        <div class="st-status" id="status-${s.key}">waiting</div>
      </div>`).join("");
   document.getElementById("branchtag").textContent = PIPE.command.cwd.split("/").pop();
-  renderEngineSel();
+  updateRatioHint();
   await loadResumeOptions();
 }
 
-// engine toggle: run_pipeline (staged, multi-format) vs run_batch (grouped carousel)
-function renderEngineSel(){
-  document.getElementById("engsel").innerHTML =
-    `<span class="lab">Engine:</span>
-     <button id="eng-run_pipeline" class="active" onclick="setEngine('run_pipeline')">run_pipeline · staged + multi-format</button>
-     <button id="eng-run_batch" onclick="setEngine('run_batch')">run_batch · one grouped carousel (README)</button>`;
-}
-function setEngine(e){
-  ENGINE=e;
-  document.getElementById("eng-run_pipeline").classList.toggle("active", e==="run_pipeline");
-  document.getElementById("eng-run_batch").classList.toggle("active", e==="run_batch");
-  // run_batch ignores formats/resume; gray them out
-  document.getElementById("resumebox").style.opacity = e==="run_batch" ? .4 : 1;
-  // the --rss source toggle + --theme box only apply to run_batch
-  document.getElementById("rssbox").style.display = e==="run_batch" ? "block" : "none";
-  document.getElementById("themebox").style.display = e==="run_batch" ? "block" : "none";
+// platform/format guidance for the selected aspect ratio
+const RATIO_HINTS = {
+  portrait: "Best for Instagram feed carousels & single posts — Instagram's recommended size. Tallest in-feed footprint = more attention. Keep titles/logo centered (the profile grid crops to 3:4).",
+  square: "Classic carousel look; safe on every platform and never cropped in the profile grid. Takes less vertical space in-feed than portrait, so slightly less reach.",
+  vertical: "Full-screen 9:16 — made for Reels & Stories, not feed carousels. Use this only if you're posting the slides as a Story/Reel; feed carousels will letterbox it.",
+};
+function updateRatioHint(){
+  const sel=document.getElementById("ratioInput"); const h=document.getElementById("ratioHint");
+  if(sel && h) h.textContent = RATIO_HINTS[sel.value] || "";
 }
 
 // resume picker: choose a saved Filter+Rank result to skip scrape+rank
@@ -220,9 +223,9 @@ async function runPipeline(){
   document.querySelectorAll("[data-cb]").forEach(cb=>{
     if(cb.checked){ params[cb.dataset.cb]=(params[cb.dataset.cb]?params[cb.dataset.cb]+",":"")+cb.value; }
   });
-  if(ENGINE==="run_pipeline" && params.formats===undefined){ alert("Pick at least one output format."); return; }
+  if(params.formats===undefined){ alert("Pick at least one output format."); return; }
   const resumeSel=document.getElementById("resumeSel");
-  const fromDisc = (ENGINE==="run_pipeline" && resumeSel) ? resumeSel.value : "";
+  const fromDisc = resumeSel ? resumeSel.value : "";
   const go=document.getElementById("go"); go.disabled=true; go.textContent="running…";
   resetStages(); RUN_OUTS=[]; renderOuts();
   const logs=document.getElementById("logs"); logs.innerHTML="";
@@ -230,11 +233,13 @@ async function runPipeline(){
   document.getElementById("subrows").innerHTML="";
 
   const rssToggle=document.getElementById("rssToggle");
-  const rss = (ENGINE==="run_batch" && rssToggle && rssToggle.checked) || undefined;
+  const rss = (rssToggle && rssToggle.checked) || undefined;
   const themeInput=document.getElementById("themeInput");
-  const theme = (ENGINE==="run_batch" && themeInput && themeInput.value.trim()) || undefined;
+  const theme = (themeInput && themeInput.value.trim()) || undefined;
+  const ratioInput=document.getElementById("ratioInput");
+  const ratio = (ratioInput && ratioInput.value) || undefined;
   const j = await (await fetch("/api/pipeline/run",{method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({params, engine:ENGINE, from_discovery: fromDisc||undefined, rss, theme})})).json();
+    body:JSON.stringify({params, from_discovery: fromDisc||undefined, rss, theme, ratio})})).json();
   localStorage.setItem(LS_KEY, j.run_id);   // remember so a returning tab can rejoin
   addLog("$ "+j.cmd,"logmeta");
   attachStream(j.run_id, 0, 0);

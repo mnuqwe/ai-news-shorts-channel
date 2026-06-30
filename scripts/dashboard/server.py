@@ -169,6 +169,8 @@ PIPELINE = {
                  {"value": "carousel", "label": "Single carousel (post)"},
                  {"value": "grouped", "label": "Grouped roundup carousel"},
              ], "default": ["carousel"]},
+            {"name": "title", "label": "Cover title (grouped, optional)", "type": "text",
+             "default": ""},
         ],
     },
     "stages": [
@@ -386,13 +388,13 @@ def api_pipeline() -> JSONResponse:
 
 @app.post("/api/pipeline/run")
 async def api_pipeline_run(request: Request) -> JSONResponse:
-    """Build the pipeline argv from params. Supports:
-       - engine: 'run_pipeline' (staged, multi-format) or 'run_batch' (one grouped carousel)
-       - from_discovery: a saved Filter+Rank id to resume from (run_pipeline only)
+    """Build the pipeline argv from params for the single unified run_pipeline.py.
+    All features are reachable: formats (reel/carousel/grouped), theme, rss,
+    title, ratio, and from_discovery resume. (A legacy `engine` field in the
+    body is tolerated and ignored — there is now one engine.)
     """
     body = await request.json()
     p = body.get("params", {})
-    engine_name = body.get("engine", "run_pipeline")
     top = str(p.get("top", "3"))
     subs = str(p.get("subreddits", "r/LocalLLaMA,r/ClaudeAI,r/singularity"))
     formats = str(p.get("formats", "carousel"))
@@ -401,28 +403,42 @@ async def api_pipeline_run(request: Request) -> JSONResponse:
     # Optional theme: rank the scraped pool by fit to a one-off topic
     # ("work backward from an idea") instead of the standing channel niche.
     theme = str(p.get("theme", "") or body.get("theme", "") or "").strip()
+    # Optional grouped cover headline override.
+    title = str(p.get("title", "") or body.get("title", "") or "").strip()
 
-    if engine_name == "run_batch":
-        argv = [PY, "scripts/run_batch.py", "--top", top, "--subreddits", subs]
-        if theme:
-            argv += ["--theme", theme]
-        # Optional: also pull X/Twitter + arXiv + HF feed from data/raw/*.jsonl
-        # (the user must run ./scripts/ingest.sh first to populate it).
-        if body.get("rss") or str(p.get("rss", "")).lower() in ("1", "true", "on", "yes"):
-            argv.append("--rss")
-        label = "Pipeline (run_batch · grouped carousel)"
-        if theme:
-            label += f" · theme “{theme[:40]}”"
-        if "--rss" in argv:
-            label += " + RSS/X"
-    else:
-        argv = [PY, "scripts/run_pipeline.py", "--top", top,
-                "--subreddits", subs, "--formats", formats]
-        if from_disc:
-            argv += ["--from-discovery", from_disc]
-        label = f"Pipeline (run_pipeline · {formats})"
-        if from_disc:
-            label += f" · resume {from_disc}"
+    # Aspect ratio for carousel/grouped outputs (reels are always 9:16).
+    # Default portrait (4:5) — Instagram's recommended feed size.
+    ratio = str(p.get("ratio", "") or body.get("ratio", "") or "").strip()
+    valid_ratios = {"portrait", "4:5", "square", "1:1", "vertical", "9:16", "story", "reel"}
+    if ratio not in valid_ratios:
+        ratio = ""  # let the script's own default apply
+
+    rss = bool(body.get("rss")) or str(p.get("rss", "")).lower() in ("1", "true", "on", "yes")
+
+    argv = [PY, "scripts/run_pipeline.py", "--top", top,
+            "--subreddits", subs, "--formats", formats]
+    if ratio:
+        argv += ["--ratio", ratio]
+    if from_disc:
+        argv += ["--from-discovery", from_disc]
+    if theme:
+        argv += ["--theme", theme]
+    if title:
+        argv += ["--title", title]
+    if rss:
+        argv.append("--rss")
+
+    label = f"Pipeline ({formats})"
+    if theme:
+        label += f" · theme “{theme[:40]}”"
+    if title:
+        label += f" · title “{title[:40]}”"
+    if ratio:
+        label += f" · {ratio}"
+    if rss:
+        label += " + RSS/X"
+    if from_disc:
+        label += f" · resume {from_disc}"
     return await _spawn(argv, PIPELINE["command"]["cwd"], label=label,
                         branch="feat/autopilot-tui")
 
@@ -728,6 +744,40 @@ async def api_generate_caption(request: Request) -> JSONResponse:
         return JSONResponse({"ok": True, "caption": cap_path.read_text(encoding="utf-8")})
     except Exception as e:  # noqa: BLE001
         return JSONResponse({"error": f"caption generation failed: {e}"}, status_code=500)
+
+
+@app.post("/api/generate-cover")
+async def api_generate_cover(request: Request) -> JSONResponse:
+    """Generate a cover title + subheading for a grouped carousel from its
+    slides, optionally steered by free-text `guidance` describing the tone the
+    user wants. Returns {title, hook} WITHOUT saving — the UI fills the fields
+    so the user can review/edit, then Save & re-render as usual."""
+    import sys as _sys
+    if str(FEAT_ROOT / "scripts") not in _sys.path:
+        _sys.path.insert(0, str(FEAT_ROOT / "scripts"))
+    body = await request.json()
+    d = _safe_post_dir(body.get("dir", ""))
+    if not d or not d.exists():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    cfg_path = d / "group_config.yaml"
+    if not cfg_path.exists():
+        return JSONResponse({"error": "only grouped carousels have a cover"}, status_code=400)
+    guidance = str(body.get("guidance", "") or "").strip()
+    try:
+        import yaml
+        from pipeline.caption import generate_cover
+        cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
+        slides = [{"title": s.get("title", ""), "body": s.get("body")}
+                  for s in (cfg.get("slides") or [])]
+        if not slides:
+            return JSONResponse({"error": "no slides to summarize"}, status_code=400)
+        cover = generate_cover(slides, guidance or None)
+        if not cover.get("title") and not cover.get("subtitle"):
+            return JSONResponse({"error": "AI returned nothing — try again"}, status_code=502)
+        return JSONResponse({"ok": True, "title": cover.get("title", ""),
+                             "hook": cover.get("subtitle", "")})
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"error": f"cover generation failed: {e}"}, status_code=500)
 
 
 # Categories the carousel template recognizes (gradient kicker labels).
