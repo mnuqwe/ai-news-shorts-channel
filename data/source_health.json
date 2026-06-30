@@ -1,210 +1,262 @@
 {
   "@AndrewYNg": {
-    "last_attempt_ts": "2026-06-06T19:17:43.474580+00:00",
+    "last_attempt_ts": "2026-06-28T06:00:32.931715+00:00",
+    "last_failure_ts": "2026-06-28T06:00:32.931715+00:00",
     "last_success_count": 0,
     "last_success_ts": "2026-06-06T19:17:43.474580+00:00"
   },
   "@AnthropicAI": {
-    "last_attempt_ts": "2026-06-06T19:16:39.847707+00:00",
-    "last_failure_ts": "2026-06-06T18:34:12.388830+00:00",
+    "last_attempt_ts": "2026-06-28T05:50:20.997902+00:00",
+    "last_failure_ts": "2026-06-28T05:50:20.997902+00:00",
     "last_success_count": 0,
     "last_success_ts": "2026-06-06T19:16:39.847707+00:00"
   },
   "@DrJimFan": {
-    "last_attempt_ts": "2026-06-06T19:17:49.542741+00:00",
+    "last_attempt_ts": "2026-06-28T06:00:36.964653+00:00",
+    "last_failure_ts": "2026-06-28T06:00:36.964653+00:00",
     "last_success_count": 0,
     "last_success_ts": "2026-06-06T19:17:49.542741+00:00"
   },
   "@EthanMollick": {
-    "last_attempt_ts": "2026-06-06T19:17:45.523210+00:00",
-    "last_failure_ts": "2026-06-06T19:17:45.523210+00:00"
+    "last_attempt_ts": "2026-06-28T06:00:34.949327+00:00",
+    "last_failure_ts": "2026-06-28T06:00:34.949327+00:00"
   },
   "@GoogleDeepMind": {
-    "last_attempt_ts": "2026-06-06T19:16:44.279906+00:00",
-    "last_failure_ts": "2026-06-06T18:34:14.415622+00:00",
+    "last_attempt_ts": "2026-06-28T05:50:23.747654+00:00",
+    "last_failure_ts": "2026-06-28T05:50:23.747654+00:00",
     "last_success_count": 0,
     "last_success_ts": "2026-06-06T19:16:44.279906+00:00"
   },
   "@MetaAI": {
-    "last_attempt_ts": "2026-06-06T19:17:25.740310+00:00",
-    "last_failure_ts": "2026-06-06T19:17:25.740310+00:00"
+    "last_attempt_ts": "2026-06-28T06:00:22.827883+00:00",
+    "last_failure_ts": "2026-06-28T06:00:22.827883+00:00"
   },
   "@MistralAI": {
-    "last_attempt_ts": "2026-06-06T19:16:47.959701+00:00",
-    "last_failure_ts": "2026-06-06T18:34:16.460164+00:00",
+    "last_attempt_ts": "2026-06-28T05:50:26.025604+00:00",
+    "last_failure_ts": "2026-06-28T05:50:26.025604+00:00",
     "last_success_count": 0,
     "last_success_ts": "2026-06-06T19:16:47.959701+00:00"
   },
   "@OpenAI": {
-    "last_attempt_ts": "2026-06-06T19:16:36.350587+00:00",
-    "last_failure_ts": "2026-06-06T18:37:11.513849+00:00",
+    "last_attempt_ts": "2026-06-28T05:50:18.735321+00:00",
+    "last_failure_ts": "2026-06-28T05:50:18.735321+00:00",
     "last_success_count": 0,
     "last_success_ts": "2026-06-06T19:16:36.350587+00:00"
   },
   "@StabilityAI": {
-    "last_attempt_ts": "2026-06-06T19:17:29.629101+00:00",
+    "last_attempt_ts": "2026-06-28T06:00:24.849288+00:00",
+    "last_failure_ts": "2026-06-28T06:00:24.849288+00:00",
     "last_success_count": 0,
     "last_success_ts": "2026-06-06T19:17:29.629101+00:00"
   },
   "@_akhaliq": {
-    "last_attempt_ts": "2026-06-06T19:17:53.379866+00:00",
+    "last_attempt_ts": "2026-06-28T06:00:38.978911+00:00",
+    "last_failure_ts": "2026-06-28T06:00:38.978911+00:00",
     "last_success_count": 0,
     "last_success_ts": "2026-06-06T19:17:53.379866+00:00"
   },
   "@cohere": {
-    "last_attempt_ts": "2026-06-06T19:17:33.105446+00:00",
+    "last_attempt_ts": "2026-06-28T06:00:26.884730+00:00",
+    "last_failure_ts": "2026-06-28T06:00:26.884730+00:00",
     "last_success_count": 0,
     "last_success_ts": "2026-06-06T19:17:33.105446+00:00"
   },
   "@demishassabis": {
-    "last_attempt_ts": "2026-06-06T19:17:09.743867+00:00",
-    "last_failure_ts": "2026-06-06T18:34:28.665002+00:00",
+    "last_attempt_ts": "2026-06-28T05:50:39.526502+00:00",
+    "last_failure_ts": "2026-06-28T05:50:39.526502+00:00",
     "last_success_count": 0,
     "last_success_ts": "2026-06-06T19:17:09.743867+00:00"
   },
   "@gdb": {
-    "last_attempt_ts": "2026-06-06T19:17:39.692416+00:00",
+    "last_attempt_ts": "2026-06-28T06:00:30.918340+00:00",
+    "last_failure_ts": "2026-06-28T06:00:30.918340+00:00",
     "last_success_count": 0,
     "last_success_ts": "2026-06-06T19:17:39.692416+00:00"
   },
   "@huggingface": {
-    "last_attempt_ts": "2026-06-06T19:16:55.054565+00:00",
-    "last_failure_ts": "2026-06-06T18:34:20.511426+00:00",
+    "last_attempt_ts": "2026-06-28T05:50:30.230122+00:00",
+    "last_failure_ts": "2026-06-28T05:50:30.230122+00:00",
     "last_success_count": 0,
     "last_success_ts": "2026-06-06T19:16:55.054565+00:00"
   },
   "@karpathy": {
-    "last_attempt_ts": "2026-06-06T19:17:01.988061+00:00",
-    "last_failure_ts": "2026-06-06T18:34:24.578753+00:00",
+    "last_attempt_ts": "2026-06-28T05:50:35.195949+00:00",
+    "last_failure_ts": "2026-06-28T05:50:35.195949+00:00",
     "last_success_count": 0,
     "last_success_ts": "2026-06-06T19:17:01.988061+00:00"
   },
   "@minchoi": {
-    "last_attempt_ts": "2026-06-06T19:18:00.466567+00:00",
+    "last_attempt_ts": "2026-06-28T06:00:43.004748+00:00",
+    "last_failure_ts": "2026-06-28T06:00:43.004748+00:00",
     "last_success_count": 0,
     "last_success_ts": "2026-06-06T19:18:00.466567+00:00"
   },
   "@perplexity_ai": {
-    "last_attempt_ts": "2026-06-06T19:17:35.809083+00:00",
+    "last_attempt_ts": "2026-06-28T06:00:28.904561+00:00",
+    "last_failure_ts": "2026-06-28T06:00:28.904561+00:00",
     "last_success_count": 0,
     "last_success_ts": "2026-06-06T19:17:35.809083+00:00"
   },
   "@rohanpaul_ai": {
-    "last_attempt_ts": "2026-06-06T19:17:57.223015+00:00",
+    "last_attempt_ts": "2026-06-28T06:00:40.992966+00:00",
+    "last_failure_ts": "2026-06-28T06:00:40.992966+00:00",
     "last_success_count": 0,
     "last_success_ts": "2026-06-06T19:17:57.223015+00:00"
   },
   "@rowancheung": {
-    "last_attempt_ts": "2026-06-06T19:18:04.491330+00:00",
+    "last_attempt_ts": "2026-06-28T06:00:45.030420+00:00",
+    "last_failure_ts": "2026-06-28T06:00:45.030420+00:00",
     "last_success_count": 0,
     "last_success_ts": "2026-06-06T19:18:04.491330+00:00"
   },
   "@sama": {
-    "last_attempt_ts": "2026-06-06T19:16:58.322106+00:00",
-    "last_failure_ts": "2026-06-06T18:34:22.556786+00:00",
+    "last_attempt_ts": "2026-06-28T05:50:32.969262+00:00",
+    "last_failure_ts": "2026-06-28T05:50:32.969262+00:00",
     "last_success_count": 0,
     "last_success_ts": "2026-06-06T19:16:58.322106+00:00"
   },
   "@swyx": {
-    "last_attempt_ts": "2026-06-06T19:18:08.064663+00:00",
+    "last_attempt_ts": "2026-06-28T06:00:47.047300+00:00",
+    "last_failure_ts": "2026-06-28T06:00:47.047300+00:00",
     "last_success_count": 0,
     "last_success_ts": "2026-06-06T19:18:08.064663+00:00"
   },
   "@xai": {
-    "last_attempt_ts": "2026-06-06T19:16:51.441680+00:00",
-    "last_failure_ts": "2026-06-06T18:34:18.486979+00:00",
+    "last_attempt_ts": "2026-06-28T05:50:28.155177+00:00",
+    "last_failure_ts": "2026-06-28T05:50:28.155177+00:00",
     "last_success_count": 0,
     "last_success_ts": "2026-06-06T19:16:51.441680+00:00"
   },
   "@ylecun": {
-    "last_attempt_ts": "2026-06-06T19:17:05.806540+00:00",
-    "last_failure_ts": "2026-06-06T18:34:26.621860+00:00",
+    "last_attempt_ts": "2026-06-28T05:50:37.462019+00:00",
+    "last_failure_ts": "2026-06-28T05:50:37.462019+00:00",
     "last_success_count": 0,
     "last_success_ts": "2026-06-06T19:17:05.806540+00:00"
   },
+  "Ahead of AI": {
+    "last_attempt_ts": "2026-06-28T05:52:21.795882+00:00",
+    "last_success_count": 20,
+    "last_success_ts": "2026-06-28T05:52:21.795882+00:00"
+  },
   "Anthropic news": {
-    "last_attempt_ts": "2026-06-06T19:19:33.376873+00:00",
-    "last_failure_ts": "2026-06-06T19:19:33.376873+00:00"
+    "last_attempt_ts": "2026-06-28T06:00:59.247281+00:00",
+    "last_failure_ts": "2026-06-28T06:00:59.247281+00:00"
   },
   "DeepMind blog": {
-    "last_attempt_ts": "2026-06-06T19:34:40.059093+00:00",
+    "last_attempt_ts": "2026-06-28T06:01:05.393958+00:00",
     "last_success_count": 100,
-    "last_success_ts": "2026-06-06T19:34:40.059093+00:00"
+    "last_success_ts": "2026-06-28T06:01:05.393958+00:00"
   },
   "Google AI blog": {
-    "last_attempt_ts": "2026-06-06T19:29:36.243208+00:00",
-    "last_success_count": 0,
-    "last_success_ts": "2026-06-06T19:29:36.243208+00:00"
+    "last_attempt_ts": "2026-06-28T06:01:02.480868+00:00",
+    "last_success_count": 20,
+    "last_success_ts": "2026-06-28T06:01:02.480868+00:00"
+  },
+  "HN front-page AI": {
+    "last_attempt_ts": "2026-06-28T05:52:41.824408+00:00",
+    "last_success_count": 6,
+    "last_success_ts": "2026-06-28T05:52:41.824408+00:00"
   },
   "HuggingFace blog": {
-    "last_attempt_ts": "2026-06-06T19:32:14.543954+00:00",
-    "last_success_count": 794,
-    "last_success_ts": "2026-06-06T19:32:14.543954+00:00"
+    "last_attempt_ts": "2026-06-28T06:01:15.011888+00:00",
+    "last_success_count": 811,
+    "last_success_ts": "2026-06-28T06:01:15.011888+00:00"
+  },
+  "Import AI": {
+    "last_attempt_ts": "2026-06-28T05:52:10.889952+00:00",
+    "last_success_count": 20,
+    "last_success_ts": "2026-06-28T05:52:10.889952+00:00"
+  },
+  "Last Week in AI": {
+    "last_attempt_ts": "2026-06-28T05:52:13.879867+00:00",
+    "last_success_count": 20,
+    "last_success_ts": "2026-06-28T05:52:13.879867+00:00"
   },
   "Meta AI blog": {
-    "last_attempt_ts": "2026-06-06T19:35:57.843668+00:00",
-    "last_failure_ts": "2026-06-06T19:35:57.843668+00:00"
+    "last_attempt_ts": "2026-06-28T06:01:08.556209+00:00",
+    "last_failure_ts": "2026-06-28T06:01:08.556209+00:00"
   },
   "Mistral news": {
-    "last_attempt_ts": "2026-06-06T19:38:30.990163+00:00",
-    "last_failure_ts": "2026-06-06T19:38:30.990163+00:00"
+    "last_attempt_ts": "2026-06-28T06:01:12.129451+00:00",
+    "last_failure_ts": "2026-06-28T06:01:12.129451+00:00"
   },
   "OpenAI blog": {
-    "last_attempt_ts": "2026-06-06T19:18:11.450508+00:00",
-    "last_success_count": 0,
-    "last_success_ts": "2026-06-06T19:18:11.450508+00:00"
+    "last_attempt_ts": "2026-06-28T06:00:50.818187+00:00",
+    "last_success_count": 1022,
+    "last_success_ts": "2026-06-28T06:00:50.818187+00:00"
+  },
+  "PH AI category": {
+    "last_attempt_ts": "2026-06-28T05:52:45.878226+00:00",
+    "last_failure_ts": "2026-06-28T05:52:45.878226+00:00"
+  },
+  "The Batch": {
+    "last_attempt_ts": "2026-06-28T05:52:18.224637+00:00",
+    "last_failure_ts": "2026-06-28T05:52:18.224637+00:00"
   },
   "Two Minute Papers": {
-    "last_attempt_ts": "2026-06-06T19:37:34.883028+00:00",
+    "last_attempt_ts": "2026-06-28T06:01:32.297895+00:00",
     "last_success_count": 15,
-    "last_success_ts": "2026-06-06T19:37:34.883028+00:00"
+    "last_success_ts": "2026-06-28T06:01:32.297895+00:00"
+  },
+  "Yannic Kilcher": {
+    "last_attempt_ts": "2026-06-28T06:01:34.959877+00:00",
+    "last_success_count": 15,
+    "last_success_ts": "2026-06-28T06:01:34.959877+00:00"
   },
   "cs.AI": {
-    "last_attempt_ts": "2026-06-06T19:17:13.340269+00:00",
+    "last_attempt_ts": "2026-06-28T05:50:42.779367+00:00",
+    "last_failure_ts": "2026-06-28T05:50:42.779367+00:00",
     "last_success_count": 0,
     "last_success_ts": "2026-06-06T19:17:13.340269+00:00"
   },
   "cs.CL": {
-    "last_attempt_ts": "2026-06-06T19:17:15.415907+00:00",
-    "last_failure_ts": "2026-06-06T19:17:15.415907+00:00"
+    "last_attempt_ts": "2026-06-28T05:50:45.518543+00:00",
+    "last_failure_ts": "2026-06-28T05:50:45.518543+00:00"
   },
   "cs.CV": {
-    "last_attempt_ts": "2026-06-06T19:32:18.801208+00:00",
-    "last_failure_ts": "2026-06-06T19:32:18.801208+00:00"
+    "last_attempt_ts": "2026-06-28T06:01:19.440867+00:00",
+    "last_failure_ts": "2026-06-28T06:01:19.440867+00:00"
   },
   "cs.LG": {
-    "last_attempt_ts": "2026-06-06T19:32:16.699994+00:00",
-    "last_failure_ts": "2026-06-06T19:32:16.699994+00:00"
+    "last_attempt_ts": "2026-06-28T06:01:17.195389+00:00",
+    "last_failure_ts": "2026-06-28T06:01:17.195389+00:00"
   },
   "daily-papers": {
-    "last_attempt_ts": "2026-06-06T19:17:22.775723+00:00",
-    "last_failure_ts": "2026-06-06T18:34:38.969927+00:00",
+    "last_attempt_ts": "2026-06-28T05:50:51.511737+00:00",
+    "last_failure_ts": "2026-06-28T05:50:51.511737+00:00",
     "last_success_count": 0,
     "last_success_ts": "2026-06-06T19:17:22.775723+00:00"
   },
   "r/ClaudeAI": {
-    "last_attempt_ts": "2026-06-06T19:32:32.705198+00:00",
+    "last_attempt_ts": "2026-06-28T06:01:30.049614+00:00",
+    "last_failure_ts": "2026-06-28T06:01:30.049614+00:00",
     "last_success_count": 25,
     "last_success_ts": "2026-06-06T19:32:32.705198+00:00"
   },
   "r/LocalLLaMA": {
-    "last_attempt_ts": "2026-06-06T19:17:19.330568+00:00",
-    "last_success_count": 1,
-    "last_success_ts": "2026-06-06T19:17:19.330568+00:00"
+    "last_attempt_ts": "2026-06-28T05:50:49.352678+00:00",
+    "last_success_count": 25,
+    "last_success_ts": "2026-06-28T05:50:49.352678+00:00"
   },
   "r/MachineLearning": {
-    "last_attempt_ts": "2026-06-06T19:32:22.233896+00:00",
+    "last_attempt_ts": "2026-06-28T06:01:22.952096+00:00",
     "last_success_count": 25,
-    "last_success_ts": "2026-06-06T19:32:22.233896+00:00"
+    "last_success_ts": "2026-06-28T06:01:22.952096+00:00"
   },
   "r/OpenAI": {
-    "last_attempt_ts": "2026-06-06T19:32:29.296038+00:00",
+    "last_attempt_ts": "2026-06-28T06:01:27.723669+00:00",
+    "last_failure_ts": "2026-06-28T06:01:27.723669+00:00",
     "last_success_count": 25,
-    "last_success_ts": "2026-06-06T19:32:29.296038+00:00"
+    "last_success_ts": "2026-06-28T05:52:01.284213+00:00"
   },
   "r/singularity": {
-    "last_attempt_ts": "2026-06-06T19:32:25.641581+00:00",
+    "last_attempt_ts": "2026-06-28T06:01:25.324474+00:00",
+    "last_failure_ts": "2026-06-28T06:01:25.324474+00:00",
     "last_success_count": 25,
     "last_success_ts": "2026-06-06T19:32:25.641581+00:00"
+  },
+  "trending Python AI": {
+    "last_attempt_ts": "2026-06-28T05:52:43.862017+00:00",
+    "last_failure_ts": "2026-06-28T05:52:43.862017+00:00"
   }
 }
