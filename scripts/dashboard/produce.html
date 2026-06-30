@@ -335,6 +335,16 @@ async function loadTextEditor(p){
           <select class="txt-cat" data-i="${i}" style="background:var(--panel2); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:5px; font-size:11px;">
             ${cats.map(c=>`<option ${c===s.category?'selected':''}>${c}</option>`).join("")}
           </select>
+          <div style="margin-top:10px; padding-top:9px; border-top:1px dashed var(--line);">
+            <div class="alabel" style="margin:0 0 4px;">✨ Rewrite with AI — optional: how should it sound?</div>
+            <div style="display:flex; gap:6px; align-items:stretch;">
+              <input class="slide-idea" data-i="${i}" placeholder="e.g. punchier heading, simpler wording, add the company name…"
+                onkeydown="if(event.key==='Enter'){event.preventDefault();genSlide('${reldir}',${i});}"
+                style="flex:1; background:var(--panel2); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:6px; font-size:11px;">
+              <button class="upbtn slide-gen" data-i="${i}" onclick="genSlide('${reldir}',${i})" style="white-space:nowrap;">✨ Rewrite</button>
+            </div>
+            <span class="slide-genstatus" data-i="${i}" style="font-size:11px; color:var(--dim);"></span>
+          </div>
         </div>
       </div>
     </div>`;
@@ -479,6 +489,29 @@ async function genCover(reldir){
     } else { if(s){ s.style.color="#e5534b"; s.textContent="✗ "+(r.error||"failed"); } }
   }catch(e){ if(s){ s.style.color="#e5534b"; s.textContent="✗ "+e; } }
   if(btn){ btn.disabled=false; btn.textContent="✨ Generate"; }
+}
+
+// Ask Claude to rewrite ONE slide's heading + body (index i, 0-based into
+// slides[]). The per-slide idea box is optional steering. Fills that slide's
+// fields (does NOT save) so the user can tweak, then Save & re-render.
+async function genSlide(reldir, i){
+  const sel=`[data-i="${i}"]`;
+  const btn=document.querySelector(`.slide-gen${sel}`);
+  const s=document.querySelector(`.slide-genstatus${sel}`);
+  const idea=(document.querySelector(`.slide-idea${sel}`)||{}).value||"";
+  if(btn){ btn.disabled=true; btn.textContent="rewriting…"; }
+  if(s){ s.style.color="var(--dim)"; s.textContent="asking Claude to rewrite this slide…"; }
+  try{
+    const r=await (await fetch("/api/generate-slide",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({dir:reldir, index:i, guidance:idea})})).json();
+    if(r.ok){
+      const t=document.querySelector(`.txt-title${sel}`); const b=document.querySelector(`.txt-body${sel}`);
+      if(r.title && t) t.value=r.title;
+      if(r.body && b)  b.value=r.body;
+      if(s){ s.style.color="var(--accent)"; s.textContent="✓ filled in — review, then Save & re-render"; }
+    } else { if(s){ s.style.color="#e5534b"; s.textContent="✗ "+(r.error||"failed"); } }
+  }catch(e){ if(s){ s.style.color="#e5534b"; s.textContent="✗ "+e; } }
+  if(btn){ btn.disabled=false; btn.textContent="✨ Rewrite"; }
 }
 
 // Instagram caption panel — shows caption.md, with copy + (re)generate.

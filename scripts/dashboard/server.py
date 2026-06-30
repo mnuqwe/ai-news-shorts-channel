@@ -780,6 +780,47 @@ async def api_generate_cover(request: Request) -> JSONResponse:
         return JSONResponse({"error": f"cover generation failed: {e}"}, status_code=500)
 
 
+@app.post("/api/generate-slide")
+async def api_generate_slide(request: Request) -> JSONResponse:
+    """Rewrite ONE slide's heading + body for a grouped carousel, using its
+    current text plus the cover title + sibling headings for context, optionally
+    steered by free-text `guidance`. Body: {dir, index, guidance}. `index` is
+    0-based into the `slides:` list (slide_2 = index 0). Returns {title, body}
+    WITHOUT saving — the UI fills the fields so the user can review/edit, then
+    Save & re-render as usual."""
+    import sys as _sys
+    if str(FEAT_ROOT / "scripts") not in _sys.path:
+        _sys.path.insert(0, str(FEAT_ROOT / "scripts"))
+    body = await request.json()
+    d = _safe_post_dir(body.get("dir", ""))
+    if not d or not d.exists():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    cfg_path = d / "group_config.yaml"
+    if not cfg_path.exists():
+        return JSONResponse({"error": "not a grouped carousel"}, status_code=400)
+    try:
+        idx = int(body.get("index"))
+    except (TypeError, ValueError):
+        return JSONResponse({"error": "index must be an integer"}, status_code=400)
+    guidance = str(body.get("guidance", "") or "").strip()
+    try:
+        import yaml
+        from pipeline.caption import generate_slide
+        cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
+        slides = cfg.get("slides") or []
+        if idx < 0 or idx >= len(slides):
+            return JSONResponse({"error": f"no slide at index {idx}"}, status_code=400)
+        siblings = [s.get("title", "") for i, s in enumerate(slides) if i != idx]
+        out = generate_slide(slides[idx], cover_title=cfg.get("title", ""),
+                             siblings=siblings, guidance=guidance or None)
+        if not out.get("title") and not out.get("body"):
+            return JSONResponse({"error": "AI returned nothing — try again"}, status_code=502)
+        return JSONResponse({"ok": True, "title": out.get("title", ""),
+                             "body": out.get("body", "")})
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"error": f"slide generation failed: {e}"}, status_code=500)
+
+
 # Categories the carousel template recognizes (gradient kicker labels).
 SLIDE_CATEGORIES = [
     "AI NEWS", "AI SERIES", "RESEARCH", "OPEN SOURCE",

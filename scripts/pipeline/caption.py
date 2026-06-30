@@ -206,6 +206,101 @@ def generate_cover(slides: list[dict], guidance: str | None = None) -> dict:
     return {"title": "", "subtitle": ""}
 
 
+def _build_slide_prompt(slide: dict, *, cover_title: str = "",
+                        siblings: list[str] | None = None,
+                        guidance: str | None = None) -> str:
+    """Prompt Claude to rewrite ONE carousel slide's heading + body, using the
+    slide's current text (+ cover title and sibling headings for context) and
+    optional free-text guidance describing the tone/angle the user wants."""
+    body = slide.get("body")
+    if isinstance(body, list):
+        body = " ".join(body)
+    lines = [
+        "You are rewriting ONE slide of an Instagram carousel for BinaryFeed — a "
+        "channel posting share-worthy AI & tech news for a smart but "
+        "NON-TECHNICAL audience. Informative and genuinely interested, never "
+        "hypey (no 'insane', 'mind-blowing', 'game-changing').",
+        "",
+    ]
+    if cover_title:
+        lines.append(f"Carousel cover title: {cover_title}")
+    if siblings:
+        lines.append("Other slides in this carousel (for context, do NOT rewrite "
+                     "these): " + "; ".join(s for s in siblings if s))
+    lines += [
+        "",
+        "The slide to rewrite, as it stands now:",
+        f"  HEADING: {slide.get('title','')}",
+        f"  BODY: {body or ''}",
+        "",
+        "Rewrite it to be clearer and more scroll-stopping while staying TRUE to "
+        "the same story (do not invent facts not implied by the current text):",
+        "- HEADING: punchy, <=8 words. Lead with the concrete subject (the named "
+        "  company/product/person or the specific thing that happened). Title case "
+        "  or all-caps is fine; match the energy of the cover.",
+        "- BODY: 1-2 short plain-language sentences explaining WHAT it is and WHY a "
+        "  normal person should care. Name the real entity. Concrete over vague.",
+    ]
+    if guidance and guidance.strip():
+        lines += [
+            "",
+            "IMPORTANT — the user wants this slide to follow this direction "
+            "(honor it while keeping the rules above):",
+            f"  \"{guidance.strip()}\"",
+        ]
+    lines += [
+        "",
+        "Reply with EXACTLY two lines and nothing else:",
+        "HEADING: <the heading>",
+        "BODY: <the body sentence(s)>",
+    ]
+    return "\n".join(lines)
+
+
+def _parse_slide(raw: str) -> dict:
+    """Pull HEADING/BODY out of the model reply; tolerant of stray lines."""
+    title, body = "", ""
+    for ln in raw.splitlines():
+        s = ln.strip().strip("*").strip()
+        low = s.lower()
+        if low.startswith("heading:") or low.startswith("title:"):
+            title = s.split(":", 1)[1].strip().strip('"').strip()
+        elif low.startswith("body:"):
+            body = s.split(":", 1)[1].strip().strip('"').strip()
+    return {"title": title, "body": body}
+
+
+def generate_slide(slide: dict, *, cover_title: str = "",
+                   siblings: list[str] | None = None,
+                   guidance: str | None = None) -> dict:
+    """Return {'title': ..., 'body': ...} — a rewritten version of one carousel
+    slide's heading + body, steered by optional user guidance. Returns empty
+    strings on failure so the caller can keep whatever it already had."""
+    prompt = _build_slide_prompt(slide, cover_title=cover_title,
+                                 siblings=siblings, guidance=guidance)
+    try:
+        api_key = os.environ.get("ANTHROPIC_API_KEY")
+        if api_key:
+            import anthropic
+            client = anthropic.Anthropic(api_key=api_key)
+            resp = client.messages.create(
+                model="claude-sonnet-4-5",
+                max_tokens=200,
+                messages=[{"role": "user", "content": prompt}],
+            )
+            text = "".join(b.text for b in resp.content
+                           if getattr(b, "type", "") == "text").strip()
+            return _parse_slide(text)
+        result = subprocess.run(
+            ["claude", "-p", prompt], capture_output=True, text=True, timeout=60,
+        )
+        if result.returncode == 0 and result.stdout.strip():
+            return _parse_slide(result.stdout)
+    except Exception:  # noqa: BLE001 — never kill the caller
+        pass
+    return {"title": "", "body": ""}
+
+
 def write_caption_md(out_dir: Path, title: str, slides: list[dict]) -> Path:
     """Generate the caption and write it to out_dir/caption.md. Returns the path."""
     caption = generate_caption(title, slides)
