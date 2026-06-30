@@ -8,7 +8,7 @@ then renders a single multi-slide carousel (branded cover + one slide per post).
 No TTS, no voiceover — just the scraped media in branded slides.
 
 Output: output/batch/<date>/ containing:
-    - carousel.yaml        (the generated manifest)
+    - group_config.yaml    (the generated manifest; editable in the dashboard UI)
     - cover.png            (themed cover slide)
     - slide_2.mp4/.png … (one per news item — video if source has video, image otherwise)
 
@@ -17,6 +17,14 @@ Usage:
     .venv/bin/python scripts/run_batch.py --top 5 --title "TOP 5 AI NEWS THIS WEEK"
     .venv/bin/python scripts/run_batch.py --top 3 --subreddits r/LocalLLaMA,r/singularity
     .venv/bin/python scripts/run_batch.py --ratio portrait
+
+Work backward from an idea (theme-filtered roundup): instead of ranking by the
+standing channel.yaml niche, rank the scraped pool by fit to a topic you supply.
+    .venv/bin/python scripts/run_batch.py --theme "top AI usages in game dev"
+    .venv/bin/python scripts/run_batch.py --theme "best new AI tools" --rss --top 5
+The cover headline defaults to the theme (override with --title). Results are
+bounded by what's actually been posted recently — widen --subreddits / add --rss
+for evergreen themes.
 """
 from __future__ import annotations
 
@@ -61,9 +69,18 @@ def _generate_title(post_titles: list[str]) -> str:
     prompt = (
         "Posts featured in an Instagram carousel:\n\n"
         + "\n".join(f"- {t}" for t in post_titles)
-        + "\n\nReply with ONLY a 3-7 word ALL-CAPS cover headline capturing the "
-        "common theme — no quotes, no preamble, no explanation, nothing but the "
-        "headline itself on a single line."
+        + "\n\nWrite the carousel COVER headline. This is the single most important "
+        "line for Instagram search — Instagram indexes it, and people find the post "
+        "by typing keywords and brand/company names. So:\n"
+        "- LEAD WITH KEYWORDS people actually search: 'AI', plus the biggest named "
+        "entity in the posts above (a company, lab, product, or person) when one "
+        "stands out.\n"
+        "- Good shapes: 'AI BREAKTHROUGHS THIS WEEK', 'META, GOOGLE & OPENAI THIS "
+        "WEEK', 'THIS WEEK IN AI'.\n"
+        "- Do NOT write a poetic or abstract line (e.g. 'HUMANITY DECODES AND "
+        "BUILDS') — it has zero search value.\n"
+        "Reply with ONLY a 3-7 word ALL-CAPS headline, no quotes, no preamble, no "
+        "explanation, nothing but the headline itself on a single line."
     )
 
     def _clean(raw: str) -> str:
@@ -118,6 +135,11 @@ def main() -> int:
                     help="Cover headline (default: 'TOP <N> AI NEWS')")
     ap.add_argument("--subreddits", default=None,
                     help="Comma-separated subreddit list (default: 5 AI subs)")
+    ap.add_argument("--theme", default=None,
+                    help="Work backward from an idea: rank the scraped pool by fit "
+                         "to THIS topic (e.g. \"top AI usages in game dev\") instead "
+                         "of the channel.yaml niche. Becomes the cover title unless "
+                         "--title is given.")
     ap.add_argument("--rss", action="store_true",
                     help="Also include the latest X/Twitter + arXiv + HF feed from "
                          "data/raw/*.jsonl (run ./scripts/ingest.sh first to refresh it). "
@@ -141,6 +163,7 @@ def main() -> int:
     # ---------------------------------------------------------------
     # Step 1: Discover
     # ---------------------------------------------------------------
+    theme = (args.theme or "").strip() or None
     src_desc = []
     if subs:
         src_desc.append(f"{len(subs)} subreddits")
@@ -148,10 +171,13 @@ def main() -> int:
         src_desc.append("X/arXiv/HF feed (data/raw)")
     print(f"\n{'='*60}", file=sys.stderr)
     print(f"  STEP 1: Discovering across {', '.join(src_desc) or 'no sources'}…", file=sys.stderr)
+    if theme:
+        print(f"  THEME: ranking by fit to \"{theme}\"", file=sys.stderr)
     print(f"{'='*60}\n", file=sys.stderr)
 
     pool = discover(
-        {"reddit_subs": subs, "rss_feeds": bool(args.rss), "pasted_url": None},
+        {"reddit_subs": subs, "rss_feeds": bool(args.rss), "pasted_url": None,
+         "theme": theme},
         _report,
     )
     if not pool:
@@ -195,6 +221,10 @@ def main() -> int:
 
     if args.title:
         title = args.title
+    elif theme:
+        # a themed roundup announces its theme on the cover
+        title = theme.upper()
+        print(f"  Title (from theme): {title}", file=sys.stderr)
     else:
         post_titles = [(e.get("title") or "")[:80] for e in enriched]
         print(f"  Generating cover headline from {len(post_titles)} posts…", file=sys.stderr)
@@ -240,9 +270,14 @@ def main() -> int:
             "accent_color": "#E91E63",
         },
         "slides": slides,
+        # cover subheading — the dashboard's grouped editor reads this.
+        "hook": "The stories everyone in AI is talking about.",
     }
 
-    config_path = out_dir / "carousel.yaml"
+    # Write the manifest as group_config.yaml: this is the filename the dashboard's
+    # grouped-carousel editor (edit text / reorder / replace media / re-render) keys
+    # off, so batches produced here are editable in the UI with no extra step.
+    config_path = out_dir / "group_config.yaml"
     config_path.write_text(yaml.dump(config, default_flow_style=False), encoding="utf-8")
     print(f"  Manifest written: {config_path}", file=sys.stderr)
     print(f"  Slides: {len(slides)} ({title})", file=sys.stderr)

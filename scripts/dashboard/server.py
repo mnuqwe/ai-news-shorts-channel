@@ -398,13 +398,21 @@ async def api_pipeline_run(request: Request) -> JSONResponse:
     formats = str(p.get("formats", "carousel"))
     from_disc = body.get("from_discovery")
 
+    # Optional theme: rank the scraped pool by fit to a one-off topic
+    # ("work backward from an idea") instead of the standing channel niche.
+    theme = str(p.get("theme", "") or body.get("theme", "") or "").strip()
+
     if engine_name == "run_batch":
         argv = [PY, "scripts/run_batch.py", "--top", top, "--subreddits", subs]
+        if theme:
+            argv += ["--theme", theme]
         # Optional: also pull X/Twitter + arXiv + HF feed from data/raw/*.jsonl
         # (the user must run ./scripts/ingest.sh first to populate it).
         if body.get("rss") or str(p.get("rss", "")).lower() in ("1", "true", "on", "yes"):
             argv.append("--rss")
         label = "Pipeline (run_batch · grouped carousel)"
+        if theme:
+            label += f" · theme “{theme[:40]}”"
         if "--rss" in argv:
             label += " + RSS/X"
     else:

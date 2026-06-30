@@ -53,7 +53,7 @@ scripts/run_batch.py                      ← the one file that runs everything
   ├─ scripts/pipeline/sources.py  discover()   scrape subreddits + LLM niche-rank
   ├─ scripts/pipeline/engine.py   enrich()      screenshot + download media, then…
   │     └─ scripts/auto_draft.py  draft_from_topic()   AI headline / body / category
-  ├─ (writes output/batch/<date>/carousel.yaml)
+  ├─ (writes output/batch/<date>/group_config.yaml)
   └─ scripts/make_grouped_carousel.py --config <that yaml>   render the carousel
         └─ scripts/make_carousel.py  →  HyperFrames (renderer/templates/carousel-*)
 ```
@@ -62,10 +62,11 @@ So: edit **`run_batch.py`** to change the flow; edit the **`renderer/templates/c
 
 ## Edit the carousel before (or after) rendering
 
-`run_batch.py` writes the AI-generated manifest to `output/batch/<date>/carousel.yaml`
+`run_batch.py` writes the AI-generated manifest to `output/batch/<date>/group_config.yaml`
 and renders it in the same run. To tweak the headlines, body text, categories, slide
-order, or which clips are used, **edit that `carousel.yaml`** and re-render just the
-carousel (no re-scraping, no AI calls):
+order, or which clips are used, **edit that `group_config.yaml`** and re-render just the
+carousel (no re-scraping, no AI calls). This is also the file the dashboard's grouped
+editor reads, so you can do the same edits from the Produce tab UI:
 
 ```bash
 # 1. Generate the manifest + first render
@@ -73,11 +74,11 @@ carousel (no re-scraping, no AI calls):
 
 # 2. Edit the manifest — fix a headline, reword body, change a category,
 #    reorder slides, drop one, swap a media file, change the cover title…
-$EDITOR output/batch/2026-06-20/carousel.yaml
+$EDITOR output/batch/2026-06-20/group_config.yaml
 
 # 3. Re-render from your edited manifest (fast — just compositing)
 .venv/bin/python scripts/make_grouped_carousel.py \
-    --config output/batch/2026-06-20/carousel.yaml
+    --config output/batch/2026-06-20/group_config.yaml
 ```
 
 The manifest looks like this — every field is editable:

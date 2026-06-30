@@ -99,11 +99,28 @@ def _candidate_view(candidates: list[dict]) -> list[dict]:
     return view
 
 
-def _build_relevance_prompt(candidates: list[dict], profile: dict[str, Any]) -> str:
-    """Embed channel.yaml as the rubric + the compact candidate view."""
+def _build_relevance_prompt(
+    candidates: list[dict], profile: dict[str, Any], theme: str | None = None
+) -> str:
+    """Embed channel.yaml as the rubric + the compact candidate view.
+
+    When `theme` is given (a one-off roundup topic like "top AI usages in game
+    dev"), it becomes the DOMINANT filter: posts are scored on fit to the theme
+    and the channel niche is demoted to secondary context. This is what powers
+    the work-backward-from-an-idea (`--theme`) flow."""
     lines: list[str] = []
     lines.append("You are the content editor for a short-form video channel.")
-    lines.append("Judge each post for fit to THIS channel's niche.\n")
+    if theme and theme.strip():
+        lines.append(
+            "\n# PRIMARY FILTER — curate this specific roundup\n"
+            f"The editor is building a themed roundup: \"{theme.strip()}\".\n"
+            "Score each post 0-10 on how well it fits THIS theme (10 = squarely "
+            "on-theme; 0 = unrelated). keep=false for anything not clearly on-theme "
+            "— be strict, a themed roundup must stay tight. The channel profile "
+            "below is SECONDARY context (tone/audience), not the main filter.\n"
+        )
+    else:
+        lines.append("Judge each post for fit to THIS channel's niche.\n")
     lines.append("# Channel profile (the rubric)")
     lines.append(f"name: {profile.get('name', '')}")
     lines.append(f"audience: {profile.get('audience', '')}")
@@ -178,7 +195,7 @@ def _finalize(verdicts: dict[str, dict], candidates: list[dict]) -> dict[str, di
     return matched
 
 
-def _judge_via_api(candidates: list[dict], profile: dict) -> dict[str, dict]:
+def _judge_via_api(candidates: list[dict], profile: dict, theme: str | None = None) -> dict[str, dict]:
     """Single Anthropic call with the forced tool. Raises on truncation or any error."""
     from anthropic import Anthropic
     resp = Anthropic(api_key=os.environ["ANTHROPIC_API_KEY"]).messages.create(
@@ -187,7 +204,7 @@ def _judge_via_api(candidates: list[dict], profile: dict) -> dict[str, dict]:
         tools=[RELEVANCE_TOOL],
         tool_choice={"type": "tool", "name": "judge_relevance"},
         messages=[{"role": "user",
-                   "content": _build_relevance_prompt(candidates, profile)}],
+                   "content": _build_relevance_prompt(candidates, profile, theme)}],
     )
     if getattr(resp, "stop_reason", None) == "max_tokens":
         raise RuntimeError("relevance judge truncated (max_tokens)")
@@ -197,10 +214,10 @@ def _judge_via_api(candidates: list[dict], profile: dict) -> dict[str, dict]:
     return _normalize_verdicts(tool_use.input.get("verdicts", []))
 
 
-def _judge_via_cli(candidates: list[dict], profile: dict) -> dict[str, dict]:
+def _judge_via_cli(candidates: list[dict], profile: dict, theme: str | None = None) -> dict[str, dict]:
     """Judge via the `claude` CLI. Asks for a bare JSON verdicts array. Raises on error."""
     prompt = (
-        _build_relevance_prompt(candidates, profile)
+        _build_relevance_prompt(candidates, profile, theme)
         + '\n\nRespond with ONLY a JSON array (no markdown, no prose) of objects: '
         '[{"key": <key>, "relevance": <0-10>, "keep": <bool>, "reason": <string>}]. '
         "One object per post above, echoing each key exactly."
@@ -226,27 +243,34 @@ def _judge_via_cli(candidates: list[dict], profile: dict) -> dict[str, dict]:
     return _normalize_verdicts(raw)
 
 
-def judge_relevance(candidates: list[dict], report: Report) -> dict[str, dict]:
+def judge_relevance(
+    candidates: list[dict], report: Report, theme: str | None = None
+) -> dict[str, dict]:
     """Score candidates against channel.yaml. Returns {c{i}: {relevance, keep, reason}}.
+
+    When `theme` is given, it becomes the dominant filter (see
+    _build_relevance_prompt) so posts are ranked by fit to that one-off roundup
+    topic rather than the standing channel niche.
 
     Path (first available wins; any failure cascades): Anthropic API -> claude CLI
     -> fail open (neutral keep-all). NEVER raises; NEVER returns a partial/empty set
     for a non-empty pool."""
     if not candidates:
         return {}
-    report("discover", f"judging relevance of {len(candidates)} posts…", None)
+    judging = f"theme “{theme.strip()}”" if (theme and theme.strip()) else "relevance"
+    report("discover", f"judging {judging} of {len(candidates)} posts…", None)
     profile = _channel_profile()
 
     verdicts: dict[str, dict] | None = None
     if os.environ.get("ANTHROPIC_API_KEY"):
         try:
-            verdicts = _judge_via_api(candidates, profile)
+            verdicts = _judge_via_api(candidates, profile, theme)
         except Exception as e:  # noqa: BLE001 — cascade to CLI/fail-open
             log.warning("relevance API failed, trying CLI/fail-open: %s", e)
             verdicts = None
     if verdicts is None and shutil.which("claude"):
         try:
-            verdicts = _judge_via_cli(candidates, profile)
+            verdicts = _judge_via_cli(candidates, profile, theme)
         except Exception as e:  # noqa: BLE001 — cascade to fail-open
             log.warning("relevance CLI failed, failing open: %s", e)
             verdicts = None

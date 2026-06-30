@@ -113,7 +113,7 @@ Auto-drafts → TTS (Kokoro) → captions (faster-whisper) → HyperFrames rende
 
 ### Step 3: Find your output
 
-- **Batch:** `output/batch/<date>/` (cover.png + slide_N.png/mp4 + carousel.yaml)
+- **Batch:** `output/batch/<date>/` (cover.png + slide_N.png/mp4 + group_config.yaml)
 - **TUI:** `output/autopilot/<post-id>/`
 - **Grouped carousel:** `output/grouped-carousel/` (or `--output`)
 - **Single make_video:** `output/<template-name>/` (or `output_dir` in YAML)

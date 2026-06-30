@@ -38,7 +38,7 @@ EMIT_VIDEO_DRAFT_TOOL = {
             },
             "headline": {
                 "type": "string",
-                "description": "2-5 word headline for the video.",
+                "description": "2-6 word headline. SEO-FIRST — Instagram indexes it for search, so LEAD WITH THE NAMED ENTITY a person would type (company/lab/product/person), e.g. 'META: TYPE WITH YOUR BRAIN', 'GOOGLE GEMINI GOES FREE'. Generic/poetic/entity-free headlines have no search value and are wrong. No hype words.",
             },
             "body_bullets": {
                 "type": "array",

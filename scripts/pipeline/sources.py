@@ -400,7 +400,12 @@ def discover(sources: dict, report: Report) -> list[dict]:
           "reddit_subs": list[str],   # e.g. ["r/LocalLLaMA"]; [] = skip
           "rss_feeds":   bool,        # True = read latest data/raw/*.jsonl
           "pasted_url":  str | None,  # single URL to fetch, or None
+          "theme":       str | None,  # one-off roundup topic; dominates ranking
         }
+
+    When `theme` is set, candidates are ranked by fit to that topic (the
+    work-backward-from-an-idea flow) and the judge runs even if channel.yaml
+    has relevance_filter: false — a themed roundup is inherently a filter.
     """
     pool: list[dict] = []
     reddit_subs = sources.get("reddit_subs") or []
@@ -427,20 +432,24 @@ def discover(sources: dict, report: Report) -> list[dict]:
 
     # Niche-relevance pass (gated by channel.yaml relevance_filter). Runs under
     # the existing heartbeat so the 15-30s judge call doesn't trip the stall timer.
-    if pool and _relevance.relevance_enabled():
+    # A theme forces the judge on regardless of the channel.yaml switch.
+    theme = (sources.get("theme") or "").strip() or None
+    if pool and (theme or _relevance.relevance_enabled()):
         stop = threading.Event()
+        hb_msg = f"judging theme “{theme}”…" if theme else "judging relevance…"
         hb = threading.Thread(
-            target=_heartbeat, args=(report, stop, "judging relevance…"), daemon=True
+            target=_heartbeat, args=(report, stop, hb_msg), daemon=True
         )
         hb.start()
         try:
-            verdicts = _relevance.judge_relevance(pool, report)
+            verdicts = _relevance.judge_relevance(pool, report, theme=theme)
         finally:
             stop.set()
             hb.join(timeout=5)
         before = len(pool)
         pool = _apply_relevance(pool, verdicts)
-        log.info("relevance: kept %d / %d", len(pool), before)
+        log.info("relevance%s: kept %d / %d",
+                 f" (theme={theme!r})" if theme else "", len(pool), before)
 
     report("discover", f"found {len(pool)} candidates", 1.0)
     return pool

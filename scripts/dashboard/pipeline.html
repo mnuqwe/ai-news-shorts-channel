@@ -102,6 +102,13 @@
 
 <div class="main">
   <div class="engsel" id="engsel"></div>
+  <div class="themebox box" id="themebox" style="display:none; padding:12px 14px;">
+    <label class="cb" style="display:block; margin-bottom:6px;">🎯 Theme <span style="color:var(--dim); font-weight:400;">(optional — work backward from an idea)</span></label>
+    <input id="themeInput" type="text" placeholder='e.g. "top AI usages in game dev", "best new AI tools"'
+      style="width:100%; background:var(--panel2); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:7px 9px; font-size:13px;">
+    <span class="hint" style="color:var(--dim); display:block; margin:6px 2px 0;">↳ ranks the scraped pool by fit to THIS topic instead of the channel niche, and uses it as the cover title.
+      Results are bounded by what's been posted recently — widen subreddits / enable RSS for evergreen themes.</span>
+  </div>
   <div class="rssbox box" id="rssbox" style="display:none;">
     <label class="cb"><input type="checkbox" id="rssToggle"> Also include X/Twitter + arXiv + HF feed</label>
     <span class="hint" style="color:var(--dim)">↳ pulls the latest items from <code>data/raw/*.jsonl</code>.
@@ -171,8 +178,9 @@ function setEngine(e){
   document.getElementById("eng-run_batch").classList.toggle("active", e==="run_batch");
   // run_batch ignores formats/resume; gray them out
   document.getElementById("resumebox").style.opacity = e==="run_batch" ? .4 : 1;
-  // the --rss source toggle only applies to run_batch
+  // the --rss source toggle + --theme box only apply to run_batch
   document.getElementById("rssbox").style.display = e==="run_batch" ? "block" : "none";
+  document.getElementById("themebox").style.display = e==="run_batch" ? "block" : "none";
 }
 
 // resume picker: choose a saved Filter+Rank result to skip scrape+rank
@@ -223,8 +231,10 @@ async function runPipeline(){
 
   const rssToggle=document.getElementById("rssToggle");
   const rss = (ENGINE==="run_batch" && rssToggle && rssToggle.checked) || undefined;
+  const themeInput=document.getElementById("themeInput");
+  const theme = (ENGINE==="run_batch" && themeInput && themeInput.value.trim()) || undefined;
   const j = await (await fetch("/api/pipeline/run",{method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({params, engine:ENGINE, from_discovery: fromDisc||undefined, rss})})).json();
+    body:JSON.stringify({params, engine:ENGINE, from_discovery: fromDisc||undefined, rss, theme})})).json();
   localStorage.setItem(LS_KEY, j.run_id);   // remember so a returning tab can rejoin
   addLog("$ "+j.cmd,"logmeta");
   attachStream(j.run_id, 0, 0);
