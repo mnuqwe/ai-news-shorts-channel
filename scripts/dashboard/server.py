@@ -696,9 +696,30 @@ async def api_rerender(request: Request) -> JSONResponse:
                 status_code=409)
 
     if (d / "group_config.yaml").exists():
-        cfg = str(d / "group_config.yaml")
-        argv = [PY, "scripts/make_grouped_carousel.py", "--config", cfg]
+        cfg_path = d / "group_config.yaml"
+        # Optional aspect-ratio change: persist it into the manifest so the
+        # renderer (which reads ratio from the config) picks it up — and so the
+        # editor reflects the new ratio next time. We write the manifest rather
+        # than pass --ratio because make_grouped_carousel ignores `--ratio square`
+        # (it's the flag default and falls back to the config value).
+        ratio = str(body.get("ratio", "") or "").strip()
+        valid_ratios = {"portrait", "4:5", "square", "1:1", "vertical", "9:16", "story", "reel"}
+        if ratio and ratio in valid_ratios:
+            try:
+                import yaml
+                cfg_data = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
+                if (cfg_data.get("ratio") or "square") != ratio:
+                    cfg_data["ratio"] = ratio
+                    cfg_path.write_text(
+                        yaml.dump(cfg_data, default_flow_style=False,
+                                  allow_unicode=True, sort_keys=False),
+                        encoding="utf-8")
+            except Exception as e:  # noqa: BLE001
+                return JSONResponse({"error": f"could not set ratio: {e}"}, status_code=500)
+        argv = [PY, "scripts/make_grouped_carousel.py", "--config", str(cfg_path)]
         label = f"Re-render grouped {d.name}"
+        if ratio in valid_ratios and ratio:
+            label += f" · {ratio}"
     else:
         rel = str(d.relative_to(FEAT_ROOT.resolve()))
         argv = [PY, "scripts/rerender.py", "--dir", rel]
@@ -856,6 +877,7 @@ def api_get_slide_text(dir: str) -> JSONResponse:
               for s in (cfg.get("slides") or [])]
     return JSONResponse({"title": cfg.get("title", ""),
                          "hook": cfg.get("hook", "The stories everyone in AI is talking about."),
+                         "ratio": (cfg.get("ratio") or "square"),
                          "slides": slides, "categories": SLIDE_CATEGORIES})
 
 

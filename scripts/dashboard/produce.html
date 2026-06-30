@@ -356,6 +356,13 @@ async function loadTextEditor(p){
       <div style="display:flex; align-items:center; gap:8px; position:sticky; top:-16px; z-index:4; background:var(--panel); padding:6px 0 8px; margin-top:-4px; border-bottom:1px solid var(--line);">
         <span style="font-size:12px; color:var(--dim);">Edit each slide's media + text; drag <b>⠿</b> to reorder.</span>
         <span style="flex:1;"></span>
+        <label style="font-size:11px; color:var(--dim); display:flex; align-items:center; gap:4px;" title="Re-render all slides at this aspect ratio">📐
+          <select id="ratioSel" style="background:var(--panel2); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:5px; font-size:11px;">
+            <option value="portrait">Portrait 4:5</option>
+            <option value="square">Square 1:1</option>
+            <option value="vertical">Vertical 9:16</option>
+          </select>
+        </label>
         <button class="rebtn" id="txtSave" data-keep-label onclick="saveSlideText('${reldir}')">💾 Save & re-render</button>
       </div>
       ${html}
@@ -373,6 +380,13 @@ async function loadTextEditor(p){
       <span id="txtStatus" style="display:block; margin-top:8px; font-size:11px; color:var(--dim);"></span>
       <div id="relogbox" style="display:none; margin-top:10px; background:var(--bg); border:1px solid var(--line); border-radius:8px; padding:10px; max-height:240px; overflow-y:auto; font-family:ui-monospace,Menlo,monospace; font-size:11px; color:var(--dim); white-space:pre; line-height:1.6;"></div>
     </div>`;
+  // pre-select the ratio dropdown to the carousel's current ratio (normalize
+  // aliases like 4:5/1:1/9:16 to the three named options)
+  const rsel=document.getElementById("ratioSel");
+  if(rsel){
+    const norm={ "4:5":"portrait", "1:1":"square", "9:16":"vertical", "story":"vertical", "reel":"vertical" };
+    rsel.value = norm[data.ratio] || data.ratio || "portrait";
+  }
   reloadRawYaml(reldir);
 }
 
@@ -626,6 +640,10 @@ async function reRender(){
   if(reBusy) return;   // ignore double-clicks: a render is already in flight
   const fmtEl=document.getElementById("refmt");
   const fmt=fmtEl ? fmtEl.value : "";
+  // grouped editor exposes a ratio picker; passing it re-renders all slides at
+  // that aspect ratio (the server persists it into group_config.yaml first).
+  const ratioEl=document.getElementById("ratioSel");
+  const ratio=ratioEl ? ratioEl.value : "";
   const st=statusEl(); if(st) st.textContent="re-rendering…";
   const logbox=document.getElementById("relogbox");
   if(logbox){ logbox.style.display="block"; logbox.textContent=""; }
@@ -633,7 +651,7 @@ async function reRender(){
   let j;
   try{
     j=await (await fetch("/api/rerender",{method:"POST",headers:{"Content-Type":"application/json"},
-      body:JSON.stringify({dir:LB_DIR, format:fmt||undefined})})).json();
+      body:JSON.stringify({dir:LB_DIR, format:fmt||undefined, ratio:ratio||undefined})})).json();
   }catch(e){ if(st) st.textContent="✗ "+e; setReBusy(false); return; }
   if(j.error){ if(st) st.textContent="✗ "+j.error; setReBusy(false); return; }
   if(reES) reES.close();
