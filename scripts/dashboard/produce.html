@@ -378,6 +378,16 @@ async function loadTextEditor(p){
                 <span class="reel-status" data-i="${i}" style="font-size:11px; color:var(--dim);"></span>
               </div>
               <div class="reel-log" data-i="${i}" style="display:none; margin-top:8px; background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:8px; max-height:180px; overflow-y:auto; font-family:ui-monospace,Menlo,monospace; font-size:10px; color:var(--dim); white-space:pre; line-height:1.5;"></div>
+              <div class="reel-cap-wrap" data-i="${i}" style="display:none; margin-top:10px; padding-top:9px; border-top:1px dashed var(--line);">
+                <div style="display:flex; align-items:center; gap:8px; margin-bottom:6px;">
+                  <span class="alabel" style="margin:0;">📝 Reel caption (paste as the reel's description)</span>
+                  <span style="flex:1;"></span>
+                  <button class="upbtn reel-cap-copy" data-i="${i}" onclick="copyReelCaption(${i})">📋 Copy</button>
+                </div>
+                <textarea class="reel-cap" data-i="${i}" placeholder="SEO caption generates with the reel…"
+                  style="width:100%; min-height:150px; background:var(--bg); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:8px; font-size:12px; line-height:1.5; resize:vertical;"></textarea>
+                <span class="reel-cap-status" data-i="${i}" style="font-size:11px; color:var(--dim);"></span>
+              </div>
             </div>
           </div>` : ''}
         </div>
@@ -646,15 +656,21 @@ async function exportReel(reldir, i){
   }catch(e){ if(s){ s.style.color="#e5534b"; s.textContent="✗ "+e; } if(btn){ btn.disabled=false; btn.textContent="🎬 Render reel"; } return; }
   if(j.error){ if(s){ s.style.color="#e5534b"; s.textContent="✗ "+j.error; } if(btn){ btn.disabled=false; btn.textContent="🎬 Render reel"; } return; }
   if(reelES) reelES.close();
+  let reelFile=null;           // captured from the render log: "[reel] → reel_N_x.mp4"
   reelES=new EventSource("/api/runs/"+j.run_id+"/stream");
   reelES.onmessage=ev=>{ const d=JSON.parse(ev.data);
     if(d.line!==undefined){
       if(logbox){ logbox.textContent+=d.line+"\n"; logbox.scrollTop=logbox.scrollHeight; }
+      // capture the produced reel filename so we can fetch its caption
+      const mf=d.line.match(/\[reel\]\s+(?:caption\s+→\s+)?→?\s*(reel_[^\s]+\.mp4)/);
+      if(mf) reelFile=mf[1];
       // surface a live phase/percentage on the status line
       const mp=d.line.match(/\[composite\]\s+(\d+)%/);
       const mo=d.line.match(/1\/2 rendering the frozen overlay/);
+      const mc=d.line.match(/generating SEO caption/);
       if(s){
-        if(mp){ s.style.color="var(--dim)"; s.textContent="compositing… "+mp[1]+"%"; }
+        if(mc){ s.style.color="var(--dim)"; s.textContent="writing SEO caption…"; }
+        else if(mp){ s.style.color="var(--dim)"; s.textContent="compositing… "+mp[1]+"%"; }
         else if(mo){ s.style.color="var(--dim)"; s.textContent="rendering overlay…"; }
       }
     }
@@ -663,11 +679,39 @@ async function exportReel(reldir, i){
       if(btn){ btn.disabled=false; btn.textContent="🎬 Render reel"; }
       if(d.returncode===0){
         if(s){ s.style.color="var(--accent)"; s.textContent="✓ reel exported — opening folder…"; }
+        loadReelCaption(reldir, i, reelFile);   // pull the SEO caption into the box
         openFolder(reldir+"/reels", document.createElement("span"));
         setTimeout(()=>{ load(); }, 1500);
       } else { if(s){ s.style.color="#e5534b"; s.textContent="✗ reel render failed (exit "+d.returncode+")"; } }
     }
   };
+}
+
+// Fetch the SEO caption written next to the reel and show it in the editable box.
+async function loadReelCaption(reldir, i, reelFile){
+  if(!reelFile) return;
+  const sel=`[data-i="${i}"]`;
+  const wrap=document.querySelector(`.reel-cap-wrap${sel}`);
+  const ta=document.querySelector(`.reel-cap${sel}`);
+  const st=document.querySelector(`.reel-cap-status${sel}`);
+  try{
+    const r=await (await fetch("/api/reel-caption?dir="+encodeURIComponent(reldir)+"&file="+encodeURIComponent(reelFile))).json();
+    if(r.caption){
+      if(wrap) wrap.style.display="block";
+      if(ta) ta.value=r.caption;
+      if(st){ st.style.color="var(--dim)"; st.textContent="edit if you like, then Copy for the reel's description"; }
+    }
+  }catch(e){ /* caption is best-effort; ignore */ }
+}
+
+// Copy the (possibly edited) reel caption to the clipboard.
+function copyReelCaption(i){
+  const ta=document.querySelector(`.reel-cap[data-i="${i}"]`);
+  const st=document.querySelector(`.reel-cap-status[data-i="${i}"]`);
+  if(!ta) return;
+  navigator.clipboard.writeText(ta.value).then(()=>{
+    if(st){ st.style.color="var(--accent)"; st.textContent="✓ copied — paste as the reel's description"; setTimeout(()=>{ st.textContent=""; },2500); }
+  });
 }
 
 // Instagram caption panel — shows caption.md, with copy + (re)generate.
