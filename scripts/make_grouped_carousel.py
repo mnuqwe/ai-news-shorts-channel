@@ -277,9 +277,15 @@ def _stage_single_media(media: Path, work_slides_dir: Path) -> None:
 
 def _render_slide_plate(*, title: str, body: list[str], brand: dict[str, Any],
                         total_slides: int, ratio: str, work: Path, slot: int,
-                        category: str = "", page_index: int = 0) -> Path | None:
+                        category: str = "", page_index: int = 0,
+                        kind_flag: str = "--slide") -> Path | None:
     """Render the static slide overlay as a single PNG, with the media card
-    filled chroma-green (a 1x1 green PNG scaled to fill). Returns the plate path."""
+    filled chroma-green (a 1x1 green PNG scaled to fill). Returns the plate path.
+
+    `kind_flag` selects the make_carousel template: "--slide" (carousel inner
+    slide, default) or "--reel" (9:16 reel-safe layout: text lifted, shorter
+    card). The reel plate's card is smaller/higher, so the card-rect detection
+    below picks it up automatically wherever it lands."""
     width, height = RATIO_DIMS.get(ratio, (1080, 1080))
 
     # A tiny solid-green image becomes the card's media (object-fit: contain over
@@ -319,7 +325,7 @@ def _render_slide_plate(*, title: str, body: list[str], brand: dict[str, Any],
     cfg_path = work / f"plate_{slot}_cfg.yaml"
     cfg_path.write_text(yaml.dump(cfg, default_flow_style=False), encoding="utf-8")
 
-    plate_out = _run_make_carousel(cfg_path, work / f"plate_{slot}_out", "--slide", ratio)
+    plate_out = _run_make_carousel(cfg_path, work / f"plate_{slot}_out", kind_flag, ratio)
     if plate_out and plate_out.suffix == ".png":
         dest = work / f"plate_{slot}.png"
         shutil.move(str(plate_out), str(dest))

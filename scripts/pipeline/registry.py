@@ -22,7 +22,7 @@ VALID_TEXT_LENGTH = ("short", "medium", "long")
 # ever add a new canonical ratio — _RATIO_ALIASES must map to values in here.
 VALID_RATIOS = ("square", "portrait", "vertical")
 VALID_ORCHESTRATORS = ("make_video.py", "make_carousel.py", "make_simple_video.py")
-VALID_CAROUSEL_KINDS = ("cover", "static", "slide", "screenshot")
+VALID_CAROUSEL_KINDS = ("cover", "static", "slide", "screenshot", "reel")
 
 # Maps lowercase string tokens → canonical ratio name.
 # YAML parses unquoted 9:16 / 4:5 / 1:1 as sexagesimal integers (556, 245, 61),

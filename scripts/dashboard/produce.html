@@ -348,6 +348,38 @@ async function loadTextEditor(p){
             </div>
             <span class="slide-genstatus" data-i="${i}" style="font-size:11px; color:var(--dim);"></span>
           </div>
+          ${s.is_video ? `<div style="margin-top:10px; padding-top:9px; border-top:1px dashed var(--line);">
+            <button class="upbtn reel-toggle" data-i="${i}" onclick="toggleReel(${i})"
+              style="white-space:nowrap;">🎬 Export to reel</button>
+            <div class="reel-panel" data-i="${i}" hidden
+              style="margin-top:10px; padding:10px; background:var(--panel2); border:1px solid var(--line); border-radius:8px;">
+              <div class="alabel" style="margin:0 0 4px;">🎬 Reel — 9:16 video, lighter text (no page number)</div>
+              <div class="alabel" style="margin:6px 0 4px;">Reel heading</div>
+              <input class="reel-title" data-i="${i}" value="${esc(s.title)}" placeholder="Reel heading"
+                style="width:100%; background:var(--bg); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:6px; font-size:12px; font-weight:700;">
+              <div class="alabel" style="margin:8px 0 4px;">Reel body</div>
+              <textarea class="reel-body" data-i="${i}" placeholder="One short punchy line"
+                style="width:100%; min-height:48px; background:var(--bg); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:6px; font-size:12px; line-height:1.5; resize:vertical;">${esc(s.body)}</textarea>
+              <div class="alabel" style="margin:8px 0 4px;">Reel length${s.media_duration?` — full clip is ~${s.media_duration}s`:''}</div>
+              <div style="display:flex; gap:6px; align-items:center;">
+                <input class="reel-dur" data-i="${i}" type="number" min="2" max="900" value="${s.media_duration||''}" placeholder="${s.media_duration||'auto'}"
+                  style="width:90px; background:var(--bg); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:6px; font-size:12px;">
+                <span style="font-size:11px; color:var(--dim);">seconds — blank = full clip. Reels can exceed 30s (up to 15 min).</span>
+              </div>
+              <div class="alabel" style="margin:8px 0 4px;">✨ Optimize for reel — optional: how should it sound?</div>
+              <div style="display:flex; gap:6px; align-items:stretch;">
+                <input class="reel-idea" data-i="${i}" placeholder="e.g. hook-first, one-line, curious tone…"
+                  onkeydown="if(event.key==='Enter'){event.preventDefault();genReelText('${reldir}',${i});}"
+                  style="flex:1; background:var(--bg); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:6px; font-size:11px;">
+                <button class="upbtn reel-gen" data-i="${i}" onclick="genReelText('${reldir}',${i})" style="white-space:nowrap;">✨ Prefill</button>
+              </div>
+              <div style="display:flex; align-items:center; gap:8px; margin-top:10px;">
+                <button class="rebtn reel-render" data-i="${i}" onclick="exportReel('${reldir}',${i})">🎬 Render reel</button>
+                <span class="reel-status" data-i="${i}" style="font-size:11px; color:var(--dim);"></span>
+              </div>
+              <div class="reel-log" data-i="${i}" style="display:none; margin-top:8px; background:var(--bg); border:1px solid var(--line); border-radius:6px; padding:8px; max-height:180px; overflow-y:auto; font-family:ui-monospace,Menlo,monospace; font-size:10px; color:var(--dim); white-space:pre; line-height:1.5;"></div>
+            </div>
+          </div>` : ''}
         </div>
       </div>
     </div>`;
@@ -559,6 +591,83 @@ async function genSlide(reldir, i){
     } else { if(s){ s.style.color="#e5534b"; s.textContent="✗ "+(r.error||"failed"); } }
   }catch(e){ if(s){ s.style.color="#e5534b"; s.textContent="✗ "+e; } }
   if(btn){ btn.disabled=false; btn.textContent="✨ Rewrite"; }
+}
+
+// ---- Export to reel (per slide) ------------------------------------------
+// Expand/collapse the reel panel for slide i.
+function toggleReel(i){
+  const panel=document.querySelector(`.reel-panel[data-i="${i}"]`);
+  const btn=document.querySelector(`.reel-toggle[data-i="${i}"]`);
+  if(!panel) return;
+  const open=panel.hasAttribute("hidden");
+  if(open){ panel.removeAttribute("hidden"); if(btn) btn.textContent="🎬 Hide reel"; }
+  else    { panel.setAttribute("hidden",""); if(btn) btn.textContent="🎬 Export to reel"; }
+}
+// Ask Claude for lighter, reel-optimized heading + body (fills the reel fields,
+// does NOT save/render). Optional idea box steers the tone.
+async function genReelText(reldir, i){
+  const sel=`[data-i="${i}"]`;
+  const btn=document.querySelector(`.reel-gen${sel}`);
+  const s=document.querySelector(`.reel-status${sel}`);
+  const idea=(document.querySelector(`.reel-idea${sel}`)||{}).value||"";
+  if(btn){ btn.disabled=true; btn.textContent="prefilling…"; }
+  if(s){ s.style.color="var(--dim)"; s.textContent="asking Claude for reel text…"; }
+  try{
+    const r=await (await fetch("/api/generate-reel-text",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({dir:reldir, index:i, guidance:idea})})).json();
+    if(r.ok){
+      const t=document.querySelector(`.reel-title${sel}`); const b=document.querySelector(`.reel-body${sel}`);
+      if(r.title && t) t.value=r.title;
+      if(r.body && b)  b.value=r.body;
+      if(s){ s.style.color="var(--accent)"; s.textContent="✓ filled in — tweak, then Render reel"; }
+    } else { if(s){ s.style.color="#e5534b"; s.textContent="✗ "+(r.error||"failed"); } }
+  }catch(e){ if(s){ s.style.color="#e5534b"; s.textContent="✗ "+e; } }
+  if(btn){ btn.disabled=false; btn.textContent="✨ Prefill"; }
+}
+// Render slide i as a 9:16 reel into <batch>/reels/. Streams the render log.
+let reelES=null;
+async function exportReel(reldir, i){
+  const sel=`[data-i="${i}"]`;
+  const btn=document.querySelector(`.reel-render${sel}`);
+  const s=document.querySelector(`.reel-status${sel}`);
+  const logbox=document.querySelector(`.reel-log${sel}`);
+  const title=(document.querySelector(`.reel-title${sel}`)||{}).value||"";
+  const bodyv=(document.querySelector(`.reel-body${sel}`)||{}).value||"";
+  const cat=(document.querySelector(`.txt-cat${sel}`)||{}).value||"";
+  const durRaw=(document.querySelector(`.reel-dur${sel}`)||{}).value||"";
+  const duration=durRaw!=="" ? Number(durRaw) : undefined;
+  if(btn){ btn.disabled=true; btn.textContent="⏳ rendering…"; }
+  if(s){ s.style.color="var(--dim)"; s.textContent="rendering reel…"; }
+  if(logbox){ logbox.style.display="block"; logbox.textContent=""; }
+  let j;
+  try{
+    j=await (await fetch("/api/export-reel",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({dir:reldir, index:i, title, body:bodyv, category:cat, duration})})).json();
+  }catch(e){ if(s){ s.style.color="#e5534b"; s.textContent="✗ "+e; } if(btn){ btn.disabled=false; btn.textContent="🎬 Render reel"; } return; }
+  if(j.error){ if(s){ s.style.color="#e5534b"; s.textContent="✗ "+j.error; } if(btn){ btn.disabled=false; btn.textContent="🎬 Render reel"; } return; }
+  if(reelES) reelES.close();
+  reelES=new EventSource("/api/runs/"+j.run_id+"/stream");
+  reelES.onmessage=ev=>{ const d=JSON.parse(ev.data);
+    if(d.line!==undefined){
+      if(logbox){ logbox.textContent+=d.line+"\n"; logbox.scrollTop=logbox.scrollHeight; }
+      // surface a live phase/percentage on the status line
+      const mp=d.line.match(/\[composite\]\s+(\d+)%/);
+      const mo=d.line.match(/1\/2 rendering the frozen overlay/);
+      if(s){
+        if(mp){ s.style.color="var(--dim)"; s.textContent="compositing… "+mp[1]+"%"; }
+        else if(mo){ s.style.color="var(--dim)"; s.textContent="rendering overlay…"; }
+      }
+    }
+    if(d.done){
+      reelES.close();
+      if(btn){ btn.disabled=false; btn.textContent="🎬 Render reel"; }
+      if(d.returncode===0){
+        if(s){ s.style.color="var(--accent)"; s.textContent="✓ reel exported — opening folder…"; }
+        openFolder(reldir+"/reels", document.createElement("span"));
+        setTimeout(()=>{ load(); }, 1500);
+      } else { if(s){ s.style.color="#e5534b"; s.textContent="✗ reel render failed (exit "+d.returncode+")"; } }
+    }
+  };
 }
 
 // Instagram caption panel — shows caption.md, with copy + (re)generate.

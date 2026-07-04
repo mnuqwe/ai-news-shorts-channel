@@ -234,7 +234,7 @@ def _scan_dir_for_posts(base: Path, branch_tag: str, kind: str) -> list[dict]:
         final_markers = {"manifest.json", "group_config.yaml", "final.mp4",
                          "cover.mp4", "cover.png"}
         has_final = bool(final_markers & fileset) or any(
-            f.startswith("slide_") and Path(f).suffix.lower() in MEDIA_EXTS
+            f.startswith(("slide_", "reel_")) and Path(f).suffix.lower() in MEDIA_EXTS
             for f in files
         )
         if not has_final:
@@ -842,6 +842,145 @@ async def api_generate_slide(request: Request) -> JSONResponse:
         return JSONResponse({"error": f"slide generation failed: {e}"}, status_code=500)
 
 
+@app.post("/api/generate-reel-text")
+async def api_generate_reel_text(request: Request) -> JSONResponse:
+    """Pre-fill a LIGHTER, reel-optimized heading + body for ONE slide of a
+    grouped carousel, optionally steered by free-text `guidance`. Body:
+    {dir, index, guidance}. `index` is 0-based into `slides:` (slide_2 = 0).
+    Returns {title, body} WITHOUT saving — the Export-to-reel panel fills the
+    fields so the user can tweak, then render."""
+    import sys as _sys
+    if str(FEAT_ROOT / "scripts") not in _sys.path:
+        _sys.path.insert(0, str(FEAT_ROOT / "scripts"))
+    body = await request.json()
+    d = _safe_post_dir(body.get("dir", ""))
+    if not d or not d.exists():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    cfg_path = d / "group_config.yaml"
+    if not cfg_path.exists():
+        return JSONResponse({"error": "not a grouped carousel"}, status_code=400)
+    try:
+        idx = int(body.get("index"))
+    except (TypeError, ValueError):
+        return JSONResponse({"error": "index must be an integer"}, status_code=400)
+    guidance = str(body.get("guidance", "") or "").strip()
+    try:
+        import yaml
+        from pipeline.caption import generate_reel
+        cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
+        slides = cfg.get("slides") or []
+        if idx < 0 or idx >= len(slides):
+            return JSONResponse({"error": f"no slide at index {idx}"}, status_code=400)
+        out = generate_reel(slides[idx], guidance or None)
+        if not out.get("title") and not out.get("body"):
+            return JSONResponse({"error": "AI returned nothing — try again"}, status_code=502)
+        return JSONResponse({"ok": True, "title": out.get("title", ""),
+                             "body": out.get("body", "")})
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"error": f"reel text generation failed: {e}"}, status_code=500)
+
+
+def _slugify(text: str, fallback: str) -> str:
+    """A short filename-safe slug from a title (e.g. 'Atoms, moved' -> 'atoms-moved')."""
+    import re as _re
+    slug = _re.sub(r"[^a-z0-9]+", "-", (text or "").lower()).strip("-")
+    slug = "-".join(slug.split("-")[:5])   # cap at ~5 words
+    return slug or fallback
+
+
+@app.post("/api/export-reel")
+async def api_export_reel(request: Request) -> JSONResponse:
+    """Export ONE slide of a grouped carousel as a 9:16 reel video.
+
+    Body: {dir, index, title, body, category?, ratio?}. `index` is 0-based into
+    `slides:` (slide_2 = 0). Renders via scripts/make_reel.py into
+    <batch>/reels/reel_<n>_<slug>.mp4 — reusing the slide's SOURCE media and the
+    (possibly user-edited) reel-optimized text. Streams like other renders."""
+    body = await request.json()
+    d = _safe_post_dir(body.get("dir", ""))
+    if not d or not d.exists():
+        return JSONResponse({"error": "bad dir"}, status_code=400)
+    cfg_path = d / "group_config.yaml"
+    if not cfg_path.exists():
+        return JSONResponse({"error": "not a grouped carousel"}, status_code=400)
+    try:
+        idx = int(body.get("index"))
+    except (TypeError, ValueError):
+        return JSONResponse({"error": "index must be an integer"}, status_code=400)
+
+    try:
+        import yaml
+        cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
+        slides = cfg.get("slides") or []
+        if idx < 0 or idx >= len(slides):
+            return JSONResponse({"error": f"no slide at index {idx}"}, status_code=400)
+        slide = slides[idx]
+
+        # Resolve the slide's SOURCE media (what the card shows) relative to the
+        # batch dir, same as make_grouped_carousel does.
+        media_ref = slide.get("media") or ""
+        media = Path(media_ref)
+        if not media.is_absolute():
+            media = (d / media_ref).resolve()
+        if not media.exists():
+            return JSONResponse({"error": f"slide media not found: {media_ref}"}, status_code=400)
+
+        title = str(body.get("title") or slide.get("title") or "").strip()
+        reel_body = str(body.get("body") or "").strip()
+        if not reel_body:
+            b = slide.get("body")
+            reel_body = " ".join(b) if isinstance(b, list) else str(b or "")
+        category = str(body.get("category") or slide.get("category") or "").strip()
+        fit = str(slide.get("fit") or "auto").strip() or "auto"
+
+        ratio = str(body.get("ratio", "") or "vertical").strip()
+        valid_ratios = {"vertical", "9:16", "story", "reel", "portrait", "4:5", "square", "1:1"}
+        if ratio not in valid_ratios:
+            ratio = "vertical"
+
+        music_ref = cfg.get("music")
+        music = None
+        if music_ref:
+            mp = Path(music_ref)
+            music = mp if mp.is_absolute() else (d / music_ref).resolve()
+
+        slide_n = idx + 2   # slide_1 is the cover
+        slug = _slugify(title, f"slide{slide_n}")
+        out_path = d / "reels" / f"reel_{slide_n}_{slug}.mp4"
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"error": f"could not prepare reel: {e}"}, status_code=500)
+
+    # Reject a second concurrent render for the same output file.
+    target_key = str(out_path.resolve())
+    for rec in RUNS.values():
+        if not rec.get("done") and rec.get("target_dir") == target_key:
+            return JSONResponse(
+                {"error": "this reel is already rendering; wait for it to finish"},
+                status_code=409)
+
+    # Optional explicit duration (seconds). Reels can exceed the 30s carousel cap
+    # — e.g. exporting a full 45s clip. Omit to let make_reel use the clip's own
+    # full length (video) or a short hold (image).
+    duration = body.get("duration")
+    dur_arg = None
+    if duration not in (None, "", 0, "0"):
+        try:
+            dur_arg = max(2, min(900, int(round(float(duration)))))
+        except (TypeError, ValueError):
+            return JSONResponse({"error": "duration must be a number of seconds"}, status_code=400)
+
+    argv = [PY, "scripts/make_reel.py",
+            "--media", str(media), "--title", title, "--body", reel_body,
+            "--category", category, "--ratio", ratio, "--fit", fit,
+            "--output", str(out_path)]
+    if dur_arg:
+        argv += ["--duration", str(dur_arg)]
+    if music and music.exists():
+        argv += ["--music", str(music)]
+    return await _spawn(argv, str(FEAT_ROOT), label=f"Export reel · slide {slide_n}",
+                        branch="feat/autopilot-tui", target_dir=target_key)
+
+
 # Categories the carousel template recognizes (gradient kicker labels).
 SLIDE_CATEGORIES = [
     "AI NEWS", "AI SERIES", "RESEARCH", "OPEN SOURCE",
@@ -871,10 +1010,31 @@ def api_get_slide_text(dir: str) -> JSONResponse:
         cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
     except Exception as e:  # noqa: BLE001
         return JSONResponse({"error": f"could not read config: {e}"}, status_code=500)
-    slides = [{"title": s.get("title", ""),
-               "body": _body_to_text(s.get("body")),
-               "category": (s.get("category") or "").strip()}
-              for s in (cfg.get("slides") or [])]
+    slides = []
+    for s in (cfg.get("slides") or []):
+        # Flag video slides so the UI can offer "Export to reel" (reels are video
+        # only), and surface the clip's full length so the reel-duration field
+        # can default to it (a reel may run longer than the 30s carousel cap).
+        media_ref = s.get("media") or ""
+        mp = Path(media_ref)
+        if not mp.is_absolute():
+            mp = (d / media_ref)
+        is_vid = mp.suffix.lower() in {".mp4", ".mov", ".webm", ".m4v"}
+        vid_dur = None
+        if is_vid and mp.exists():
+            try:
+                import sys as _sys
+                if str(FEAT_ROOT / "scripts") not in _sys.path:
+                    _sys.path.insert(0, str(FEAT_ROOT / "scripts"))
+                from make_grouped_carousel import _media_duration
+                dd = _media_duration(mp)
+                vid_dur = round(dd) if dd else None
+            except Exception:  # noqa: BLE001
+                vid_dur = None
+        slides.append({"title": s.get("title", ""),
+                       "body": _body_to_text(s.get("body")),
+                       "category": (s.get("category") or "").strip(),
+                       "is_video": is_vid, "media_duration": vid_dur})
     return JSONResponse({"title": cfg.get("title", ""),
                          "hook": cfg.get("hook", "The stories everyone in AI is talking about."),
                          "ratio": (cfg.get("ratio") or "square"),

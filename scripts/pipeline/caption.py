@@ -19,6 +19,8 @@ import os
 import subprocess
 from pathlib import Path
 
+from .style import NO_EM_DASH_RULE, strip_em_dashes
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 HASHTAG_BANK = (
@@ -76,8 +78,10 @@ def _build_prompt(title: str, slides: list[dict]) -> str:
         "FORMAT: short paragraphs separated by line breaks for skimmability. Use "
         "<=4 tasteful emojis as visual anchors (never replacing words). Keep total "
         "length punchy (Instagram truncates ~125 chars and readability drops past "
-        "~300 words). Output ONLY the caption text — no preamble, no explanation, "
+        "~300 words). Output ONLY the caption text, no preamble, no explanation, "
         "no markdown headers.",
+        "",
+        NO_EM_DASH_RULE,
     ]
     return "\n".join(lines)
 
@@ -107,13 +111,13 @@ def generate_caption(title: str, slides: list[dict]) -> str:
                 messages=[{"role": "user", "content": prompt}],
             )
             text = "".join(b.text for b in resp.content if getattr(b, "type", "") == "text").strip()
-            return text or _fallback(title, slides)
+            return strip_em_dashes(text) or _fallback(title, slides)
         # CLI fallback (uses the Claude Code subscription)
         result = subprocess.run(
             ["claude", "-p", prompt], capture_output=True, text=True, timeout=60,
         )
         if result.returncode == 0 and result.stdout.strip():
-            return result.stdout.strip()
+            return strip_em_dashes(result.stdout.strip())
     except Exception:  # noqa: BLE001 — never kill the caller
         pass
     return _fallback(title, slides)
@@ -158,6 +162,8 @@ def _build_cover_prompt(slides: list[dict], guidance: str | None = None) -> str:
         ]
     lines += [
         "",
+        NO_EM_DASH_RULE,
+        "",
         "Reply with EXACTLY two lines and nothing else:",
         "TITLE: <the all-caps title>",
         "SUBHEADING: <the subheading sentence>",
@@ -175,7 +181,8 @@ def _parse_cover(raw: str) -> dict:
             title = s.split(":", 1)[1].strip().strip('"').strip()
         elif low.startswith("subheading:") or low.startswith("subtitle:"):
             subtitle = s.split(":", 1)[1].strip().strip('"').strip()
-    return {"title": title.upper() if title else "", "subtitle": subtitle}
+    return {"title": strip_em_dashes(title.upper()) if title else "",
+            "subtitle": strip_em_dashes(subtitle)}
 
 
 def generate_cover(slides: list[dict], guidance: str | None = None) -> dict:
@@ -250,6 +257,8 @@ def _build_slide_prompt(slide: dict, *, cover_title: str = "",
         ]
     lines += [
         "",
+        NO_EM_DASH_RULE,
+        "",
         "Reply with EXACTLY two lines and nothing else:",
         "HEADING: <the heading>",
         "BODY: <the body sentence(s)>",
@@ -267,7 +276,7 @@ def _parse_slide(raw: str) -> dict:
             title = s.split(":", 1)[1].strip().strip('"').strip()
         elif low.startswith("body:"):
             body = s.split(":", 1)[1].strip().strip('"').strip()
-    return {"title": title, "body": body}
+    return {"title": strip_em_dashes(title), "body": strip_em_dashes(body)}
 
 
 def generate_slide(slide: dict, *, cover_title: str = "",
@@ -278,6 +287,84 @@ def generate_slide(slide: dict, *, cover_title: str = "",
     strings on failure so the caller can keep whatever it already had."""
     prompt = _build_slide_prompt(slide, cover_title=cover_title,
                                  siblings=siblings, guidance=guidance)
+    try:
+        api_key = os.environ.get("ANTHROPIC_API_KEY")
+        if api_key:
+            import anthropic
+            client = anthropic.Anthropic(api_key=api_key)
+            resp = client.messages.create(
+                model="claude-sonnet-4-5",
+                max_tokens=200,
+                messages=[{"role": "user", "content": prompt}],
+            )
+            text = "".join(b.text for b in resp.content
+                           if getattr(b, "type", "") == "text").strip()
+            return _parse_slide(text)
+        result = subprocess.run(
+            ["claude", "-p", prompt], capture_output=True, text=True, timeout=60,
+        )
+        if result.returncode == 0 and result.stdout.strip():
+            return _parse_slide(result.stdout)
+    except Exception:  # noqa: BLE001 — never kill the caller
+        pass
+    return {"title": "", "body": ""}
+
+
+def _build_reel_prompt(slide: dict, guidance: str | None = None) -> str:
+    """Prompt Claude to rewrite ONE slide's heading + body as an Instagram REEL.
+
+    A reel is a single vertical video, watched (not swiped), so the copy is even
+    LIGHTER than a carousel slide: a short hooky heading and one punchy line that
+    a viewer reads in a glance. Steered by optional free-text `guidance`."""
+    body = slide.get("body")
+    if isinstance(body, list):
+        body = " ".join(body)
+    lines = [
+        "You are writing the on-screen text for an Instagram REEL (a single "
+        "vertical video) for BinaryFeed — a channel posting share-worthy AI & "
+        "tech news for a smart but NON-TECHNICAL audience. Informative and "
+        "genuinely interested, never hypey (no 'insane', 'mind-blowing', "
+        "'game-changing').",
+        "",
+        "A reel is WATCHED, not swiped — so the text must be LIGHT and instantly "
+        "readable: less text than a carousel slide, front-loaded to hook a "
+        "scrolling viewer in the first second.",
+        "",
+        "The story, as it stands now:",
+        f"  HEADING: {slide.get('title','')}",
+        f"  BODY: {body or ''}",
+        "",
+        "Rewrite it for a reel, staying TRUE to the same story (do not invent "
+        "facts not implied by the current text):",
+        "- HEADING: a tight hook, <=6 words. Lead with the concrete subject (the "
+        "  named company/product/person or the specific thing that happened).",
+        "- BODY: exactly ONE short plain-language sentence, <=14 words, that makes "
+        "  a scroller want to stop. Name the real entity. Concrete over vague.",
+    ]
+    if guidance and guidance.strip():
+        lines += [
+            "",
+            "IMPORTANT — the user wants this reel to follow this direction "
+            "(honor it while keeping the rules above):",
+            f"  \"{guidance.strip()}\"",
+        ]
+    lines += [
+        "",
+        NO_EM_DASH_RULE,
+        "",
+        "Reply with EXACTLY two lines and nothing else:",
+        "HEADING: <the heading>",
+        "BODY: <the one-sentence body>",
+    ]
+    return "\n".join(lines)
+
+
+def generate_reel(slide: dict, guidance: str | None = None) -> dict:
+    """Return {'title': ..., 'body': ...} — a lighter, reel-optimized rewrite of
+    one slide's heading + body, steered by optional user guidance. Returns empty
+    strings on failure so the caller can keep whatever it already had. Reuses the
+    slide-reply parser (same HEADING/BODY shape)."""
+    prompt = _build_reel_prompt(slide, guidance)
     try:
         api_key = os.environ.get("ANTHROPIC_API_KEY")
         if api_key:

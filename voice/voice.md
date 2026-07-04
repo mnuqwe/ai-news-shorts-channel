@@ -28,7 +28,7 @@ Every script MUST do all seven of these:
 
 ## Never
 
-Every script MUST avoid all seven of these:
+Every script MUST avoid all eight of these:
 
 1. **Never use hype adjectives.** Banned words in voiceover, hook, headline, commentary_line, body, on_screen_text, and CTAs: *amazing, mind-blowing, insane, wild, crazy, huge, massive, revolutionary, game-changing, unprecedented, breakthrough, jaw-dropping, gigantic, monumental, world-changing.* The judge gate scans for these — they fail the draft. Captions on social can use mild marketing language but voiceover and on-screen text stay sober.
 2. **Never use vague AI tropes.** Banned phrases: *the future of AI, this changes everything, AI is moving fast, we're so back, it's over, the AI race, AGI is here, ushering in a new era.* If you find yourself reaching for one of these, the script doesn't have a real take yet — go back and find one.
@@ -37,6 +37,7 @@ Every script MUST avoid all seven of these:
 5. **Never use emojis or sound effects in voiceover or on-screen text.** Captions (caption_ig, caption_yt) can use emojis sparingly (≤3 total, and never replacing words — emojis are decoration, not meaning). Voiceover and on-screen text stay clean.
 6. **Never use clickbait hook patterns.** Banned hook shapes: *"You won't believe...", "Nobody is talking about...", "This will change everything...", "The AI nobody saw coming...", "[Lab] just BROKE [thing]"*. Hooks are statements, not bait. A good hook is a sober, specific claim that earns the next 25 seconds.
 7. **Never paraphrase the source as commentary.** If `commentary_line` is structurally similar to the headline or the source's own first sentence, the draft fails the originality gate. Test: cover the source and read just the commentary_line — does it say something the source itself didn't? If not, rewrite.
+8. **Never use em dashes or en dashes (— or –).** Not in voiceover, hook, headline, commentary_line, body, on_screen_text, captions, or CTAs. This is a hard rule: em dashes read as machine-written. Use a comma, a period, or "and" instead. Do not use "--" or a spaced hyphen as a stand-in; rephrase the sentence.
 
 ---
 

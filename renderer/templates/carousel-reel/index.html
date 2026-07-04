@@ -1,0 +1,392 @@
+<!doctype html>
+<!--
+  carousel-reel — BinaryFeed REEL slide (Design System v1.0, 9:16 safe-area tuned).
+
+  A reel is a single vertical video watched in-feed, so Instagram overlays its OWN
+  UI (username, caption, Follow button, audio, action rail) across the BOTTOM of the
+  frame. This template is a reel-safe variant of `carousel-slide`, top → bottom:
+
+    * BRANDING PILL — a rounded logo + wordmark lockup, top-left. This is the ONLY
+      branding/kicker (there is NO category label like TOOLS/RESEARCH on a reel).
+    * HEADING + SUBHEADING — a tight text block directly under the pill.
+    * MEDIA CARD — sits DIRECTLY under the text (small gap, they touch as one unit)
+      and grows to fill the remaining space down to the safe zone.
+    * CONTENT-DRIVEN — the text takes exactly the height it needs and the media
+      (flex:1) consumes the rest: shorter text ⇒ taller media, longer ⇒ shorter.
+    * NO footer, NO page pill, NO category. The bottom ~23% is reserved so IG's
+      caption/username/Follow overlay never covers our content.
+
+  YAML-driven via the post-data block (same `slide` payload as carousel-slide):
+    brand.name            — wordmark (default "BinaryFeed")
+    slide.category         — gradient kicker label (e.g. "AI NEWS", "TOOLS")
+    slide.heading          — big uppercase headline (the hero line)
+    slide.body             — one short supporting sentence (array or string)
+    slide.fit              — contain (default) | crop | blur
+    assets.media           — image or video filename
+    assets.media_is_video  — bool; selects <video> vs <img>
+-->
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <title>BinaryFeed Reel</title>
+  <script src="https://cdn.jsdelivr.net/npm/gsap@3/dist/gsap.min.js"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link
+    href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+    rel="stylesheet"
+  />
+  <style>
+    :root {
+      --bg: #000000;
+      --white: #ffffff;
+      --gray-2: #bdbdbd;      /* supporting text */
+      --gray-3: #71717a;      /* tertiary */
+      --safe: 40px;                /* tuned reel side margin (see tuner.html) */
+      --radius: 28px;
+      --font: "Inter", -apple-system, system-ui, sans-serif;
+      --grad: linear-gradient(100deg, #ff6a00 0%, #ff2d92 52%, #8b5cf6 100%);
+    }
+
+    html, body {
+      margin: 0;
+      padding: 0;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: var(--bg);
+    }
+    .stage {
+      position: relative;
+      width: 100vw;
+      height: 100vh;
+      overflow: hidden;
+      background: var(--bg);
+      font-family: var(--font);
+    }
+
+    /* ====================================================================
+       LOGO MARK — gradient-ring circle wrapping a 3x3 grid glyph
+       ==================================================================== */
+    .mark {
+      flex: 0 0 auto;
+      border-radius: 50%;
+      background: var(--grad);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .mark .inner {
+      border-radius: 50%;
+      background: var(--bg);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .mark svg { display: block; }
+    .mark svg rect { fill: var(--white); }
+    .mark .mark-img { width: 100%; height: 100%; border-radius: 50%; object-fit: cover; }
+    .mark.has-img { background: none; }
+
+    /* ====================================================================
+       ZONE 1 — BRANDING PILL (rounded lockup: logo mark + wordmark in a
+       gradient-bordered oval, top-left). Replaces the plain lockup + the old
+       category kicker — this pill IS the branding on a reel.
+       ==================================================================== */
+    .brandpill {
+      position: absolute;
+      top: 172px;                  /* tuned reel position (see tuner.html) */
+      left: var(--safe);
+      z-index: 6;
+      display: inline-flex;
+      align-items: center;
+      gap: 14px;
+      padding: 12px 26px 12px 12px;
+      border-radius: 999px;
+      background: rgba(255, 255, 255, 0.06);
+      border: 1.5px solid rgba(255, 255, 255, 0.14);
+    }
+    .brandpill .mark { width: 52px; height: 52px; }
+    .brandpill .mark .inner { width: 45px; height: 45px; }
+    .brandpill .wordmark {
+      font-weight: 600;
+      font-size: 30px;
+      letter-spacing: -0.01em;
+      color: var(--white);
+    }
+
+    /* ====================================================================
+       FRAME — a TIGHT, TOP-ANCHORED stack: heading → subheading → media, each
+       hugging the next (no big gaps). The block starts right under the branding
+       pill; the boot script sizes the text to its content and gives the media
+       card the remaining vertical room down to the bottom safe zone, so the
+       whole thing reads as one compact unit driven by the text length.
+       ==================================================================== */
+    .frame {
+      position: absolute;
+      top: 150px;                  /* just under the branding pill (JS refines) */
+      left: var(--safe);
+      right: var(--safe);
+      bottom: 0;                   /* JS sets an exact height (to the safe zone) */
+      z-index: 3;
+      display: flex;
+      flex-direction: column;
+    }
+
+    /* ZONE 2 — TEXT BLOCK (heading + subheading, hugging the media below) */
+    .text-block {
+      flex: 0 0 auto;
+    }
+    .headline {
+      font-weight: 800;
+      font-size: 81px;             /* tuned (see tuner.html) */
+      line-height: 0.95;
+      letter-spacing: -0.015em;
+      text-transform: uppercase;
+      color: var(--white);
+      margin: 0;
+    }
+    .support {
+      font-weight: 500;
+      font-size: 30px;
+      line-height: 1.28;
+      color: var(--gray-2);
+      margin: 22px 0 0;            /* tuned headline → sub gap (see tuner.html) */
+    }
+    .support:empty { display: none; }
+    .support p { margin: 0; }
+    .support p + p { margin-top: 0.1em; }
+
+    /* ZONE 3 — MEDIA CARD: sits DIRECTLY under the text (small gap) and grows to
+       fill whatever vertical room is left, so text + media touch as one unit. */
+    .media-wrap {
+      flex: 1 1 auto;
+      min-height: 0;
+      margin-top: 38px;            /* tuned text → media gap (JS uses same GAP) */
+      position: relative;
+      border-radius: var(--radius);
+      overflow: hidden;
+    }
+    .media-wrap .media-bg {
+      position: absolute;
+      top: 50%; left: 50%;
+      width: 100%; height: 100%;
+      object-fit: cover;
+      transform: translate(-50%, -50%) scale(1.12);
+      filter: blur(30px) brightness(0.5) saturate(1.1);
+      z-index: 0;
+      display: none;               /* only shown in fit:"blur" mode */
+    }
+    .media-wrap .media-fg {
+      position: absolute;
+      top: 50%; left: 50%;
+      width: 100%; height: 100%;
+      object-fit: contain;
+      transform: translate(-50%, -50%);
+      border-radius: var(--radius);
+      z-index: 1;
+    }
+  </style>
+</head>
+<body>
+  <div
+    id="stage"
+    class="stage"
+    data-composition-id="carousel-reel"
+    data-start="0"
+    data-width="1080"
+    data-height="1920"
+    data-fps="30"
+    data-duration="8"
+  >
+    <!-- ZONE 1: branding pill -->
+    <div class="brandpill clip" id="header" data-start="0" data-duration="8" data-track-index="1">
+      <span class="mark" id="mark-header"><img class="mark-img" id="mark-img-header" alt="" style="display:none" /><span class="inner">
+        <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
+          <rect x="3"  y="3"  width="6" height="6" rx="1.6"/>
+          <rect x="11" y="3"  width="6" height="6" rx="1.6"/>
+          <rect x="19" y="3"  width="6" height="6" rx="1.6"/>
+          <rect x="3"  y="11" width="6" height="6" rx="1.6"/>
+          <rect x="11" y="11" width="6" height="6" rx="1.6"/>
+          <rect x="19" y="11" width="6" height="6" rx="1.6"/>
+          <rect x="3"  y="19" width="6" height="6" rx="1.6"/>
+          <rect x="11" y="19" width="6" height="6" rx="1.6"/>
+          <rect x="19" y="19" width="6" height="6" rx="1.6"/>
+        </svg>
+      </span></span>
+      <span class="wordmark" id="wordmark">BinaryFeed</span>
+    </div>
+
+    <!-- FRAME: text on top, media card centered below -->
+    <div class="frame" id="frame">
+      <!-- ZONE 2: text (heading + subheading) -->
+      <div class="text-block clip" id="text-block" data-start="0" data-duration="8" data-track-index="2">
+        <h2 class="headline" id="headline"></h2>
+        <div class="support" id="support"></div>
+      </div>
+
+      <!-- ZONE 3: media (hero), centered in the vertical middle -->
+      <div class="media-wrap" id="media-wrap">
+        <img id="media-bg" class="media-bg" src="cover_media.png" alt="" aria-hidden="true" />
+        <img id="media-img" class="media-fg clip" data-start="0" data-duration="8" data-track-index="0" src="cover_media.png" alt="" />
+      </div>
+    </div>
+
+    <script id="post-data" type="application/json">
+{
+  "brand": { "name": "BinaryFeed" },
+  "slide": {
+    "heading": "ANY TOPIC TO A DOCUMENTARY",
+    "fit": "contain",
+    "body": [
+      "Higgsfield turns any subject into a 10-minute explainer video."
+    ]
+  },
+  "assets": { "media": "cover_media.png", "media_is_video": false },
+  "render": { "width": 1080, "height": 1920, "fps": 30, "duration_sec": 8 }
+}
+    </script>
+  </div>
+
+  <script>
+    // ====================================================================
+    // 1. HYDRATE
+    // ====================================================================
+    const POST = JSON.parse(document.getElementById("post-data").textContent);
+    const brand = POST.brand || {};
+    const slide = POST.slide || {};
+    const assets = POST.assets || {};
+    const D = (POST.render && POST.render.duration_sec) || 8;
+    const H = (POST.render && POST.render.height) || 1920;
+
+    // ---- media: contain (default) shows the frame whole on black; crop fills
+    //      the card (cover); blur keeps a blurred-fill backdrop. ----
+    const isVideo = !!assets.media_is_video;
+    const fitMode = (slide.fit === "crop" || slide.fit === "blur") ? slide.fit : "contain";
+    const imgEl = document.getElementById("media-img");
+    const bgEl = document.getElementById("media-bg");
+    const mediaSrc = assets.media || (isVideo ? "cover_media.mp4" : "cover_media.png");
+    if (isVideo) {
+      const wrap = document.getElementById("media-wrap");
+      const vid = document.createElement("video");
+      vid.id = "media-video";
+      vid.className = "media-fg clip";
+      vid.setAttribute("data-start", "0");
+      vid.setAttribute("data-duration", String(D));
+      vid.setAttribute("data-track-index", "0");
+      vid.muted = true; vid.playsInline = true; vid.src = mediaSrc;
+      if (fitMode === "blur") {
+        const bgVid = document.createElement("video");
+        bgVid.className = "media-bg clip";
+        bgVid.setAttribute("data-start", "0");
+        bgVid.setAttribute("data-duration", String(D));
+        bgVid.setAttribute("data-track-index", "5");
+        bgVid.muted = true; bgVid.playsInline = true; bgVid.src = mediaSrc;
+        bgEl.remove();
+        wrap.insertBefore(bgVid, imgEl);
+        bgVid.style.display = "block";
+      } else {
+        bgEl.remove();
+      }
+      imgEl.remove();
+      wrap.appendChild(vid);
+    } else {
+      imgEl.src = mediaSrc;
+      if (fitMode === "blur") { bgEl.src = mediaSrc; bgEl.style.display = "block"; }
+    }
+
+    if (fitMode === "crop") {
+      const fg = document.getElementById("media-video") || document.getElementById("media-img");
+      if (fg) { fg.style.objectFit = "cover"; }
+    }
+
+    // ---- brand name (wordmark) ----
+    const name = brand.name || "BinaryFeed";
+    document.getElementById("wordmark").textContent = name;
+
+    // ---- logo: use the supplied image (carries its own gradient ring); else SVG grid. ----
+    const logoSrc = assets.logo || brand.logo;
+    if (logoSrc) {
+      const markEl = document.getElementById("mark-header");
+      const imgEl2 = document.getElementById("mark-img-header");
+      imgEl2.src = logoSrc;
+      imgEl2.style.display = "block";
+      markEl.classList.add("has-img");
+      const svg = markEl.querySelector(".inner");
+      if (svg) svg.style.display = "none";
+    }
+
+    // ---- headline ----
+    const headlineEl = document.getElementById("headline");
+    const headingText = (slide.heading == null ? "" : String(slide.heading)).trim().toUpperCase();
+    headlineEl.textContent = headingText;
+
+    // ---- support sentences ----
+    let paras = slide.body;
+    if (typeof paras === "string") paras = paras.split(/\n\s*\n/);
+    if (!Array.isArray(paras)) paras = paras == null ? [] : [String(paras)];
+    paras = paras.map(p => String(p).trim()).filter(Boolean);
+    const supportEl = document.getElementById("support");
+    for (const p of paras) {
+      const el = document.createElement("p");
+      el.textContent = p;
+      supportEl.appendChild(el);
+    }
+
+    // ---- REEL geometry: a TIGHT, TOP-ANCHORED stack. Branding pill (top-left)
+    //      → heading → subheading → media, each hugging the next as one compact
+    //      unit. The block is content-driven: the text takes exactly the height
+    //      it needs, and the media card grows to fill the rest of the working
+    //      area down to the bottom safe zone (reserved for IG's UI overlay).
+    //
+    //      Working area = [FRAME_TOP, H - SAFE_BOTTOM]. The frame is anchored to
+    //      both, so the media (flex:1) simply consumes whatever the text leaves —
+    //      shorter text ⇒ taller media, longer text ⇒ shorter media. The text is
+    //      only shrunk if it's long enough to starve the media below a minimum. ----
+    const FRAME_TOP = Math.round(H * 0.140);          // ~269 @1920 (tuned; compact under the pill)
+    const SAFE_BOTTOM = Math.round(H * 0.198);        // ~380 @1920 — IG UI zone (tuned)
+    const WORK_H = (H - SAFE_BOTTOM) - FRAME_TOP;     // usable vertical space
+    const GAP = 38;                                   // .media-wrap margin-top (tuned)
+    const MEDIA_MIN = Math.round(H * 0.34);           // media never smaller than this
+
+    const frameEl = document.getElementById("frame");
+    const mediaWrap = document.getElementById("media-wrap");
+    frameEl.style.top = FRAME_TOP + "px";
+    frameEl.style.bottom = SAFE_BOTTOM + "px";        // anchor to the safe zone
+    frameEl.style.height = "auto";
+
+    const textBlock = document.getElementById("text-block");
+    // Shrink the text ONLY if it would push the media below its minimum height.
+    // [headline px, support px]; first entry = CSS default (largest).
+    const MAX_TEXT_H = WORK_H - MEDIA_MIN - GAP;
+    const SIZES = [[81, 30], [74, 29], [66, 28], [58, 26], [50, 24], [44, 22]];
+
+    function layout() {
+      for (const [hSize, sSize] of SIZES) {
+        headlineEl.style.fontSize = hSize + "px";
+        supportEl.style.fontSize = sSize + "px";
+        if (textBlock.scrollHeight <= MAX_TEXT_H) break;
+      }
+      // media-wrap is flex:1, so it auto-fills the remaining space beneath the
+      // text — no explicit height needed; the tight GAP keeps text touching it.
+    }
+    layout();
+    if (document.fonts && document.fonts.ready && document.fonts.ready.then) {
+      document.fonts.ready.then(layout);
+    }
+
+    // sync clip durations to the render duration
+    document.querySelectorAll(".clip").forEach(el => el.setAttribute("data-duration", String(D)));
+    document.getElementById("stage").setAttribute("data-duration", String(D));
+
+    // ====================================================================
+    // 2. TIMELINE — text is frozen by design; empty timeline, registered
+    //    synchronously so the renderer always finds it. The framework still
+    //    drives <video> playback from the data attributes.
+    // ====================================================================
+    const tl = gsap.timeline({ paused: true });
+    window.__timelines = window.__timelines || {};
+    window.__timelines["carousel-reel"] = tl;
+  </script>
+</body>
+</html>
