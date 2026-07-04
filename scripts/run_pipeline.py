@@ -53,6 +53,7 @@ sys.path.insert(0, str(REPO))
 
 from scripts.pipeline import engine
 from scripts.pipeline.registry import load_templates
+from scripts.pipeline.style import NO_EM_DASH_RULE, strip_em_dashes
 
 # Curated for a visual, wow-factor IG audience (see channel.yaml niche): big AI
 # news + launches, visual "look what this can do" demos, and wow-factor tech/science.
@@ -103,7 +104,8 @@ def _generate_title(post_titles: list[str]) -> str:
         "- Good shapes: 'AI BREAKTHROUGHS THIS WEEK', 'META, GOOGLE & OPENAI THIS "
         "WEEK', 'THIS WEEK IN AI'.\n"
         "- Do NOT write a poetic or abstract line (e.g. 'HUMANITY DECODES AND "
-        "BUILDS') — it has zero search value.\n"
+        "BUILDS'), it has zero search value.\n"
+        + NO_EM_DASH_RULE + "\n"
         "Reply with ONLY a 3-7 word ALL-CAPS headline, no quotes, no preamble, no "
         "explanation, nothing but the headline itself on a single line."
     )
@@ -117,7 +119,7 @@ def _generate_title(post_titles: list[str]) -> str:
         bad = ("headline", "all-caps", "all caps", "i'll ", "i will ", "here", "theme")
         if len(cand) > 70 or len(cand.split()) > 9 or any(b in low for b in bad):
             return ""
-        return cand.upper()
+        return strip_em_dashes(cand.upper())
 
     try:
         api_key = os.environ.get("ANTHROPIC_API_KEY")

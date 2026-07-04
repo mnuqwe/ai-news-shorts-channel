@@ -1,0 +1,13 @@
+name: carousel-reel
+kind: carousel
+orchestrator: make_carousel.py
+carousel_kind: reel
+ratios: [vertical]
+fits:
+  media: [image, video]
+  text_length: [short, medium]
+  best_for: "BinaryFeed reel — 9:16 single video; text lifted into the safe upper zone (clears IG's username/caption/Follow overlay), no footer/pill, shorter media card"
+inputs:
+  needs_media: true
+  needs_tts: false
+  multi_slide: false

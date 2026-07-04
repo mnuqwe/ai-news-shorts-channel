@@ -105,6 +105,7 @@ TEMPLATES_DIR = RENDERER_DIR / "templates"
 TEMPLATE_ANIMATED = "carousel-cover"
 TEMPLATE_STATIC = "carousel-static"
 TEMPLATE_SLIDE = "carousel-slide"
+TEMPLATE_REEL = "carousel-reel"
 TEMPLATE_SCREENSHOT = "carousel-screenshot"
 IMG_EXTS = (".png", ".jpg", ".jpeg", ".webp")
 VIDEO_EXTS = (".mp4", ".mov", ".webm", ".m4v")
@@ -295,6 +296,9 @@ def main() -> int:
     ap.add_argument("--slide", action="store_true",
                     help="Inner carousel slide (text-above-media). Text is always frozen; "
                          "image media → PNG, video media → MP4. Reads 'slide.body'.")
+    ap.add_argument("--reel", action="store_true",
+                    help="Reel slide (9:16 safe-area layout: text lifted up, no footer/pill, "
+                         "shorter media card). Same 'slide' payload as --slide.")
     ap.add_argument("--screenshot", action="store_true",
                     help="Present a provided screenshot AS-IS, framed + branded. Frozen; "
                          "image media → PNG, video media → MP4. No content block needed.")
@@ -316,10 +320,12 @@ def main() -> int:
         return 2
     base = config_path.parent
 
-    # Kind: cover (default) | slide | screenshot. Set via flag or `kind:` in YAML.
+    # Kind: cover (default) | slide | reel | screenshot. Set via flag or `kind:` in YAML.
     kind_yaml = str(cfg.get("kind", "")).lower()
     if args.screenshot or kind_yaml == "screenshot":
         kind = "screenshot"
+    elif args.reel or kind_yaml == "reel":
+        kind = "reel"
     elif args.slide or kind_yaml == "slide":
         kind = "slide"
     else:
@@ -328,7 +334,7 @@ def main() -> int:
     # Mode: --static flag OR `mode: static` in YAML. Slides and screenshots are
     # always frozen, so they follow the same image→PNG / video→MP4 routing as
     # static covers.
-    static_mode = (kind in ("slide", "screenshot")) or args.static \
+    static_mode = (kind in ("slide", "reel", "screenshot")) or args.static \
         or kind_yaml == "static" or str(cfg.get("mode", "")).lower() == "static"
 
     # Aspect ratio: --ratio flag OR `ratio:` in YAML (default square 1080x1080).
@@ -376,7 +382,7 @@ def main() -> int:
     if kind == "screenshot":
         content_key = "screenshot"
         content = cfg.get("screenshot") if isinstance(cfg.get("screenshot"), dict) else {}
-    elif kind == "slide":
+    elif kind in ("slide", "reel"):
         content_key = "slide"
         content = cfg.get("slide") or {}
         body = content.get("body")
@@ -409,6 +415,8 @@ def main() -> int:
 
     if kind == "screenshot":
         template_name = TEMPLATE_SCREENSHOT
+    elif kind == "reel":
+        template_name = TEMPLATE_REEL
     elif kind == "slide":
         template_name = TEMPLATE_SLIDE
     elif static_mode:

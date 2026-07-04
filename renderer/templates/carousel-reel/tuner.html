@@ -1,0 +1,298 @@
+<!doctype html>
+<!--
+  tuner.html — interactive spacing tuner for the carousel-reel layout.
+
+  Open this file directly in a browser (no server needed):
+      open renderer/templates/carousel-reel/tuner.html
+
+  It renders the EXACT reel layout at 9:16, scaled to fit your screen, with a
+  live control panel. Drag the sliders until the spacing looks right, then
+  SCREENSHOT the "VALUES TO SEND" box (top of the panel) and paste it back to
+  Claude. Each line maps 1:1 to a value in carousel-reel/index.html, so Claude
+  can apply them directly.
+
+  Nothing here ships. It mirrors index.html's geometry so what you see is what
+  the renderer produces. Swap the sample media/text with the controls to preview
+  different content lengths (short vs long headings drive the dynamic sizing).
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<title>Reel layout tuner</title>
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet" />
+<style>
+  :root {
+    --bg:#000; --white:#fff; --gray-2:#bdbdbd;
+    --font:"Inter",-apple-system,system-ui,sans-serif;
+    --grad:linear-gradient(100deg,#ff6a00 0%,#ff2d92 52%,#8b5cf6 100%);
+    --radius:28px;
+  }
+  * { box-sizing:border-box; }
+  body { margin:0; background:#0b0f16; color:#e7edf6; font:14px/1.5 var(--font);
+         display:flex; gap:24px; padding:20px; align-items:flex-start; }
+
+  /* ---- the phone canvas: real 1080x1920, scaled down via transform ---- */
+  #stageWrap { flex:0 0 auto; }
+  #stage {
+    width:1080px; height:1920px; background:var(--bg); position:relative;
+    overflow:hidden; font-family:var(--font); transform-origin:top left;
+  }
+  /* safe-zone visualiser (not rendered in the real template) */
+  #safezone {
+    position:absolute; left:0; right:0; bottom:0; z-index:8;
+    background:repeating-linear-gradient(45deg,rgba(255,45,146,.10) 0 24px,rgba(255,45,146,.03) 24px 48px);
+    border-top:2px dashed rgba(255,45,146,.5); pointer-events:none;
+    display:flex; align-items:flex-start; justify-content:center;
+  }
+  #safezone span { font-size:26px; color:rgba(255,45,146,.85); font-weight:700; margin-top:12px; letter-spacing:.05em; }
+
+  /* branding pill */
+  .brandpill {
+    position:absolute; top:48px; left:48px; z-index:6; display:inline-flex;
+    align-items:center; gap:14px; padding:12px 26px 12px 12px; border-radius:999px;
+    background:rgba(255,255,255,.06); border:1.5px solid rgba(255,255,255,.14);
+  }
+  .brandpill .mark { width:52px; height:52px; border-radius:50%; background:var(--grad);
+    display:flex; align-items:center; justify-content:center; }
+  .brandpill .mark .inner { width:45px; height:45px; border-radius:50%; background:var(--bg);
+    display:flex; align-items:center; justify-content:center; }
+  .brandpill .mark svg rect { fill:var(--white); }
+  .brandpill .wordmark { font-weight:600; font-size:30px; letter-spacing:-.01em; color:var(--white); }
+
+  .frame { position:absolute; left:48px; right:48px; z-index:3; display:flex; flex-direction:column; }
+  .text-block { flex:0 0 auto; }
+  .headline { font-weight:800; line-height:.95; letter-spacing:-.015em; text-transform:uppercase;
+    color:var(--white); margin:0; }
+  .support { font-weight:500; line-height:1.28; color:var(--gray-2); }
+  .support p { margin:0; }
+  .media-wrap { flex:1 1 auto; min-height:0; position:relative; border-radius:var(--radius); overflow:hidden; }
+  .media-wrap img { position:absolute; top:50%; left:50%; width:100%; height:100%;
+    object-fit:contain; transform:translate(-50%,-50%); border-radius:var(--radius); z-index:1; }
+  .media-wrap .media-bg { object-fit:cover; transform:translate(-50%,-50%) scale(1.12);
+    filter:blur(30px) brightness(.5) saturate(1.1); z-index:0; }
+
+  /* ---- control panel ---- */
+  #panel { flex:1 1 auto; max-width:520px; position:sticky; top:20px; }
+  #readout { background:#0e1422; border:1px solid #22d3ee; border-radius:10px; padding:14px;
+    font-family:ui-monospace,Menlo,monospace; font-size:13px; white-space:pre; line-height:1.7;
+    color:#9fe8f5; margin-bottom:16px; }
+  #readout b { color:#fff; }
+  .rowset { background:#121826; border:1px solid #1f2a3d; border-radius:10px; padding:14px 16px; }
+  .ctl { display:grid; grid-template-columns:1fr 62px; gap:6px 12px; align-items:center; margin:9px 0; }
+  .ctl label { color:#8aa0bd; font-size:12.5px; }
+  .ctl .val { text-align:right; font-family:ui-monospace,Menlo,monospace; color:#e7edf6; }
+  .ctl input[type=range] { grid-column:1/-1; width:100%; margin:0; accent-color:#22d3ee; }
+  .ctl small { grid-column:1/-1; color:#5b6b82; font-size:11px; margin-top:-2px; }
+  h3 { margin:0 0 4px; font-size:13px; color:#22d3ee; text-transform:uppercase; letter-spacing:.05em; }
+  .seg { display:flex; gap:6px; margin:10px 0 4px; }
+  .seg button { flex:1; background:#0e1422; border:1px solid #1f2a3d; color:#8aa0bd; border-radius:7px;
+    padding:6px; font-size:12px; cursor:pointer; }
+  .seg button.on { background:#22d3ee; color:#04222b; font-weight:700; border-color:#22d3ee; }
+  .hint { color:#5b6b82; font-size:12px; margin:14px 0 6px; }
+</style>
+</head>
+<body>
+  <div id="stageWrap">
+    <div id="stage">
+      <div class="brandpill" id="pill">
+        <span class="mark"><span class="inner">
+          <svg width="28" height="28" viewBox="0 0 28 28" aria-hidden="true">
+            <rect x="3" y="3" width="6" height="6" rx="1.6"/><rect x="11" y="3" width="6" height="6" rx="1.6"/><rect x="19" y="3" width="6" height="6" rx="1.6"/>
+            <rect x="3" y="11" width="6" height="6" rx="1.6"/><rect x="11" y="11" width="6" height="6" rx="1.6"/><rect x="19" y="11" width="6" height="6" rx="1.6"/>
+            <rect x="3" y="19" width="6" height="6" rx="1.6"/><rect x="11" y="19" width="6" height="6" rx="1.6"/><rect x="19" y="19" width="6" height="6" rx="1.6"/>
+          </svg>
+        </span></span>
+        <span class="wordmark">BinaryFeed</span>
+      </div>
+
+      <div class="frame" id="frame">
+        <div class="text-block" id="textBlock">
+          <h2 class="headline" id="headline">CLAUDE PROPOSES NEW DRUGS</h2>
+          <div class="support" id="support"><p>It suggests real drug candidates to test.</p></div>
+        </div>
+        <div class="media-wrap" id="mediaWrap">
+          <img class="media-bg" id="mediaBg" alt="" />
+          <img class="media-fg" id="mediaFg" alt="" />
+        </div>
+      </div>
+
+      <div id="safezone"><span>Instagram UI safe zone</span></div>
+    </div>
+  </div>
+
+  <div id="panel">
+    <div id="readout"></div>
+
+    <div class="rowset">
+      <h3>Preview content</h3>
+      <div class="seg" id="lenSeg">
+        <button data-len="short" class="on">Short text</button>
+        <button data-len="long">Long text</button>
+      </div>
+      <div class="seg" id="mediaSeg">
+        <button data-media="wide" class="on">Wide media</button>
+        <button data-media="tall">Tall media</button>
+      </div>
+    </div>
+
+    <div class="rowset" style="margin-top:14px;">
+      <h3>Spacing</h3>
+
+      <div class="ctl">
+        <label>Pill vertical position (pill top)</label><span class="val" id="v_pill"></span>
+        <input type="range" id="s_pill" min="24" max="200" step="2">
+        <small>.brandpill top — moves the BinaryFeed pill down/up</small>
+      </div>
+
+      <div class="ctl">
+        <label>Top edge → headline (FRAME_TOP)</label><span class="val" id="v_top"></span>
+        <input type="range" id="s_top" min="40" max="420" step="2">
+        <small>vertical space from the top edge to the headline</small>
+      </div>
+
+      <div class="ctl">
+        <label>Headline → subheading gap</label><span class="val" id="v_sub"></span>
+        <input type="range" id="s_sub" min="0" max="60" step="1">
+        <small>.support margin-top</small>
+      </div>
+
+      <div class="ctl">
+        <label>Text → media gap (GAP)</label><span class="val" id="v_gap"></span>
+        <input type="range" id="s_gap" min="0" max="200" step="2">
+        <small>.media-wrap margin-top</small>
+      </div>
+
+      <div class="ctl">
+        <label>Bottom safe zone (SAFE_BOTTOM)</label><span class="val" id="v_safe"></span>
+        <input type="range" id="s_safe" min="300" max="620" step="2">
+        <small>reserved for IG's username / caption / Follow</small>
+      </div>
+
+      <h3 style="margin-top:16px;">Type sizes</h3>
+      <div class="ctl">
+        <label>Headline size</label><span class="val" id="v_hl"></span>
+        <input type="range" id="s_hl" min="40" max="96" step="1">
+      </div>
+      <div class="ctl">
+        <label>Subheading size</label><span class="val" id="v_sp"></span>
+        <input type="range" id="s_sp" min="20" max="44" step="1">
+      </div>
+      <div class="ctl">
+        <label>Side margins (--safe)</label><span class="val" id="v_side"></span>
+        <input type="range" id="s_side" min="24" max="96" step="2">
+      </div>
+    </div>
+
+    <p class="hint">Drag until it looks right, then screenshot the cyan box at the
+    top and send it to Claude. Values map 1:1 to <code>carousel-reel/index.html</code>.</p>
+  </div>
+
+<script>
+  const H = 1920, W = 1080;
+  // fit the 1080-wide stage into the left column
+  function scale() {
+    const avail = Math.min(window.innerWidth * 0.42, 460);
+    const s = avail / W;
+    const st = document.getElementById("stage");
+    st.style.transform = `scale(${s})`;
+    document.getElementById("stageWrap").style.width = (W * s) + "px";
+    document.getElementById("stageWrap").style.height = (H * s) + "px";
+  }
+  window.addEventListener("resize", scale);
+
+  // defaults = the last values you sent (keep dialing from here)
+  const D = {
+    pill: 48,                       // .brandpill top
+    top: 300,                       // FRAME_TOP (top edge → headline)
+    sub: 46,                        // .support margin-top (headline → sub)
+    gap: 38,                        // GAP / .media-wrap margin-top (text → media)
+    safe: 380,                      // SAFE_BOTTOM
+    hl: 81, sp: 30, side: 40,
+  };
+
+  const SAMPLE = {
+    short: { h: "CLAUDE PROPOSES NEW DRUGS", s: "It suggests real drug candidates to test." },
+    long:  { h: "HIGGSFIELD SHIPS EXPLAINER", s: "Type any topic and get a fully narrated ten-minute documentary, generated end to end with AI voiceover and visuals." },
+  };
+  // simple SVG placeholders so no external files are needed
+  const MEDIA = {
+    wide: svg(1280, 720, "#c2603f"),
+    tall: svg(720, 1280, "#3b2f8f"),
+  };
+  function svg(w, h, c) {
+    const s = `<svg xmlns='http://www.w3.org/2000/svg' width='${w}' height='${h}'><rect width='100%' height='100%' fill='${c}'/><rect x='${w*0.3}' y='${h*0.32}' width='${w*0.4}' height='${h*0.36}' fill='#f4f1ec'/><text x='50%' y='92%' fill='#fff' font-size='${Math.round(w*0.03)}' text-anchor='middle' font-family='sans-serif'>${w}x${h} media</text></svg>`;
+    return "data:image/svg+xml;utf8," + encodeURIComponent(s);
+  }
+
+  let len = "short", media = "wide";
+
+  function apply() {
+    const st = k => +document.getElementById("s_" + k).value;
+    const vals = { pill:st("pill"), top:st("top"), sub:st("sub"), gap:st("gap"), safe:st("safe"),
+                   hl:st("hl"), sp:st("sp"), side:st("side") };
+
+    // reflect values on the readouts
+    for (const k of Object.keys(vals)) {
+      const el = document.getElementById("v_" + k); if (el) el.textContent = vals[k] + "px";
+    }
+
+    // layout the stage exactly like index.html
+    const frame = document.getElementById("frame");
+    frame.style.top = vals.top + "px";
+    frame.style.bottom = vals.safe + "px";
+    frame.style.left = vals.side + "px";
+    frame.style.right = vals.side + "px";
+
+    const pillEl = document.querySelector(".brandpill");
+    pillEl.style.left = vals.side + "px";
+    pillEl.style.top = vals.pill + "px";
+
+    document.getElementById("headline").style.fontSize = vals.hl + "px";
+    document.getElementById("support").style.fontSize = vals.sp + "px";
+    document.getElementById("support").style.marginTop = vals.sub + "px";
+    document.getElementById("mediaWrap").style.marginTop = vals.gap + "px";
+
+    document.getElementById("safezone").style.height = vals.safe + "px";
+
+    // content
+    document.getElementById("headline").textContent = SAMPLE[len].h;
+    document.getElementById("support").innerHTML = "<p>" + SAMPLE[len].s + "</p>";
+    document.getElementById("mediaFg").src = MEDIA[media];
+    document.getElementById("mediaBg").src = MEDIA[media];
+
+    // readout — the exact tokens Claude will patch
+    const frac = (px) => (px / H).toFixed(3);
+    document.getElementById("readout").innerHTML =
+      "<b>VALUES TO SEND (screenshot this):</b>\n" +
+      `pill top    = ${vals.pill}px   (.brandpill top)\n` +
+      `FRAME_TOP   = H * ${frac(vals.top)}   (${vals.top}px)\n` +
+      `GAP         = ${vals.gap}px   (text → media)\n` +
+      `SAFE_BOTTOM = H * ${frac(vals.safe)}   (${vals.safe}px)\n` +
+      `support margin-top = ${vals.sub}px   (headline → sub)\n` +
+      `headline font-size = ${vals.hl}px\n` +
+      `support  font-size = ${vals.sp}px\n` +
+      `--safe (side)      = ${vals.side}px`;
+  }
+
+  // init sliders to defaults
+  for (const k of Object.keys(D)) {
+    const s = document.getElementById("s_" + k);
+    s.value = D[k];
+    s.addEventListener("input", apply);
+  }
+  document.querySelectorAll("#lenSeg button").forEach(b => b.onclick = () => {
+    len = b.dataset.len;
+    document.querySelectorAll("#lenSeg button").forEach(x => x.classList.toggle("on", x === b));
+    apply();
+  });
+  document.querySelectorAll("#mediaSeg button").forEach(b => b.onclick = () => {
+    media = b.dataset.media;
+    document.querySelectorAll("#mediaSeg button").forEach(x => x.classList.toggle("on", x === b));
+    apply();
+  });
+
+  scale(); apply();
+</script>
+</body>
+</html>

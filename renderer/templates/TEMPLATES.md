@@ -175,6 +175,65 @@ slide:
 
 A slide needs **at least one** of `heading` or `body`.
 
+### Reels (`make_reel.py`) — one slide as a 9:16 video
+
+A **reel** is a single slide exported as a standalone Instagram Reel, rendered
+through the dedicated **`carousel-reel`** template (a 9:16 safe-area layout).
+Top → bottom: **BinaryFeed lockup** (top-left) → **category + title + subtitle**
+→ **media card centered in the vertical middle**. It reserves the bottom ~23% for
+Instagram's own username/caption/Follow overlay (so our copy is never covered) and
+drops the footer + page pill (they'd land in IG's UI zone). The media card is a
+fixed height (~42%) so a landscape clip shows with bounded blur filler. The copy is
+also meant to be **lighter** — a tight hook + one short line (see `generate_reel()`
+in `scripts/pipeline/caption.py`).
+
+Driven by `scripts/make_reel.py` (not `make_carousel.py`). The output is **always a
+video** (a reel must be a video):
+
+| Input media | Output |
+|-------------|--------|
+| Video (`.mp4/.mov/.webm`) | fast ffmpeg composite — clip plays in the card, frozen branding on top |
+| Image (`.png/.jpg/.webp`) | the still slide, looped into an N-second MP4 (silent track if no music) |
+
+**Duration:** unlike a carousel slide (capped at 30s), a reel can run the **full
+length of its clip** — omit `duration` to use the clip's own length, or set it
+explicitly (2s–15min). This is how a full-length video exports even when the
+carousel only shows a 30s slide.
+
+In the dashboard **Produce** page, video slides show a **🎬 Export to reel** button
+(image slides don't — reels are video). It opens a panel to edit the reel heading/body
+(with ✨ AI prefill for lighter reel copy), pick a length, and render into
+`<batch>/reels/reel_<n>_<slug>.mp4`. Exported reels appear as their own gallery items.
+
+**Usage:**
+```bash
+# from a video slide's source media (full clip length)
+.venv/bin/python scripts/make_reel.py \
+  --media output/batch/2026-.../media/s2_clip.mp4 \
+  --title "Any topic → a documentary" \
+  --body  "Higgsfield turns any subject into a 10-minute explainer video." \
+  --category TOOLS \
+  --output output/batch/2026-.../reels/reel_2_higgsfield.mp4
+```
+
+```yaml
+# reel.yaml — paths resolve relative to the config file
+media: ./media/s2_clip.mp4       # image OR video (video → clip plays; image → looped)
+title: "Any topic → a documentary"   # reel heading (the hero line)
+body: "Higgsfield turns any subject into a 10-minute explainer video."  # one short line
+category: TOOLS                  # gradient kicker (optional)
+ratio: vertical                  # vertical|9:16|story|reel (default). Any RATIO works.
+fit: auto                        # crop | blur | auto (default auto)
+duration: 8                      # OPTIONAL — omit for the clip's full length (video) / 6s (image)
+music: ./bed.mp3                 # OPTIONAL music bed (replaces the clip's own audio)
+output: ./reels/reel_2.mp4
+brand:
+  name: BinaryFeed
+```
+```bash
+.venv/bin/python scripts/make_reel.py --config reel.yaml
+```
+
 ---
 
 ## `carousel-screenshot`

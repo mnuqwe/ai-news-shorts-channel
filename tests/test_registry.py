@@ -190,12 +190,14 @@ def test_load_templates_one_bad_one_good_keeps_the_good(tmp_path):
 _REPO_ROOT = Path(__file__).resolve().parents[1]
 _TEMPLATES_DIR = _REPO_ROOT / "renderer" / "templates"
 
-# Canonical mapping from contracts §8 / DECISIONS D7 (8 templates, NOT 9).
+# Canonical template set. carousel-reel was added for the Export-to-Reel feature
+# (9:16 safe-area single-slide video), driven by make_reel.py via make_carousel.
 _EXPECTED = {
     "carousel-cover": ("carousel", "make_carousel.py", "cover"),
     "carousel-static": ("carousel", "make_carousel.py", "static"),
     "carousel-slide": ("carousel", "make_carousel.py", "slide"),
     "carousel-screenshot": ("carousel", "make_carousel.py", "screenshot"),
+    "carousel-reel": ("carousel", "make_carousel.py", "reel"),
     "diy-style": ("video", "make_video.py", None),
     "news-reel": ("video", "make_video.py", None),
     "simple-fade": ("video", "make_simple_video.py", None),
@@ -203,13 +205,13 @@ _EXPECTED = {
 }
 
 
-def test_all_eight_real_templates_load():
+def test_all_real_templates_load():
     from scripts.pipeline.registry import load_templates
 
     templates = load_templates(_TEMPLATES_DIR)
     by_name = {t.name: t for t in templates}
 
-    # Exactly the 8 expected templates, no more, no fewer.
+    # Exactly the expected templates, no more, no fewer.
     assert set(by_name) == set(_EXPECTED), (
         f"loaded {sorted(by_name)} != expected {sorted(_EXPECTED)}"
     )
@@ -226,7 +228,7 @@ def test_all_eight_real_templates_load():
 
     # All video templates are vertical; carousels offer all three ratios
     # (BinaryFeed design default is portrait/4:5, listed first).
-    for name in ("diy-style", "news-reel", "simple-fade", "tweet-frame"):
+    for name in ("diy-style", "news-reel", "simple-fade", "tweet-frame", "carousel-reel"):
         assert by_name[name].ratios == ["vertical"], f"{name} ratios"
     for name in ("carousel-cover", "carousel-static", "carousel-slide", "carousel-screenshot"):
         assert set(by_name[name].ratios) == {"square", "portrait", "vertical"}, f"{name} ratios"

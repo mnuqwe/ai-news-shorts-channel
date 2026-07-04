@@ -13,6 +13,8 @@ import logging
 import os
 import subprocess
 
+from .style import NO_EM_DASH_RULE, strip_em_dashes
+
 log = logging.getLogger("pipeline.grouping")
 
 _GROUP_TOOL = {
@@ -99,13 +101,18 @@ def suggest_groups(candidates: list[dict], min_group_size: int = 2) -> list[dict
     prompt = (
         "You have these Reddit/news posts scraped today. Find thematic groups of 2+ posts "
         "that could be bundled into a single multi-slide carousel (e.g. 'Top 5 AI games this week', "
-        "'3 new open-source models dropped today'). Only group posts that genuinely share a theme — "
+        "'3 new open-source models dropped today'). Only group posts that genuinely share a theme, "
         "don't force it. Posts that are standalone hot takes should NOT be grouped.\n\n"
+        + NO_EM_DASH_RULE + "\n\n"
         f"Posts:\n{json.dumps(posts_summary, indent=2)}\n\n"
         "Call emit_groups with the clusters you find. If no natural groups exist, return an empty array."
     )
 
-    return _call_claude(prompt, _GROUP_TOOL, "groups") or []
+    groups = _call_claude(prompt, _GROUP_TOOL, "groups") or []
+    for g in groups:
+        if isinstance(g, dict) and isinstance(g.get("title"), str):
+            g["title"] = strip_em_dashes(g["title"])
+    return groups
 
 
 def find_theme(candidates: list[dict]) -> dict | None:
@@ -130,11 +137,15 @@ def find_theme(candidates: list[dict]) -> dict | None:
         "Find what ties them together and suggest:\n"
         "1. An engaging carousel title (like 'Top 5 Games People Built With AI')\n"
         "2. The editorial angle (one sentence)\n"
-        "3. The order they should appear as slides (narrative flow — hook first, payoff last)\n\n"
+        "3. The order they should appear as slides (narrative flow: hook first, payoff last)\n\n"
+        + NO_EM_DASH_RULE + "\n\n"
         f"Selected posts:\n{json.dumps(posts_summary, indent=2)}"
     )
 
-    return _call_claude(prompt, _THEME_TOOL, None)
+    theme = _call_claude(prompt, _THEME_TOOL, None)
+    if isinstance(theme, dict) and isinstance(theme.get("title"), str):
+        theme["title"] = strip_em_dashes(theme["title"])
+    return theme
 
 
 def _call_claude(prompt: str, tool: dict, extract_key: str | None):
