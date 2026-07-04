@@ -54,6 +54,12 @@ Output (in --output dir):
     cover.png          — themed cover (slide 1)
     slide_2.mp4 …       — one per inner slide (or .png for image media)
     manifest.json      — ordered list of the produced files
+    .render_cache.json — per-slide input fingerprints for incremental re-renders
+
+Incremental re-render: by default a re-render into an existing output dir only
+re-renders the cover/slides whose inputs changed (text, media, ratio, brand,
+fit, duration) and reuses the rest — so editing one slide re-renders just that
+slide. Pass --force (a.k.a. --no-reuse) to rebuild everything.
 
 Paths in a YAML manifest resolve relative to the manifest file.
 The cover badge logo (dark/light) is auto-picked from assets/brands/binaryfeed/
@@ -63,6 +69,7 @@ based on the cover thumbnail's brightness, matching the autopilot pipeline.
 from __future__ import annotations
 
 import argparse
+import hashlib
 import json
 import logging
 import os
@@ -560,6 +567,85 @@ def _slide_concurrency() -> int:
     return max(1, min(3, cpu // 3))   # ~2-3 on an 8-core; each render is multi-core
 
 
+# ---------------------------------------------------------------------------
+# Incremental re-render cache
+#
+# Rendering a slide (esp. the browser path) is the expensive part of a
+# re-render. Most re-renders change only one slide (an edited heading, a
+# replaced clip) yet re-render all of them. We fingerprint every slide's render
+# inputs into output_dir/.render_cache.json; on the next render a slide whose
+# fingerprint is unchanged AND whose output file still exists is skipped.
+# ---------------------------------------------------------------------------
+RENDER_CACHE_NAME = ".render_cache.json"
+
+
+def _media_stamp(path: Path | None) -> Any:
+    """A cheap content stamp for a file: (size, mtime_ns). None if absent.
+    Media files are large, so we avoid hashing bytes — size+mtime changes
+    whenever the file is replaced or re-downloaded."""
+    try:
+        st = Path(path).stat()
+        return [st.st_size, st.st_mtime_ns]
+    except (OSError, TypeError):
+        return None
+
+
+def _fingerprint(payload: dict[str, Any]) -> str:
+    """Stable SHA-256 over a render's inputs (order-independent via sort_keys)."""
+    blob = json.dumps(payload, sort_keys=True, default=str, ensure_ascii=False)
+    return hashlib.sha256(blob.encode("utf-8")).hexdigest()
+
+
+def _slide_fingerprint(*, index: int, total: int, slide: dict[str, Any],
+                       ratio: str, brand: dict[str, Any], music: Path | None,
+                       slow_render: bool) -> str:
+    """Fingerprint everything that affects a single slide's rendered output."""
+    media = slide.get("media")
+    pinned = slide.get("rendered")
+    return _fingerprint({
+        "kind": "slide", "index": index, "total": total, "ratio": ratio,
+        "title": slide.get("title"), "body": slide.get("body"),
+        "category": slide.get("category"), "fit": slide.get("fit"),
+        "duration": slide.get("duration"),
+        "media": str(media), "media_stamp": _media_stamp(media),
+        "pinned": str(pinned) if pinned else None,
+        "pinned_stamp": _media_stamp(pinned) if pinned else None,
+        "music": str(music) if music else None, "music_stamp": _media_stamp(music),
+        "brand": brand, "slow_render": bool(slow_render),
+    })
+
+
+def _cover_fingerprint(*, title: str, hook: str, cover_category: str, ratio: str,
+                       total: int, brand: dict[str, Any], first_media: Path,
+                       cover_media: Path | None) -> str:
+    """Fingerprint everything that affects the cover slide's rendered output."""
+    return _fingerprint({
+        "kind": "cover", "title": title, "hook": hook,
+        "category": cover_category, "ratio": ratio, "total": total, "brand": brand,
+        "first_media": str(first_media), "first_media_stamp": _media_stamp(first_media),
+        "cover_media": str(cover_media) if cover_media else None,
+        "cover_media_stamp": _media_stamp(cover_media) if cover_media else None,
+    })
+
+
+def _load_render_cache(output_dir: Path) -> dict[str, str]:
+    p = output_dir / RENDER_CACHE_NAME
+    try:
+        data = json.loads(p.read_text(encoding="utf-8"))
+        return data if isinstance(data, dict) else {}
+    except (OSError, ValueError):
+        return {}
+
+
+def _existing_output(output_dir: Path, stem: str) -> Path | None:
+    """Return the already-rendered file for a slide/cover stem (e.g. 'cover',
+    'slide_3') regardless of extension, or None if none exists."""
+    for p in sorted(output_dir.glob(f"{stem}.*")):
+        if p.is_file() and p.suffix.lower() != ".yaml":
+            return p
+    return None
+
+
 def build_carousel(
     *,
     title: str,
@@ -572,16 +658,26 @@ def build_carousel(
     cover_category: str = "AI NEWS",  # gradient kicker on the cover slide
     cover_media: Path | None = None,  # explicit cover image; else derive from slides[0]
     slow_render: bool = False,      # force full browser render (skip ffmpeg fast path)
+    reuse_unchanged: bool = True,   # skip re-rendering slides whose inputs are unchanged
 ) -> dict[str, Any]:
     """Render the cover + every inner slide. Returns a manifest dict.
 
     Video slides use a fast ffmpeg composite by default (render the frozen
     title/branding plate once, then drop the video into the card). Pass
     slow_render=True to force the full frame-by-frame browser render instead.
+
+    When reuse_unchanged is True (the default), a slide whose render inputs are
+    identical to the previous run — and whose output file still exists — is left
+    in place instead of re-rendered, so editing one slide only re-renders that
+    slide. Pass reuse_unchanged=False to force a full rebuild.
     """
     output_dir.mkdir(parents=True, exist_ok=True)
     work = output_dir / "_work"
     work.mkdir(parents=True, exist_ok=True)
+
+    prev_cache = _load_render_cache(output_dir) if reuse_unchanged else {}
+    new_cache: dict[str, str] = {}
+    reused_count = 0
 
     produced: list[dict[str, Any]] = []
     total = len(slides) + 1  # +1 for the cover
@@ -591,18 +687,6 @@ def build_carousel(
     # Use an explicit cover image if provided (e.g. user-replaced cover); else
     # derive the cover thumbnail from the first slide's media.
     first_media = cover_media if (cover_media and Path(cover_media).exists()) else slides[0]["media"]
-    if cover_media and Path(cover_media).exists():
-        log.info("[cover] using explicit cover_media: %s", Path(cover_media).name)
-    cover_thumb = work / "cover_thumb.png"
-    if _is_video(first_media):
-        if not _extract_thumbnail(first_media, cover_thumb):
-            log.warning("couldn't extract cover thumbnail; using media directly")
-            cover_thumb = first_media
-    else:
-        cover_thumb = first_media
-
-    cover_slides_dir = work / "cover_slides"
-    _stage_single_media(cover_thumb, cover_slides_dir)
 
     # BinaryFeed logo always sits top-left on the black canvas (not over media),
     # so use the channel logo directly rather than the brightness-based picker.
@@ -610,30 +694,60 @@ def build_carousel(
     cover_brand = dict(brand)
     cover_brand["logo"] = channel_logo
     cover_brand["logo_mode"] = "dark" if channel_logo else "hidden"
-    cover_cfg = {
-        "slides_dir": str(cover_slides_dir.resolve()),
-        "duration": 5,
-        "ratio": ratio,
-        "total_slides": total,
-        "brand": cover_brand,
-        "cover": {
-            "headline": title.upper(),
-            "body": hook,
-            "category": cover_category,
-            "page_index": 1,
-        },
-    }
-    cover_cfg_path = work / "cover_cfg.yaml"
-    cover_cfg_path.write_text(yaml.dump(cover_cfg, default_flow_style=False), encoding="utf-8")
 
-    cover_out = _run_make_carousel(cover_cfg_path, work / "cover_out", "--static", ratio)
-    if cover_out:
-        dest = output_dir / f"cover{cover_out.suffix}"
-        shutil.move(str(cover_out), str(dest))
-        produced.append({"index": 1, "kind": "cover", "file": dest.name, "title": title})
-        log.info("[cover] → %s", dest.name)
+    cover_fp = _cover_fingerprint(
+        title=title, hook=hook, cover_category=cover_category, ratio=ratio,
+        total=total, brand=cover_brand, first_media=first_media, cover_media=cover_media,
+    )
+    new_cache["cover"] = cover_fp
+    existing_cover = _existing_output(output_dir, "cover")
+    if reuse_unchanged and prev_cache.get("cover") == cover_fp and existing_cover:
+        log.info("[cover] unchanged — reusing %s", existing_cover.name)
+        produced.append({"index": 1, "kind": "cover", "file": existing_cover.name,
+                         "title": title, "reused": True})
+        reused_count += 1
     else:
-        log.error("[cover] FAILED")
+        if cover_media and Path(cover_media).exists():
+            log.info("[cover] using explicit cover_media: %s", Path(cover_media).name)
+        cover_thumb = work / "cover_thumb.png"
+        if _is_video(first_media):
+            if not _extract_thumbnail(first_media, cover_thumb):
+                log.warning("couldn't extract cover thumbnail; using media directly")
+                cover_thumb = first_media
+        else:
+            cover_thumb = first_media
+
+        cover_slides_dir = work / "cover_slides"
+        _stage_single_media(cover_thumb, cover_slides_dir)
+
+        cover_cfg = {
+            "slides_dir": str(cover_slides_dir.resolve()),
+            "duration": 5,
+            "ratio": ratio,
+            "total_slides": total,
+            "brand": cover_brand,
+            "cover": {
+                "headline": title.upper(),
+                "body": hook,
+                "category": cover_category,
+                "page_index": 1,
+            },
+        }
+        cover_cfg_path = work / "cover_cfg.yaml"
+        cover_cfg_path.write_text(yaml.dump(cover_cfg, default_flow_style=False), encoding="utf-8")
+
+        cover_out = _run_make_carousel(cover_cfg_path, work / "cover_out", "--static", ratio)
+        if cover_out:
+            dest = output_dir / f"cover{cover_out.suffix}"
+            # remove a stale cover of a different extension (e.g. cover.mp4 → cover.png)
+            if existing_cover and existing_cover != dest:
+                existing_cover.unlink(missing_ok=True)
+            shutil.move(str(cover_out), str(dest))
+            produced.append({"index": 1, "kind": "cover", "file": dest.name, "title": title})
+            log.info("[cover] → %s", dest.name)
+        else:
+            log.error("[cover] FAILED")
+            new_cache.pop("cover", None)   # don't cache a failed render
 
     # ---- Inner slides (2..N) — rendered concurrently --------------------
     slide_brand = dict(brand)
@@ -643,15 +757,36 @@ def build_carousel(
     slide_brand["logo_mode"] = "dark" if channel_logo else "hidden"
 
     workers = _slide_concurrency()
-    log.info("[slides] rendering %d slides, up to %d at a time", len(slides), workers)
     slide_results: list[dict[str, Any] | None] = [None] * len(slides)
+
+    # Decide which slides can be reused (fingerprint unchanged + output present)
+    # vs must be (re-)rendered. Reuse is resolved up front so only the changed
+    # slides are dispatched to the (expensive) render pool.
+    to_render: list[int] = []
+    for pos, slide in enumerate(slides):
+        index = pos + 2   # slide 1 is the cover
+        fp = _slide_fingerprint(index=index, total=total, slide=slide, ratio=ratio,
+                                brand=slide_brand, music=music, slow_render=slow_render)
+        new_cache[f"slide_{index}"] = fp
+        existing = _existing_output(output_dir, f"slide_{index}")
+        if reuse_unchanged and prev_cache.get(f"slide_{index}") == fp and existing:
+            log.info("[slide %d/%d] unchanged — reusing %s", index, total, existing.name)
+            slide_results[pos] = {"index": index, "kind": "slide",
+                                  "file": existing.name, "title": slide.get("title", ""),
+                                  "reused": True}
+            reused_count += 1
+        else:
+            to_render.append(pos)
+
+    log.info("[slides] %d total · %d reused · rendering %d (up to %d at a time)",
+             len(slides), len(slides) - len(to_render), len(to_render), workers)
     with ThreadPoolExecutor(max_workers=workers) as pool:
         futures = {}
-        for pos, slide in enumerate(slides):
+        for pos in to_render:
             index = pos + 2   # slide 1 is the cover
             fut = pool.submit(
                 _render_one_slide,
-                index=index, total=total, slide=slide, ratio=ratio,
+                index=index, total=total, slide=slides[pos], ratio=ratio,
                 output_dir=output_dir, work=work, slide_brand=slide_brand,
                 music=music, slow_render=slow_render,
             )
@@ -659,10 +794,30 @@ def build_carousel(
         for fut, pos in futures.items():
             try:
                 slide_results[pos] = fut.result()
+                if slide_results[pos] is None:
+                    # a failed render must not keep a stale fingerprint cached
+                    new_cache.pop(f"slide_{pos + 2}", None)
             except Exception as e:  # noqa: BLE001 — one slide failing never kills the batch
                 log.error("[slide %d] crashed: %s", pos + 2, e)
+                new_cache.pop(f"slide_{pos + 2}", None)
 
     produced.extend(r for r in slide_results if r is not None)
+
+    # Drop stale slide outputs from a previous, longer run (e.g. a slide was
+    # removed) so the gallery/UI doesn't show orphaned pages. Valid stems this
+    # run: cover + slide_2..slide_{total}.
+    valid_stems = {"cover"} | {f"slide_{i}" for i in range(2, total + 1)}
+    for p in output_dir.glob("slide_*.*"):
+        if p.is_file() and p.suffix.lower() != ".yaml" and p.stem not in valid_stems:
+            log.info("[cleanup] removing stale %s", p.name)
+            p.unlink(missing_ok=True)
+
+    # Persist the render cache for the next (incremental) run.
+    try:
+        (output_dir / RENDER_CACHE_NAME).write_text(
+            json.dumps(new_cache, indent=2), encoding="utf-8")
+    except OSError as e:
+        log.warning("could not write render cache: %s", e)
 
     manifest = {
         "title": title,
@@ -670,10 +825,13 @@ def build_carousel(
         "total_slides": total,
         "produced": produced,
         "count_produced": len(produced),
+        "reused": reused_count,
     }
     (output_dir / "manifest.json").write_text(
         json.dumps(manifest, indent=2, ensure_ascii=False), encoding="utf-8"
     )
+    if reused_count:
+        log.info("[cache] reused %d/%d unchanged slides", reused_count, total)
 
     # Clean up the work dir (keep only the final slides + manifest).
     try:
@@ -793,6 +951,11 @@ def main() -> int:
                     help="Force full frame-by-frame browser render for every slide "
                          "(skip the fast ffmpeg composite). Slower but uses the "
                          "template's exact rendering path.")
+    ap.add_argument("--force", "--no-reuse", dest="force", action="store_true",
+                    help="Re-render every slide even if unchanged. By default a "
+                         "re-render reuses slides whose inputs (text, media, ratio, "
+                         "brand) are identical to the previous run, so editing one "
+                         "slide only re-renders that slide.")
     args = ap.parse_args()
 
     # ---- assemble inputs from either a manifest or CLI args --------------
@@ -860,7 +1023,7 @@ def main() -> int:
         title=title, hook=hook, slides=slides, ratio=ratio,
         output_dir=output_dir, brand=brand, music=music,
         cover_category=cover_category, cover_media=cover_media,
-        slow_render=args.slow_render,
+        slow_render=args.slow_render, reuse_unchanged=not args.force,
     )
 
     # Generate an Instagram caption for the carousel (best-effort; never fatal).

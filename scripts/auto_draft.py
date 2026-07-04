@@ -54,7 +54,10 @@ EMIT_VIDEO_DRAFT_TOOL = {
                                "easy to understand on first read — like explaining cool news to "
                                "a curious friend. NOT dismissive or debunking. Attribute claims "
                                "fairly ('X says') without sneering. Plain conversational phrasing, "
-                               "<=15 words each. No telegraphic fragments, no filler.",
+                               "<=15 words each. No telegraphic fragments, no filler. NEVER mention "
+                               "Reddit, subreddits, 'r/…', 'a Reddit thread', forums, or 'commenters' "
+                               "— even when the source is a Reddit post. Report the underlying story "
+                               "as straight news (name the company/lab/product), not 'a thread argues'.",
             },
             "commentary": {
                 "type": "string",

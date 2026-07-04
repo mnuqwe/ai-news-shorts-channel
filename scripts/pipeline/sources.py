@@ -57,6 +57,73 @@ def dedup_key(c: dict) -> str:
     return c.get("url") or c.get("id") or ""
 
 
+# Words too generic to help tell two stories apart — dropped before comparing
+# titles, so "Scientists build synthetic cell…" and "This cell is manmade…" still
+# collide on their meaningful tokens (synthetic, cell, built, scratch…).
+_TITLE_STOPWORDS = frozenset("""
+a an the this that these those and or but for nor so yet of to in on at by with
+from into over after new first time says say said is are was were be been being
+it its it's has have had will would can could may might just now new update report
+i you he she they we my your our their how what why when who which than then as
+about like get got make made new latest breaking exclusive video watch look
+ai artificial intelligence tech technology model models openai
+""".split())
+
+def _title_tokens(title: str) -> frozenset[str]:
+    """Significant lowercased word tokens of a title, minus stopwords and short
+    noise, for near-duplicate detection across different sources/URLs."""
+    words = re.findall(r"[a-z0-9]+", str(title or "").lower())
+    return frozenset(w for w in words if len(w) > 2 and w not in _TITLE_STOPWORDS)
+
+
+def _same_story(cand: frozenset[str], cluster: frozenset[str]) -> bool:
+    """True if `cand`'s title tokens describe the same story as a kept cluster.
+
+    Cross-source headlines for one story often share only a few distinctive
+    content words ("cell", "grows", "divides"), so we key off the COUNT of shared
+    meaningful tokens rather than a high Jaccard ratio:
+      - 3+ shared distinctive words  → same story (rare for unrelated posts), or
+      - exactly 2 shared, but they dominate the shorter title (containment ≥ 0.66)
+        or the titles are broadly similar (Jaccard ≥ 0.5).
+    `cluster` is the running UNION of all titles already merged into the keeper,
+    so a divergently-worded version still matches via the cluster's vocabulary."""
+    if not cand or not cluster:
+        return False
+    inter = len(cand & cluster)
+    if inter >= 3:
+        return True
+    if inter < 2:
+        return False
+    containment = inter / min(len(cand), len(cluster))
+    jaccard = inter / len(cand | cluster)
+    return containment >= 0.66 or jaccard >= 0.5
+
+
+def _collapse_similar_titles(pool: list[dict]) -> list[dict]:
+    """Second dedup pass: collapse posts that tell the SAME story under different
+    URLs (e.g. Quanta + NYT + a Reddit crosspost of one discovery). Assumes `pool`
+    is already sorted best-first, so the first occurrence (highest engagement) is
+    the keeper. Each keeper carries a growing UNION of its cluster's title tokens
+    so later, differently-worded versions still collapse. O(n·k) where k = number
+    of distinct stories kept."""
+    kept: list[dict] = []
+    clusters: list[set[str]] = []   # running token union per kept story
+    for c in pool:
+        toks = _title_tokens(c.get("title"))
+        hit = None
+        if toks:
+            for cl in clusters:
+                if _same_story(toks, frozenset(cl)):
+                    hit = cl
+                    break
+        if hit is not None:
+            hit |= toks   # fold this duplicate's vocabulary into the cluster
+            continue      # a higher-engagement version is already kept
+        kept.append(c)
+        clusters.append(set(toks))
+    return kept
+
+
 def engagement_key(c: dict) -> tuple[int, int]:
     """DESCENDING sort key. Primary: score; tiebreak: num_comments.
 
@@ -349,6 +416,10 @@ def _merge_dedup_sort(candidates: list[dict]) -> list[dict]:
             best[k] = c
     pool = list(best.values()) + no_key
     pool.sort(key=engagement_key, reverse=True)
+    # Second pass: collapse the SAME story appearing under different URLs (e.g. a
+    # discovery covered by Quanta + NYT + a Reddit crosspost). Runs after the sort
+    # so the highest-engagement version of each story is the one kept.
+    pool = _collapse_similar_titles(pool)
     return pool
 
 

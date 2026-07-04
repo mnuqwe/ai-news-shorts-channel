@@ -87,7 +87,7 @@ def test_discover_filter_on_drops_and_reranks(monkeypatch):
         "crypto spam": {"relevance": 0.0, "keep": False, "reason": "crypto"},
     }
 
-    def fake_judge(cands, report):
+    def fake_judge(cands, report, theme=None):
         return {f"c{i}": rel_by_title[c["title"]] for i, c in enumerate(cands)}
     monkeypatch.setattr("scripts.pipeline.relevance.judge_relevance", fake_judge)
     out = sources.discover({"reddit_subs": ["r/x"]}, lambda *a, **k: None)
@@ -98,7 +98,7 @@ def test_discover_filter_on_empty_pool_no_judge(monkeypatch):
     monkeypatch.setattr("scripts.pipeline.relevance._relevance_enabled", lambda: True)
     monkeypatch.setattr(sources, "read_reddit", lambda subs, rep, limit=None: [])
     called = {"judge": False}
-    def fake_judge(c, r):
+    def fake_judge(c, r, theme=None):
         called["judge"] = True
         return {}
     monkeypatch.setattr("scripts.pipeline.relevance.judge_relevance", fake_judge)

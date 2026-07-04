@@ -499,6 +499,34 @@ def test_merge_dedup_empty_keys_are_never_merged():
     assert len(pool) == 2
 
 
+def test_merge_dedup_collapses_same_story_across_sources():
+    # Same discovery covered by 3 different outlets (different URLs) collapses to
+    # one, keeping the highest-engagement version.
+    pool = _merge_dedup_sort(
+        [
+            {"url": "a", "title": "Scientists build synthetic cell that grows, divides and passes DNA to offspring", "score": 500, "num_comments": 100},
+            {"url": "b", "title": "For the First Time, a Cell Built From Scratch Grows and Divides | Quanta Magazine", "score": 900, "num_comments": 80},
+            {"url": "c", "title": "This Cell Feeds, Grows and Reproduces. And It's Manmade. Scientists have long dreamed of this.", "score": 120, "num_comments": 10},
+        ]
+    )
+    assert len(pool) == 1
+    assert pool[0]["url"] == "b"          # highest score kept
+    assert pool[0]["score"] == 900
+
+
+def test_merge_dedup_keeps_distinct_stories_sharing_a_company():
+    # Different stories that merely share a stopword'd company name must survive.
+    pool = _merge_dedup_sort(
+        [
+            {"url": "1", "title": "OpenAI previews GPT-5.6 Sol model", "score": 100},
+            {"url": "2", "title": "OpenAI model disproves 80-year-old math conjecture", "score": 90},
+            {"url": "3", "title": "OpenAI builds custom AI chip with Broadcom", "score": 80},
+            {"url": "4", "title": "OpenAI helps diagnose rare diseases at Boston Children's", "score": 70},
+        ]
+    )
+    assert len(pool) == 4
+
+
 def test_discover_fans_out_merges_dedups_sorts(monkeypatch):
     import scripts.pipeline.sources as sources_mod
 

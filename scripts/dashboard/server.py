@@ -99,7 +99,7 @@ def build_catalog() -> list[dict]:
         "cwd": str(FEAT_ROOT),
         "params": [
             {"name": "subs", "label": "Subreddits (comma-separated)", "type": "text",
-             "default": "r/LocalLLaMA,r/ClaudeAI,r/singularity"},
+             "default": "r/singularity,r/OpenAI,r/artificial,r/StableDiffusion,r/aivideos,r/ChatGPT,r/Futurology,r/robotics"},
         ],
         "watch": None,
     })
@@ -162,7 +162,7 @@ PIPELINE = {
         "params": [
             {"name": "top", "label": "How many posts", "type": "number", "default": "3"},
             {"name": "subreddits", "label": "Subreddits (comma-separated)", "type": "text",
-             "default": "r/LocalLLaMA,r/ClaudeAI,r/singularity"},
+             "default": "r/singularity,r/OpenAI,r/artificial,r/StableDiffusion,r/aivideos,r/ChatGPT,r/Futurology,r/robotics"},
             {"name": "formats", "label": "Output formats", "type": "checkboxes",
              "choices": [
                  {"value": "reel", "label": "9:16 Reel (video)"},
@@ -396,7 +396,7 @@ async def api_pipeline_run(request: Request) -> JSONResponse:
     body = await request.json()
     p = body.get("params", {})
     top = str(p.get("top", "3"))
-    subs = str(p.get("subreddits", "r/LocalLLaMA,r/ClaudeAI,r/singularity"))
+    subs = str(p.get("subreddits", "r/singularity,r/OpenAI,r/artificial,r/StableDiffusion,r/aivideos,r/ChatGPT,r/Futurology,r/robotics"))
     formats = str(p.get("formats", "carousel"))
     from_disc = body.get("from_discovery")
 
@@ -947,6 +947,42 @@ async def api_reorder_slides(request: Request) -> JSONResponse:
     except Exception as e:  # noqa: BLE001
         return JSONResponse({"error": f"reorder failed: {e}"}, status_code=500)
     return JSONResponse({"ok": True, "note": "slides reordered; re-render to apply"})
+
+
+@app.post("/api/delete-slide")
+async def api_delete_slide(request: Request) -> JSONResponse:
+    """Drop one content slide from a grouped carousel. Body: {dir, index}
+    where `index` is the 0-based position in the `slides:` list. Writes the
+    shortened list back to group_config.yaml; the next render regenerates the
+    slide_N files (its stale-slide cleanup removes the now-out-of-range one).
+    Refuses to delete the last remaining slide."""
+    import yaml
+    body = await request.json()
+    d = _safe_post_dir(body.get("dir", ""))
+    if not d or not d.exists():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    cfg_path = d / "group_config.yaml"
+    if not cfg_path.exists():
+        return JSONResponse({"error": "not a grouped carousel"}, status_code=400)
+    index = body.get("index")
+    try:
+        cfg = yaml.safe_load(cfg_path.read_text(encoding="utf-8")) or {}
+        slides = cfg.get("slides") or []
+        if not isinstance(index, int) or not (0 <= index < len(slides)):
+            return JSONResponse({"error": "index out of range"}, status_code=400)
+        if len(slides) <= 1:
+            return JSONResponse(
+                {"error": "can't delete the last slide"}, status_code=400)
+        removed = slides.pop(index)
+        cfg["slides"] = slides
+        cfg_path.write_text(yaml.dump(cfg, default_flow_style=False,
+                                      allow_unicode=True, sort_keys=False),
+                            encoding="utf-8")
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"error": f"delete failed: {e}"}, status_code=500)
+    return JSONResponse({"ok": True, "removed": (removed or {}).get("title", ""),
+                         "remaining": len(slides),
+                         "note": "slide removed; re-render to apply"})
 
 
 @app.get("/api/raw-config")

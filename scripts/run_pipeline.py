@@ -54,8 +54,13 @@ sys.path.insert(0, str(REPO))
 from scripts.pipeline import engine
 from scripts.pipeline.registry import load_templates
 
-DEFAULT_SUBREDDITS = ["r/LocalLLaMA", "r/ClaudeAI", "r/singularity",
-                      "r/MachineLearning", "r/artificial"]
+# Curated for a visual, wow-factor IG audience (see channel.yaml niche): big AI
+# news + launches, visual "look what this can do" demos, and wow-factor tech/science.
+# Deliberately NOT builder-heavy (LocalLLaMA/MachineLearning) — that content is
+# text-dry and rarely screenshot-worthy for carousels.
+DEFAULT_SUBREDDITS = ["r/singularity", "r/OpenAI", "r/artificial",
+                      "r/StableDiffusion", "r/aivideos", "r/ChatGPT",
+                      "r/Futurology", "r/robotics"]
 
 FORMAT_TEMPLATE = {"video": "diy-style", "carousel": "carousel-static"}
 

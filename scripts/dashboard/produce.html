@@ -321,6 +321,9 @@ async function loadTextEditor(p){
       <div style="display:flex; align-items:center; gap:8px; margin:0 0 8px;">
         <span class="drag-handle" title="Drag to reorder" style="cursor:grab; color:var(--dim); font-size:15px;">⠿</span>
         <span class="alabel slide-label" style="margin:0;">Slide ${num}</span>
+        <span style="flex:1;"></span>
+        <button class="upbtn slide-del" title="Delete this slide" onclick="deleteSlide('${reldir}', this)"
+          style="color:var(--bad); border-color:var(--line); font-size:10px; padding:3px 8px;">🗑 Delete slide</button>
       </div>
       <div class="sc-grid">
         ${imgBlock(name)}
@@ -440,6 +443,36 @@ async function commitSlideOrder(){
     });
     if(s) s.textContent="✓ reordered — Save & re-render to apply";
   }catch(e){ if(s) s.textContent="✗ "+e; }
+}
+
+// Delete ONE slide from the carousel. Removes it from group_config.yaml, then
+// drops the card + resyncs remaining cards' indices/labels IN PLACE (like a
+// reorder) so unsaved text edits in the other slides survive. Re-render to
+// regenerate the shortened slide_N files.
+async function deleteSlide(reldir, btn){
+  const card=btn.closest(".slide-card"); if(!card) return;
+  const cont=document.getElementById("slideCards"); if(!cont) return;
+  const cards=[...cont.querySelectorAll(".slide-card")];
+  if(cards.length<=1){ alert("Can't delete the last remaining slide."); return; }
+  const index=+card.dataset.pos;
+  const title=(card.querySelector(".txt-title")||{}).value||("slide "+(index+2));
+  if(!confirm(`Delete slide ${index+2} — "${title}"?`)) return;
+  const s=document.getElementById("txtStatus");
+  btn.disabled=true; btn.textContent="deleting…";
+  try{
+    const r=await (await fetch("/api/delete-slide",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({dir:reldir, index})})).json();
+    if(!r.ok){ if(s) s.textContent="✗ "+(r.error||"delete failed"); btn.disabled=false; btn.textContent="🗑 Delete slide"; return; }
+    card.remove();
+    // resync the remaining cards to their NEW positions (labels + data-i) so a
+    // later text-save/reorder lines up with the shortened slides list
+    [...cont.querySelectorAll(".slide-card")].forEach((c,newIdx)=>{
+      c.dataset.pos=newIdx;
+      c.querySelectorAll("[data-i]").forEach(el=>el.dataset.i=newIdx);
+      const lbl=c.querySelector(".slide-label"); if(lbl) lbl.textContent="Slide "+(newIdx+2);
+    });
+    if(s) s.textContent="✓ slide removed — Save & re-render to apply";
+  }catch(e){ if(s) s.textContent="✗ "+e; btn.disabled=false; btn.textContent="🗑 Delete slide"; }
 }
 
 async function reloadRawYaml(reldir){

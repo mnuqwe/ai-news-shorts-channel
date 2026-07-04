@@ -1,15 +1,16 @@
 # Subreddits managed by the TUI — persisted across sessions.
 # Edit here or add/remove via the Start screen (+ / - keys).
+# Curated for BinaryFeed's visual, wow-factor IG niche (see channel.yaml):
+# big AI news + launches, visual demos, and wow-factor tech/science.
 subreddits:
-  - r/MachineLearning
+  # Big AI news & launches
   - r/singularity
   - r/OpenAI
-  - r/LocalLLaMA
-  - r/HiggsfieldAI
-  - r/GenAI4all
-  - r/claudeskills
-  - r/ClaudeCowork
-  - r/ClaudeCode
-  - r/ClaudeAI
-  - r/claude
+  - r/artificial
+  # Visual AI (images / video / demos)
+  - r/StableDiffusion
   - r/aivideos
+  - r/ChatGPT
+  # Wow-factor tech & science
+  - r/Futurology
+  - r/robotics
