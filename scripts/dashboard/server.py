@@ -981,6 +981,25 @@ async def api_export_reel(request: Request) -> JSONResponse:
                         branch="feat/autopilot-tui", target_dir=target_key)
 
 
+@app.get("/api/reel-caption")
+def api_reel_caption(dir: str, file: str) -> JSONResponse:
+    """Return the SEO caption generated alongside a reel. `dir` is the batch dir,
+    `file` is the reel's mp4 name (e.g. reel_2_foo.mp4); the caption lives next to
+    it as reel_2_foo.caption.md. Empty string if not generated yet."""
+    d = _safe_post_dir(dir)
+    if not d or not d.exists():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    name = Path(file).name              # strip any path components
+    if not name.startswith("reel_") or not name.endswith(".mp4"):
+        return JSONResponse({"error": "not a reel file"}, status_code=400)
+    cap = (d / "reels" / name).with_suffix(".caption.md")
+    try:
+        cap.resolve().relative_to((d / "reels").resolve())   # containment guard
+    except ValueError:
+        return JSONResponse({"error": "forbidden"}, status_code=403)
+    return JSONResponse({"caption": cap.read_text(encoding="utf-8") if cap.exists() else ""})
+
+
 # Categories the carousel template recognizes (gradient kicker labels).
 SLIDE_CATEGORIES = [
     "AI NEWS", "AI SERIES", "RESEARCH", "OPEN SOURCE",

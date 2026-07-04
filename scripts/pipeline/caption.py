@@ -123,6 +123,112 @@ def generate_caption(title: str, slides: list[dict]) -> str:
     return _fallback(title, slides)
 
 
+def _build_reel_caption_prompt(title: str, body: str) -> str:
+    """Prompt for an SEO-optimized Instagram REEL caption from one story.
+
+    A reel is a single vertical video (not a swipeable carousel), so the caption
+    describes ONE story. Same 2025 Instagram-as-search-engine playbook as the
+    carousel caption, tuned for a reel."""
+    return "\n".join([
+        "You are an Instagram growth strategist writing the caption for a "
+        "BinaryFeed REEL — a single vertical video of ONE cool, share-worthy AI "
+        "or tech story, for a smart but NON-TECHNICAL audience. The niche is AI "
+        "news, new AI tools & products, cool AI projects, and wow-factor tech.",
+        "",
+        f"The reel's on-screen heading: {title}",
+        f"The reel's on-screen line: {body}",
+        "",
+        "Write the caption to MAXIMIZE REACH the way Instagram actually works in "
+        "2025: it is a SEARCH ENGINE (SEO), and saves + shares + comments drive "
+        "reach far more than likes. Follow ALL of these:",
+        "",
+        "1. SEARCHABLE FIRST LINE (most important): the first ~125 characters show "
+        "   before '...more' AND are indexed for search. Front-load a scroll-"
+        "   stopping hook that NATURALLY contains the keywords a person would type: "
+        "   'AI', and the specific named entity in this story (the company, lab, "
+        "   product, or person). No clickbait, no hype words.",
+        "2. KEYWORD-RICH BODY (SEO): 1-3 short plain-language sentences that weave "
+        "   in the real named entities (company/product/person) and explain WHY "
+        "   this matters to a normal person. Read like a human, never keyword-stuff.",
+        "3. ENGAGEMENT TRIGGER: ONE explicit save/share/comment prompt that fits "
+        "   (e.g. 'Save this 🔖', 'Send this to someone into AI', or a real "
+        "   question that invites replies).",
+        "4. CTA: a soft 'follow @binaryfeed for daily AI news' line.",
+        "5. HASHTAGS (last line, 10-15): tiered — BROAD (#AI #AINews #TechNews "
+        "   #ArtificialIntelligence), MID (#MachineLearning #GenerativeAI #AITools "
+        "   #FutureTech #Reels), and SPECIFIC/long-tail built from THIS story's "
+        "   entities (a named product/person/field). Include #Reels / #AIReels.",
+        "",
+        "FORMAT: short paragraphs separated by line breaks. Use <=4 tasteful "
+        "emojis as anchors (never replacing words). Keep it punchy. Output ONLY "
+        "the caption text, no preamble, no explanation, no markdown headers.",
+        "",
+        NO_EM_DASH_RULE,
+    ])
+
+
+def _strip_caption_preamble(text: str) -> str:
+    """Drop a leading meta line the model sometimes adds despite 'output ONLY the
+    caption' (e.g. 'The caption:', 'Here's the caption:', 'Caption:'). Only strips
+    a SHORT first line that ends in a colon / has no real caption content."""
+    t = (text or "").lstrip()
+    lines = t.split("\n", 1)
+    if len(lines) == 2:
+        first = lines[0].strip().rstrip(":").strip().lower()
+        if first in ("the caption", "caption", "here's the caption",
+                     "here is the caption", "here's your caption",
+                     "here's a caption", "sure, here's the caption") \
+                or (len(first) <= 40 and lines[0].strip().endswith(":")):
+            return lines[1].lstrip()
+    return t
+
+
+def _fallback_reel(title: str, body: str) -> str:
+    line = (title or "").strip()
+    sub = (body or "").strip()
+    return (
+        f"{line} 🧠\n\n"
+        f"{sub}\n\n"
+        f"Save this for later 🔖 and follow @binaryfeed for daily AI news, "
+        f"no hype, just the cool stuff.\n\n"
+        f"{HASHTAG_BANK} #Reels #AIReels"
+    )
+
+
+def generate_reel_caption(title: str, body: str) -> str:
+    """Return an SEO-optimized IG caption for a single-story REEL. Falls back to
+    a simple template on any failure (never raises)."""
+    prompt = _build_reel_caption_prompt(title, body)
+    try:
+        api_key = os.environ.get("ANTHROPIC_API_KEY")
+        if api_key:
+            import anthropic
+            client = anthropic.Anthropic(api_key=api_key)
+            resp = client.messages.create(
+                model="claude-sonnet-4-5",
+                max_tokens=600,
+                messages=[{"role": "user", "content": prompt}],
+            )
+            text = "".join(b.text for b in resp.content
+                           if getattr(b, "type", "") == "text").strip()
+            return strip_em_dashes(_strip_caption_preamble(text)) or _fallback_reel(title, body)
+        result = subprocess.run(
+            ["claude", "-p", prompt], capture_output=True, text=True, timeout=60,
+        )
+        if result.returncode == 0 and result.stdout.strip():
+            return strip_em_dashes(_strip_caption_preamble(result.stdout.strip()))
+    except Exception:  # noqa: BLE001 — never kill the caller
+        pass
+    return _fallback_reel(title, body)
+
+
+def write_reel_caption_md(caption_path: Path, title: str, body: str) -> Path:
+    """Generate an SEO reel caption and write it to `caption_path`. Returns it."""
+    caption_path.parent.mkdir(parents=True, exist_ok=True)
+    caption_path.write_text(generate_reel_caption(title, body), encoding="utf-8")
+    return caption_path
+
+
 def _build_cover_prompt(slides: list[dict], guidance: str | None = None) -> str:
     """Prompt Claude for a carousel COVER title + subheading from the slides.
     `guidance` is optional free-text from the user describing the tone/angle

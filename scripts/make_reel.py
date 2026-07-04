@@ -252,11 +252,16 @@ def build_reel(
     fit: str = "auto",
     duration: int | None = None,
     slow_render: bool = False,
+    caption: bool = True,
 ) -> bool:
     """Render ONE slide as a reel MP4 at `output_path`. Returns success.
 
     The page-number pill is hidden (total_slides=0, page_index=0), so the reel
     reads as a standalone video rather than page N of a carousel.
+
+    When `caption` is True (the default), also generate an SEO-optimized
+    Instagram caption for the reel and write it to `<output_path>.caption.md`
+    (e.g. reel_2_foo.mp4 → reel_2_foo.caption.md), best-effort (never fatal).
     """
     if isinstance(body, str):
         body_list = [p.strip() for p in body.split("\n\n") if p.strip()]
@@ -348,6 +353,21 @@ def build_reel(
 
     if not ok:
         log.error("[reel] FAILED")
+        return ok
+
+    # SEO caption (best-effort; never fails the render). Written alongside the
+    # mp4 as <stem>.caption.md so the dashboard can show + copy it.
+    if caption:
+        try:
+            from pipeline.caption import write_reel_caption_md
+            body_text = " ".join(body_list)
+            cap_path = output_path.with_suffix(".caption.md")
+            log.info("[reel] generating SEO caption…")
+            write_reel_caption_md(cap_path, title, body_text)
+            log.info("[reel] caption → %s", cap_path.name)
+        except Exception as e:  # noqa: BLE001
+            log.warning("[reel] caption generation failed: %s", e)
+
     return ok
 
 
@@ -367,6 +387,8 @@ def main() -> int:
     ap.add_argument("--output", type=Path, required=False, help="Output .mp4 path.")
     ap.add_argument("--slow-render", action="store_true",
                     help="Force full browser render (skip fast ffmpeg composite).")
+    ap.add_argument("--no-caption", dest="caption", action="store_false",
+                    help="Skip generating the SEO Instagram caption (<stem>.caption.md).")
     args = ap.parse_args()
 
     if args.config:
@@ -422,7 +444,7 @@ def main() -> int:
     ok = build_reel(
         media=media, title=title, body=body, category=category, ratio=ratio,
         output_path=output_path, brand=brand, music=music, fit=fit,
-        duration=duration, slow_render=args.slow_render,
+        duration=duration, slow_render=args.slow_render, caption=args.caption,
     )
     if ok:
         size_mb = output_path.stat().st_size / (1024 * 1024)
