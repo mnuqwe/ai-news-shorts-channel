@@ -23,6 +23,16 @@ from pathlib import Path
 
 from .style import NO_EM_DASH_RULE, strip_em_dashes
 
+# Shared HEADING/BODY instruction lines for reel copy. Kept as a single source of
+# truth so the reel text-only prompt (_build_reel_prompt) and the vision prompt
+# (_build_reel_vision_prompt) can't drift.
+_REEL_HEADING_BODY_RULES = [
+    "- HEADING: a tight hook, <=6 words. Lead with the concrete subject (the "
+    "  named company/product/person or the specific thing that happened).",
+    "- BODY: exactly ONE short plain-language sentence, <=14 words, that makes "
+    "  a scroller want to stop. Name the real entity. Concrete over vague.",
+]
+
 REPO_ROOT = Path(__file__).resolve().parents[2]
 
 HASHTAG_BANK = (
@@ -246,10 +256,7 @@ def _build_reel_vision_prompt(topic: str | None = None) -> str:
     lines += [
         "",
         "Write:",
-        "- HEADING: a tight hook, <=6 words. Lead with the concrete subject (the "
-        "  named company/product/person or the specific thing shown).",
-        "- BODY: exactly ONE short plain-language sentence, <=14 words, that makes "
-        "  a scroller want to stop. Name the real entity. Concrete over vague.",
+        *_REEL_HEADING_BODY_RULES,
         "",
         NO_EM_DASH_RULE,
         "",
@@ -271,8 +278,7 @@ def generate_reel_text_from_media(frame_path, topic: str | None = None) -> dict:
          generate_reel({'title': topic}).
       3. Else return {} so the caller leaves the fields blank for manual entry.
     """
-    from pathlib import Path as _Path
-    frame_path = _Path(frame_path)
+    frame_path = Path(frame_path)
     api_key = os.environ.get("ANTHROPIC_API_KEY")
     if api_key and frame_path.exists():
         try:
@@ -522,10 +528,7 @@ def _build_reel_prompt(slide: dict, guidance: str | None = None) -> str:
         "",
         "Rewrite it for a reel, staying TRUE to the same story (do not invent "
         "facts not implied by the current text):",
-        "- HEADING: a tight hook, <=6 words. Lead with the concrete subject (the "
-        "  named company/product/person or the specific thing that happened).",
-        "- BODY: exactly ONE short plain-language sentence, <=14 words, that makes "
-        "  a scroller want to stop. Name the real entity. Concrete over vague.",
+        *_REEL_HEADING_BODY_RULES,
     ]
     if guidance and guidance.strip():
         lines += [

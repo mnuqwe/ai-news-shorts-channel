@@ -65,3 +65,59 @@ def test_reel_text_from_media_vision_parsed_and_sanitized(tmp_path, monkeypatch)
     assert "—" not in out["title"] and "–" not in out["body"]
     assert out["title"] == "CLAUDE, SHIPS"
     assert out["body"] == "It proposes drugs, fast."
+
+
+def _no_subprocess(monkeypatch):
+    # Make the text-only CLI fallback unavailable so generate_reel returns blanks.
+    def _boom(*a, **k):
+        raise FileNotFoundError("claude CLI not installed")
+    monkeypatch.setattr(cap.subprocess, "run", _boom)
+
+
+def test_reel_text_from_media_topic_fallback_runs_real_generate_reel(tmp_path, monkeypatch):
+    # No key + no CLI → the real text-only generate_reel(topic) runs and returns blanks.
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    _no_subprocess(monkeypatch)
+    frame = _write_png(tmp_path / "frame.png")
+    out = cap.generate_reel_text_from_media(frame, topic="Claude ships")
+    assert out == {"title": "", "body": ""}
+
+
+def test_reel_text_from_media_key_but_unparseable_vision_falls_back(tmp_path, monkeypatch):
+    # Key present but vision reply has no HEADING/BODY → empty parse → falls through
+    # to the real text-only fallback (CLI raises) which returns blanks.
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    _no_subprocess(monkeypatch)
+    frame = _write_png(tmp_path / "frame.png")
+
+    class _Block:
+        type = "text"
+        text = "no fields here"
+
+    class _Resp:
+        content = [_Block()]
+
+    class _Msgs:
+        def create(self, **kw):
+            return _Resp()
+
+    class _Client:
+        messages = _Msgs()
+
+    import sys, types
+    fake = types.ModuleType("anthropic")
+    fake.Anthropic = lambda api_key=None: _Client()
+    monkeypatch.setitem(sys.modules, "anthropic", fake)
+
+    out = cap.generate_reel_text_from_media(frame, topic="Claude ships")
+    assert out == {"title": "", "body": ""}
+
+
+def test_reel_text_from_media_key_but_frame_missing_uses_topic(tmp_path, monkeypatch):
+    # Key present but frame does not exist → vision is skipped → text-only fallback
+    # (CLI raises) returns blanks.
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    _no_subprocess(monkeypatch)
+    missing = tmp_path / "does_not_exist.png"
+    out = cap.generate_reel_text_from_media(missing, topic="Claude ships")
+    assert out == {"title": "", "body": ""}
