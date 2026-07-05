@@ -15,8 +15,9 @@ def _write_png(p: Path) -> Path:
 
 
 def test_reel_text_from_media_no_key_with_topic_falls_back(tmp_path, monkeypatch):
-    # No API key → vision unavailable → fall back to text-only generate_reel(topic).
+    # No API key + no CLI vision → fall back to text-only generate_reel(topic).
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    _no_subprocess(monkeypatch)   # CLI vision unavailable → chain reaches text fallback
     monkeypatch.setattr(cap, "generate_reel",
                         lambda slide, guidance=None: {"title": "HIGGSFIELD SHIPS EXPLAINER",
                                                       "body": "Type a topic, get a documentary."})
@@ -27,7 +28,9 @@ def test_reel_text_from_media_no_key_with_topic_falls_back(tmp_path, monkeypatch
 
 
 def test_reel_text_from_media_no_key_no_topic_returns_blank(tmp_path, monkeypatch):
+    # No key, no CLI, no topic → nothing to generate from → blank.
     monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    _no_subprocess(monkeypatch)
     frame = _write_png(tmp_path / "frame.png")
     out = cap.generate_reel_text_from_media(frame, topic=None)
     assert out == {}
@@ -72,6 +75,33 @@ def _no_subprocess(monkeypatch):
     def _boom(*a, **k):
         raise FileNotFoundError("claude CLI not installed")
     monkeypatch.setattr(cap.subprocess, "run", _boom)
+
+
+def test_reel_text_from_media_cli_vision_no_key(tmp_path, monkeypatch):
+    # No API key, but the `claude` CLI reads the image (@path) → vision via CLI.
+    # The CLI is invoked with the frame referenced in the prompt; em dashes stripped.
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    frame = _write_png(tmp_path / "frame.png")
+
+    class _Result:
+        returncode = 0
+        stdout = "HEADING: DEEPMIND — SPEAKS\nBODY: Demis Hassabis on stage – live."
+        stderr = ""
+
+    seen = {}
+
+    def fake_run(argv, **kw):
+        seen["argv"] = argv
+        return _Result()
+
+    monkeypatch.setattr(cap.subprocess, "run", fake_run)
+    out = cap.generate_reel_text_from_media(frame, topic="DeepMind talk")
+    # the CLI was called and the frame path was referenced with @
+    assert seen["argv"][0] == "claude"
+    assert any("@" in str(a) and "frame.png" in str(a) for a in seen["argv"])
+    # parsed + em-dash sanitized
+    assert out["title"] == "DEEPMIND, SPEAKS"
+    assert out["body"] == "Demis Hassabis on stage, live."
 
 
 def test_reel_text_from_media_topic_fallback_runs_real_generate_reel(tmp_path, monkeypatch):

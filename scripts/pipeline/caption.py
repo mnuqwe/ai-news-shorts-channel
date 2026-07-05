@@ -273,13 +273,15 @@ def generate_reel_text_from_media(frame_path, topic: str | None = None) -> dict:
     short topic line.
 
     Fallback chain (never raises):
-      1. Vision (needs ANTHROPIC_API_KEY; the claude CLI can't take images).
-      2. On no-key / error: if `topic` is given, fall back to text-only
-         generate_reel({'title': topic}).
-      3. Else return {} so the caller leaves the fields blank for manual entry.
+      1. Vision via the Anthropic API (needs ANTHROPIC_API_KEY): image block.
+      2. Vision via the `claude` CLI (Claude Code subscription): the frame is
+         referenced with an @path so the CLI reads the actual image.
+      3. Text-only from the topic line, if one was given (generate_reel).
+      4. Else return {} so the caller leaves the fields blank for manual entry.
     """
     frame_path = Path(frame_path)
     api_key = os.environ.get("ANTHROPIC_API_KEY")
+    # 1. API vision (image block).
     if api_key and frame_path.exists():
         try:
             import anthropic
@@ -300,9 +302,24 @@ def generate_reel_text_from_media(frame_path, topic: str | None = None) -> dict:
             parsed = _parse_slide(text)
             if parsed.get("title") or parsed.get("body"):
                 return parsed
+        except Exception:  # noqa: BLE001 — fall through to the CLI/text fallback
+            pass
+    # 2. CLI vision — the claude CLI reads a local image via an @path reference.
+    if frame_path.exists():
+        try:
+            prompt = (f"Look at the image @{frame_path.resolve()}\n\n"
+                      + _build_reel_vision_prompt(topic))
+            result = subprocess.run(
+                ["claude", "-p", prompt], capture_output=True, text=True,
+                timeout=120, stdin=subprocess.DEVNULL,
+            )
+            if result.returncode == 0 and result.stdout.strip():
+                parsed = _parse_slide(result.stdout)
+                if parsed.get("title") or parsed.get("body"):
+                    return parsed
         except Exception:  # noqa: BLE001 — fall through to the text fallback
             pass
-    # Fallback: text-only from the topic line, if we have one.
+    # 3. Text-only from the topic line, if we have one.
     if topic and topic.strip():
         return generate_reel({"title": topic.strip(), "body": ""})
     return {}
