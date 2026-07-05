@@ -203,3 +203,28 @@ def test_caption_endpoint_reads_file(tmp_path, monkeypatch):
     client = TestClient(srv.app)
     r = client.get("/api/reel-studio/caption", params={"id": "sid"})
     assert r.status_code == 200 and r.json()["caption"] == "MY CAPTION"
+
+
+def test_render_endpoint_builds_argv(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    import scripts.dashboard.server as srv
+    monkeypatch.setattr(srv, "REEL_STUDIO_DIR", tmp_path / "reel-studio")
+    d = tmp_path / "reel-studio" / "sid"; d.mkdir(parents=True)
+    (d / "media.mp4").write_bytes(b"x")
+
+    captured = {}
+    async def fake_spawn(argv, cwd, label, branch, target_dir=None):
+        from fastapi.responses import JSONResponse as JR
+        captured["argv"] = argv
+        return JR({"run_id": "run-1", "cmd": " ".join(argv), "label": label, "branch": branch})
+    monkeypatch.setattr(srv, "_spawn", fake_spawn)
+
+    client = TestClient(srv.app)
+    r = client.post("/api/reel-studio/render",
+                    json={"id": "sid", "title": "T", "body": "B", "duration": 8})
+    assert r.status_code == 200
+    argv = captured["argv"]
+    assert "scripts/make_reel.py" in argv
+    assert "--title" in argv and "T" in argv
+    assert "--duration" in argv and "8" in argv
+    assert str(d / "reel.mp4") in argv

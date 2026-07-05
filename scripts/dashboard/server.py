@@ -1090,6 +1090,46 @@ def api_reel_studio_caption(id: str) -> JSONResponse:
     return JSONResponse({"caption": cap_file.read_text(encoding="utf-8") if cap_file.exists() else ""})
 
 
+@app.post("/api/reel-studio/render")
+async def api_reel_studio_render(request: Request) -> JSONResponse:
+    """Render the uploaded media into a 9:16 reel via make_reel.py. Body:
+    {id, title, body, duration?}. Writes reel.mp4 + reel.caption.md into the
+    studio dir; streamed via the run registry like other renders."""
+    body = await request.json()
+    d = _safe_studio_dir(body.get("id", ""))
+    if not d or not d.exists():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    media = next((p for p in sorted(d.glob("media.*"))), None)
+    if not media:
+        return JSONResponse({"error": "no uploaded media"}, status_code=400)
+
+    out_path = d / "reel.mp4"
+    target_key = str(out_path.resolve())
+    for rec in RUNS.values():
+        if not rec.get("done") and rec.get("target_dir") == target_key:
+            return JSONResponse(
+                {"error": "this reel is already rendering; wait for it to finish"},
+                status_code=409)
+
+    title = str(body.get("title") or media.stem).strip()
+    reel_body = str(body.get("body") or "").strip()
+    duration = body.get("duration")
+    dur_arg = None
+    if duration not in (None, "", 0, "0"):
+        try:
+            dur_arg = max(2, min(900, int(round(float(duration)))))
+        except (TypeError, ValueError):
+            return JSONResponse({"error": "duration must be a number of seconds"}, status_code=400)
+
+    argv = [PY, "scripts/make_reel.py",
+            "--media", str(media), "--title", title, "--body", reel_body,
+            "--output", str(out_path)]
+    if dur_arg:
+        argv += ["--duration", str(dur_arg)]
+    return await _spawn(argv, str(FEAT_ROOT), label=f"Reel Studio · {d.name}",
+                        branch="feat/autopilot-tui", target_dir=target_key)
+
+
 @app.get("/api/reel-caption")
 def api_reel_caption(dir: str, file: str) -> JSONResponse:
     """Return the SEO caption generated alongside a reel. `dir` is the batch dir,
