@@ -121,3 +121,17 @@ def test_reel_text_from_media_key_but_frame_missing_uses_topic(tmp_path, monkeyp
     missing = tmp_path / "does_not_exist.png"
     out = cap.generate_reel_text_from_media(missing, topic="Claude ships")
     assert out == {"title": "", "body": ""}
+
+
+def test_extract_frame_image_passthrough(tmp_path):
+    from scripts.dashboard.server import _extract_frame
+    img = _write_png(tmp_path / "media.png")
+    out = _extract_frame(img, tmp_path / "frame.png")
+    assert out == img            # image is its own frame; no extraction
+
+
+def test_extract_frame_video_missing_returns_none(tmp_path):
+    from scripts.dashboard.server import _extract_frame
+    # a non-existent / invalid video → ffmpeg fails → None (never raises)
+    out = _extract_frame(tmp_path / "nope.mp4", tmp_path / "frame.png")
+    assert out is None

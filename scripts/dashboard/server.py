@@ -193,6 +193,26 @@ PIPELINE = {
 # ---------------------------------------------------------------------------
 MEDIA_EXTS = {".mp4", ".png", ".jpg", ".jpeg", ".webp"}
 
+VIDEO_EXTS = {".mp4", ".mov", ".webm", ".m4v"}
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
+
+
+def _extract_frame(media: Path, dest: Path) -> Path | None:
+    """Return a frame image for `media`: the image itself if it's an image, else
+    a PNG grabbed from the video via ffmpeg. None if extraction fails."""
+    if media.suffix.lower() in IMAGE_EXTS:
+        return media if media.exists() else None
+    for ss in (1.0, 0.0):
+        subprocess.run(
+            ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+             "-ss", f"{ss:.2f}", "-i", str(media),
+             "-frames:v", "1", "-q:v", "2", str(dest)],
+            capture_output=True, timeout=30,
+        )
+        if dest.exists() and dest.stat().st_size > 0:
+            return dest
+    return None
+
 
 def _rel_to_served(path: Path) -> str | None:
     """Map an absolute path under either worktree to a /media URL the server
