@@ -148,3 +148,27 @@ def test_safe_studio_dir_accepts_plain_id():
     d = _safe_studio_dir("2026-07-05-1430")
     assert d is not None
     assert str(d).startswith(str((FEAT_ROOT / "output" / "reel-studio").resolve()))
+
+
+def test_upload_endpoint_saves_media_and_autogens(tmp_path, monkeypatch):
+    import io
+    from fastapi.testclient import TestClient
+    import scripts.dashboard.server as srv
+
+    # isolate output under tmp so the test never writes into the repo
+    monkeypatch.setattr(srv, "REEL_STUDIO_DIR", tmp_path / "reel-studio")
+    # deterministic id (no clock dependency)
+    monkeypatch.setattr(srv, "_new_studio_id", lambda: "testid")
+    # image passthrough → frame == media; stub the vision gen
+    monkeypatch.setattr(srv.cap, "generate_reel_text_from_media",
+                        lambda frame, topic=None: {"title": "T", "body": "B"})
+
+    client = TestClient(srv.app)
+    png = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+    r = client.post("/api/reel-studio/upload",
+                    files={"file": ("clip.png", io.BytesIO(png), "image/png")})
+    assert r.status_code == 200
+    j = r.json()
+    assert j["id"] == "testid" and j["title"] == "T" and j["body"] == "B"
+    assert (tmp_path / "reel-studio" / "testid" / "media.png").exists()

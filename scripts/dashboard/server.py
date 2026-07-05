@@ -581,6 +581,16 @@ def _safe_post_dir(rel_dir: str) -> Path | None:
 
 REEL_STUDIO_DIR = FEAT_ROOT / "output" / "reel-studio"
 
+import sys as _sys_rs
+if str(FEAT_ROOT / "scripts") not in _sys_rs.path:
+    _sys_rs.path.insert(0, str(FEAT_ROOT / "scripts"))
+from pipeline import caption as cap
+
+
+def _new_studio_id() -> str:
+    """A timestamped id for a new reel-studio folder (YYYY-MM-DD-HHMMSS)."""
+    return time.strftime("%Y-%m-%d-%H%M%S")
+
 
 def _safe_studio_dir(studio_id: str) -> Path | None:
     """Resolve output/reel-studio/<id>/. `id` must be a single path segment (no
@@ -1016,6 +1026,37 @@ async def api_export_reel(request: Request) -> JSONResponse:
         argv += ["--music", str(music)]
     return await _spawn(argv, str(FEAT_ROOT), label=f"Export reel · slide {slide_n}",
                         branch="feat/autopilot-tui", target_dir=target_key)
+
+
+@app.post("/api/reel-studio/upload")
+async def api_reel_studio_upload(file: UploadFile = File(...)) -> JSONResponse:
+    """Save an uploaded video/image to output/reel-studio/<id>/media.<ext>,
+    extract a frame, and auto-generate a reel heading + subheading from it."""
+    ext = Path(file.filename or "").suffix.lower()
+    if ext not in (VIDEO_EXTS | IMAGE_EXTS):
+        return JSONResponse({"error": f"unsupported file type: {ext or '?'}"}, status_code=400)
+    sid = _new_studio_id()
+    d = REEL_STUDIO_DIR / sid
+    d.mkdir(parents=True, exist_ok=True)
+    media = d / f"media{ext}"
+    data = await file.read()
+    media.write_bytes(data)
+
+    frame = _extract_frame(media, d / "frame.png")
+    fields = {}
+    try:
+        if frame:
+            fields = cap.generate_reel_text_from_media(frame, topic=None) or {}
+    except Exception:  # noqa: BLE001 — auto-gen is best-effort
+        fields = {}
+
+    return JSONResponse({
+        "id": sid,
+        "media_url": _rel_to_served(media),
+        "is_video": ext in VIDEO_EXTS,
+        "title": fields.get("title", ""),
+        "body": fields.get("body", ""),
+    })
 
 
 @app.get("/api/reel-caption")
