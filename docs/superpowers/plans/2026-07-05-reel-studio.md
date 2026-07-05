@@ -1,0 +1,992 @@
+# Reel Studio Implementation Plan
+
+> **For agentic workers:** REQUIRED SUB-SKILL: Use superpowers:subagent-driven-development (recommended) or superpowers:executing-plans to implement this plan task-by-task. Steps use checkbox (`- [ ]`) syntax for tracking.
+
+**Goal:** Add a "Reel Studio" dashboard page where the operator uploads their own video/image, gets an auto-generated (Claude-vision) heading + subheading, and renders a branded 9:16 reel + SEO caption — reusing the existing `make_reel.py` and `carousel-reel` template.
+
+**Architecture:** A thin UX + wiring layer over already-built rendering. New vision-based text generator in `caption.py`; four `/api/reel-studio/*` endpoints in `server.py` that save an upload to `output/reel-studio/<id>/`, extract a frame, auto-generate copy, and spawn `make_reel.py`; a new `reel_studio.html` page; a nav link on every dashboard page.
+
+**Tech Stack:** Python (FastAPI), Anthropic SDK (vision messages), ffmpeg (frame extraction), vanilla HTML/JS dashboard, pytest.
+
+**Spec:** `docs/superpowers/specs/2026-07-05-reel-studio-design.md`
+
+**Environment:** Run Python via the repo venv: `.venv/bin/python`. Tests: `.venv/bin/python -m pytest`.
+
+---
+
+## Task 1: Vision-based reel text generator
+
+Add `generate_reel_text_from_media(frame_path, topic=None)` to `caption.py`. It sends a media frame + prompt to Claude vision, parses HEADING/BODY, and falls back gracefully (topic-only text gen, then blank) so the caller never breaks.
+
+**Files:**
+- Modify: `scripts/pipeline/caption.py`
+- Test: `tests/test_reel_studio.py` (create)
+
+- [ ] **Step 1: Write the failing tests**
+
+Create `tests/test_reel_studio.py`:
+
+```python
+# tests/test_reel_studio.py — Reel Studio: vision text gen + endpoints.
+from __future__ import annotations
+
+import base64
+from pathlib import Path
+
+from scripts.pipeline import caption as cap
+
+
+def _write_png(p: Path) -> Path:
+    # a 1x1 PNG so base64 encoding has real bytes
+    p.write_bytes(base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg=="))
+    return p
+
+
+def test_reel_text_from_media_no_key_with_topic_falls_back(tmp_path, monkeypatch):
+    # No API key → vision unavailable → fall back to text-only generate_reel(topic).
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    monkeypatch.setattr(cap, "generate_reel",
+                        lambda slide, guidance=None: {"title": "HIGGSFIELD SHIPS EXPLAINER",
+                                                      "body": "Type a topic, get a documentary."})
+    frame = _write_png(tmp_path / "frame.png")
+    out = cap.generate_reel_text_from_media(frame, topic="Higgsfield ships Explainer")
+    assert out["title"] == "HIGGSFIELD SHIPS EXPLAINER"
+    assert out["body"] == "Type a topic, get a documentary."
+
+
+def test_reel_text_from_media_no_key_no_topic_returns_blank(tmp_path, monkeypatch):
+    monkeypatch.delenv("ANTHROPIC_API_KEY", raising=False)
+    frame = _write_png(tmp_path / "frame.png")
+    out = cap.generate_reel_text_from_media(frame, topic=None)
+    assert out == {}
+
+
+def test_reel_text_from_media_vision_parsed_and_sanitized(tmp_path, monkeypatch):
+    # With a key, a fake vision client returns HEADING/BODY with an em dash;
+    # result must be parsed and em-dash-stripped.
+    monkeypatch.setenv("ANTHROPIC_API_KEY", "test-key")
+    frame = _write_png(tmp_path / "frame.png")
+
+    class _Block:
+        type = "text"
+        text = "HEADING: CLAUDE — SHIPS\nBODY: It proposes drugs – fast."
+
+    class _Resp:
+        content = [_Block()]
+
+    class _Msgs:
+        def create(self, **kw):
+            # ensure an image block was sent
+            content = kw["messages"][0]["content"]
+            assert any(b.get("type") == "image" for b in content)
+            return _Resp()
+
+    class _Client:
+        messages = _Msgs()
+
+    import sys, types
+    fake = types.ModuleType("anthropic")
+    fake.Anthropic = lambda api_key=None: _Client()
+    monkeypatch.setitem(sys.modules, "anthropic", fake)
+
+    out = cap.generate_reel_text_from_media(frame, topic="Claude ships")
+    assert "—" not in out["title"] and "–" not in out["body"]
+    assert out["title"] == "CLAUDE, SHIPS"
+    assert out["body"] == "It proposes drugs, fast."
+```
+
+- [ ] **Step 2: Run tests to verify they fail**
+
+Run: `.venv/bin/python -m pytest tests/test_reel_studio.py -q`
+Expected: FAIL — `AttributeError: module ... has no attribute 'generate_reel_text_from_media'`.
+
+- [ ] **Step 3: Implement the generator**
+
+In `scripts/pipeline/caption.py`, add these imports at the top (after the existing `import subprocess`):
+
+```python
+import base64
+import mimetypes
+```
+
+Then add this function immediately after `generate_reel_caption` (search for `def generate_reel_caption`; place the new function after its `return _fallback_reel(...)` line):
+
+```python
+def _build_reel_vision_prompt(topic: str | None = None) -> str:
+    """Prompt for reel heading + subheading generated by LOOKING at a media frame,
+    optionally grounded by a short topic line. Same reel-copy rules as
+    _build_reel_prompt, but the visual comes from the attached image."""
+    lines = [
+        "You are writing the on-screen text for an Instagram REEL (a single "
+        "vertical video) for BinaryFeed, a channel posting share-worthy AI & tech "
+        "news for a smart but NON-TECHNICAL audience. Informative and genuinely "
+        "interested, never hypey (no 'insane', 'mind-blowing', 'game-changing').",
+        "",
+        "You are shown ONE frame from the reel's video/image. A reel is WATCHED, "
+        "not swiped, so the text must be LIGHT and instantly readable, front-loaded "
+        "to hook a scrolling viewer in the first second.",
+    ]
+    if topic and topic.strip():
+        lines += ["", f"This clip is about: {topic.strip()}",
+                  "Use that as the story; the frame shows how it looks."]
+    else:
+        lines += ["", "Infer the story from what the frame shows."]
+    lines += [
+        "",
+        "Write:",
+        "- HEADING: a tight hook, <=6 words. Lead with the concrete subject (the "
+        "  named company/product/person or the specific thing shown).",
+        "- BODY: exactly ONE short plain-language sentence, <=14 words, that makes "
+        "  a scroller want to stop. Name the real entity. Concrete over vague.",
+        "",
+        NO_EM_DASH_RULE,
+        "",
+        "Reply with EXACTLY two lines and nothing else:",
+        "HEADING: <the heading>",
+        "BODY: <the one-sentence body>",
+    ]
+    return "\n".join(lines)
+
+
+def generate_reel_text_from_media(frame_path, topic: str | None = None) -> dict:
+    """Return {'title': ..., 'body': ...} — reel heading + subheading generated by
+    looking at a frame of the media via Claude vision, optionally grounded by a
+    short topic line.
+
+    Fallback chain (never raises):
+      1. Vision (needs ANTHROPIC_API_KEY; the claude CLI can't take images).
+      2. On no-key / error: if `topic` is given, fall back to text-only
+         generate_reel({'title': topic}).
+      3. Else return {} so the caller leaves the fields blank for manual entry.
+    """
+    from pathlib import Path as _Path
+    frame_path = _Path(frame_path)
+    api_key = os.environ.get("ANTHROPIC_API_KEY")
+    if api_key and frame_path.exists():
+        try:
+            import anthropic
+            data = base64.standard_b64encode(frame_path.read_bytes()).decode("ascii")
+            media_type = mimetypes.guess_type(str(frame_path))[0] or "image/png"
+            client = anthropic.Anthropic(api_key=api_key)
+            resp = client.messages.create(
+                model="claude-sonnet-4-5",
+                max_tokens=200,
+                messages=[{"role": "user", "content": [
+                    {"type": "image", "source": {"type": "base64",
+                                                 "media_type": media_type, "data": data}},
+                    {"type": "text", "text": _build_reel_vision_prompt(topic)},
+                ]}],
+            )
+            text = "".join(b.text for b in resp.content
+                           if getattr(b, "type", "") == "text").strip()
+            parsed = _parse_slide(text)
+            if parsed.get("title") or parsed.get("body"):
+                return parsed
+        except Exception:  # noqa: BLE001 — fall through to the text fallback
+            pass
+    # Fallback: text-only from the topic line, if we have one.
+    if topic and topic.strip():
+        return generate_reel({"title": topic.strip(), "body": ""})
+    return {}
+```
+
+- [ ] **Step 4: Run tests to verify they pass**
+
+Run: `.venv/bin/python -m pytest tests/test_reel_studio.py -q`
+Expected: PASS (3 passed).
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add scripts/pipeline/caption.py tests/test_reel_studio.py
+git commit -m "feat(reel-studio): vision-based reel heading/subheading generator"
+```
+
+---
+
+## Task 2: Frame extraction helper
+
+Reel Studio needs a frame to send to vision. Add a helper that returns a frame PNG for a video (via ffmpeg) or the image itself for an image.
+
+**Files:**
+- Modify: `scripts/dashboard/server.py`
+- Test: `tests/test_reel_studio.py`
+
+- [ ] **Step 1: Write the failing test**
+
+Append to `tests/test_reel_studio.py`:
+
+```python
+def test_extract_frame_image_passthrough(tmp_path):
+    from scripts.dashboard.server import _extract_frame
+    img = _write_png(tmp_path / "media.png")
+    out = _extract_frame(img, tmp_path / "frame.png")
+    assert out == img            # image is its own frame; no extraction
+
+
+def test_extract_frame_video_missing_returns_none(tmp_path):
+    from scripts.dashboard.server import _extract_frame
+    # a non-existent / invalid video → ffmpeg fails → None (never raises)
+    out = _extract_frame(tmp_path / "nope.mp4", tmp_path / "frame.png")
+    assert out is None
+```
+
+- [ ] **Step 2: Run tests to verify they fail**
+
+Run: `.venv/bin/python -m pytest tests/test_reel_studio.py -k extract_frame -q`
+Expected: FAIL — `ImportError: cannot import name '_extract_frame'`.
+
+- [ ] **Step 3: Implement the helper**
+
+In `scripts/dashboard/server.py`, add near the other module-level helpers (after the `MEDIA_EXTS = {...}` line, ~line 194):
+
+```python
+VIDEO_EXTS = {".mp4", ".mov", ".webm", ".m4v"}
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
+
+
+def _extract_frame(media: Path, dest: Path) -> Path | None:
+    """Return a frame image for `media`: the image itself if it's an image, else
+    a PNG grabbed from the video via ffmpeg. None if extraction fails."""
+    if media.suffix.lower() in IMAGE_EXTS:
+        return media if media.exists() else None
+    for ss in (1.0, 0.0):
+        subprocess.run(
+            ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+             "-ss", f"{ss:.2f}", "-i", str(media),
+             "-frames:v", "1", "-q:v", "2", str(dest)],
+            capture_output=True, timeout=30,
+        )
+        if dest.exists() and dest.stat().st_size > 0:
+            return dest
+    return None
+```
+
+- [ ] **Step 4: Run tests to verify they pass**
+
+Run: `.venv/bin/python -m pytest tests/test_reel_studio.py -k extract_frame -q`
+Expected: PASS (2 passed).
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add scripts/dashboard/server.py tests/test_reel_studio.py
+git commit -m "feat(reel-studio): media frame extraction helper"
+```
+
+---
+
+## Task 3: Safe-dir guard for reel-studio + id helper
+
+Extend the directory guard so `output/reel-studio/<id>/` resolves as allowed, and add a helper that makes/validates a studio dir id.
+
+**Files:**
+- Modify: `scripts/dashboard/server.py`
+- Test: `tests/test_reel_studio.py`
+
+- [ ] **Step 1: Write the failing test**
+
+Append to `tests/test_reel_studio.py`:
+
+```python
+def test_safe_studio_dir_rejects_traversal():
+    from scripts.dashboard.server import _safe_studio_dir
+    assert _safe_studio_dir("../../etc") is None
+    assert _safe_studio_dir("a/b") is None          # id is one segment only
+
+
+def test_safe_studio_dir_accepts_plain_id():
+    from scripts.dashboard.server import _safe_studio_dir, FEAT_ROOT
+    d = _safe_studio_dir("2026-07-05-1430")
+    assert d is not None
+    assert str(d).startswith(str((FEAT_ROOT / "output" / "reel-studio").resolve()))
+```
+
+- [ ] **Step 2: Run tests to verify they fail**
+
+Run: `.venv/bin/python -m pytest tests/test_reel_studio.py -k safe_studio -q`
+Expected: FAIL — `ImportError: cannot import name '_safe_studio_dir'`.
+
+- [ ] **Step 3: Implement the guard**
+
+In `scripts/dashboard/server.py`, add right after the existing `_safe_post_dir` function:
+
+```python
+REEL_STUDIO_DIR = FEAT_ROOT / "output" / "reel-studio"
+
+
+def _safe_studio_dir(studio_id: str) -> Path | None:
+    """Resolve output/reel-studio/<id>/. `id` must be a single path segment (no
+    separators, no traversal). Returns the resolved dir or None."""
+    sid = str(studio_id or "").strip()
+    if not sid or "/" in sid or "\\" in sid or sid in (".", ".."):
+        return None
+    d = (REEL_STUDIO_DIR / sid).resolve()
+    try:
+        d.relative_to(REEL_STUDIO_DIR.resolve())
+        return d
+    except ValueError:
+        return None
+```
+
+- [ ] **Step 4: Run tests to verify they pass**
+
+Run: `.venv/bin/python -m pytest tests/test_reel_studio.py -k safe_studio -q`
+Expected: PASS (2 passed).
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add scripts/dashboard/server.py tests/test_reel_studio.py
+git commit -m "feat(reel-studio): safe reel-studio dir guard"
+```
+
+---
+
+## Task 4: Upload + auto-generate endpoint
+
+`POST /api/reel-studio/upload` saves the media, extracts a frame, auto-generates copy, and returns the id + fields.
+
+**Files:**
+- Modify: `scripts/dashboard/server.py`
+- Test: `tests/test_reel_studio.py`
+
+- [ ] **Step 1: Write the failing test**
+
+Append to `tests/test_reel_studio.py`:
+
+```python
+def test_upload_endpoint_saves_media_and_autogens(tmp_path, monkeypatch):
+    import io
+    from fastapi.testclient import TestClient
+    import scripts.dashboard.server as srv
+
+    # isolate output under tmp so the test never writes into the repo
+    monkeypatch.setattr(srv, "REEL_STUDIO_DIR", tmp_path / "reel-studio")
+    # deterministic id (no clock dependency)
+    monkeypatch.setattr(srv, "_new_studio_id", lambda: "testid")
+    # image passthrough → frame == media; stub the vision gen
+    monkeypatch.setattr(srv.cap, "generate_reel_text_from_media",
+                        lambda frame, topic=None: {"title": "T", "body": "B"})
+
+    client = TestClient(srv.app)
+    png = base64.b64decode(
+        "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+M9QDwADhgGAWjR9awAAAABJRU5ErkJggg==")
+    r = client.post("/api/reel-studio/upload",
+                    files={"file": ("clip.png", io.BytesIO(png), "image/png")})
+    assert r.status_code == 200
+    j = r.json()
+    assert j["id"] == "testid" and j["title"] == "T" and j["body"] == "B"
+    assert (tmp_path / "reel-studio" / "testid" / "media.png").exists()
+```
+
+- [ ] **Step 2: Run tests to verify they fail**
+
+Run: `.venv/bin/python -m pytest tests/test_reel_studio.py -k upload_endpoint -q`
+Expected: FAIL — 404 (route not defined) or ImportError for `_new_studio_id` / `cap`.
+
+- [ ] **Step 3: Implement the endpoint**
+
+In `scripts/dashboard/server.py`:
+
+(a) Ensure the caption module is importable as `cap`. Near the top-level imports of the reel-studio helpers (right after `REEL_STUDIO_DIR = ...` from Task 3), add:
+
+```python
+import sys as _sys_rs
+if str(FEAT_ROOT / "scripts") not in _sys_rs.path:
+    _sys_rs.path.insert(0, str(FEAT_ROOT / "scripts"))
+from pipeline import caption as cap
+
+
+def _new_studio_id() -> str:
+    """A timestamped id for a new reel-studio folder (YYYY-MM-DD-HHMMSS)."""
+    return time.strftime("%Y-%m-%d-%H%M%S")
+```
+
+(b) Add the endpoint (place it near the other `@app.post` reel routes, after `api_export_reel`):
+
+```python
+@app.post("/api/reel-studio/upload")
+async def api_reel_studio_upload(file: UploadFile = File(...)) -> JSONResponse:
+    """Save an uploaded video/image to output/reel-studio/<id>/media.<ext>,
+    extract a frame, and auto-generate a reel heading + subheading from it."""
+    ext = Path(file.filename or "").suffix.lower()
+    if ext not in (VIDEO_EXTS | IMAGE_EXTS):
+        return JSONResponse({"error": f"unsupported file type: {ext or '?'}"}, status_code=400)
+    sid = _new_studio_id()
+    d = REEL_STUDIO_DIR / sid
+    d.mkdir(parents=True, exist_ok=True)
+    media = d / f"media{ext}"
+    data = await file.read()
+    media.write_bytes(data)
+
+    frame = _extract_frame(media, d / "frame.png")
+    fields = {}
+    try:
+        if frame:
+            fields = cap.generate_reel_text_from_media(frame, topic=None) or {}
+    except Exception:  # noqa: BLE001 — auto-gen is best-effort
+        fields = {}
+
+    return JSONResponse({
+        "id": sid,
+        "media_url": _rel_to_served(media),
+        "is_video": ext in VIDEO_EXTS,
+        "title": fields.get("title", ""),
+        "body": fields.get("body", ""),
+    })
+```
+
+- [ ] **Step 4: Run tests to verify they pass**
+
+Run: `.venv/bin/python -m pytest tests/test_reel_studio.py -k upload_endpoint -q`
+Expected: PASS (1 passed).
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add scripts/dashboard/server.py tests/test_reel_studio.py
+git commit -m "feat(reel-studio): upload + auto-generate endpoint"
+```
+
+---
+
+## Task 5: Regenerate + caption endpoints
+
+`POST /api/reel-studio/regenerate` re-runs generation with a topic line; `GET /api/reel-studio/caption` reads the rendered reel's caption.
+
+**Files:**
+- Modify: `scripts/dashboard/server.py`
+- Test: `tests/test_reel_studio.py`
+
+- [ ] **Step 1: Write the failing test**
+
+Append to `tests/test_reel_studio.py`:
+
+```python
+def test_regenerate_uses_topic(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    import scripts.dashboard.server as srv
+    monkeypatch.setattr(srv, "REEL_STUDIO_DIR", tmp_path / "reel-studio")
+    d = tmp_path / "reel-studio" / "sid"; d.mkdir(parents=True)
+    _write_png(d / "frame.png")
+    seen = {}
+    def fake(frame, topic=None):
+        seen["topic"] = topic
+        return {"title": "GROUNDED", "body": "Better."}
+    monkeypatch.setattr(srv.cap, "generate_reel_text_from_media", fake)
+
+    client = TestClient(srv.app)
+    r = client.post("/api/reel-studio/regenerate", json={"id": "sid", "topic": "Higgsfield"})
+    assert r.status_code == 200
+    assert r.json()["title"] == "GROUNDED"
+    assert seen["topic"] == "Higgsfield"
+
+
+def test_caption_endpoint_reads_file(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    import scripts.dashboard.server as srv
+    monkeypatch.setattr(srv, "REEL_STUDIO_DIR", tmp_path / "reel-studio")
+    d = tmp_path / "reel-studio" / "sid"; d.mkdir(parents=True)
+    (d / "reel.caption.md").write_text("MY CAPTION", encoding="utf-8")
+
+    client = TestClient(srv.app)
+    r = client.get("/api/reel-studio/caption", params={"id": "sid"})
+    assert r.status_code == 200 and r.json()["caption"] == "MY CAPTION"
+```
+
+- [ ] **Step 2: Run tests to verify they fail**
+
+Run: `.venv/bin/python -m pytest tests/test_reel_studio.py -k "regenerate or caption_endpoint" -q`
+Expected: FAIL — 404 (routes not defined).
+
+- [ ] **Step 3: Implement the endpoints**
+
+In `scripts/dashboard/server.py`, after `api_reel_studio_upload`:
+
+```python
+@app.post("/api/reel-studio/regenerate")
+async def api_reel_studio_regenerate(request: Request) -> JSONResponse:
+    """Re-generate the reel heading + subheading from the saved frame, grounded by
+    a topic line. Body: {id, topic}. Returns {title, body} (does not save)."""
+    body = await request.json()
+    d = _safe_studio_dir(body.get("id", ""))
+    if not d or not d.exists():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    frame = d / "frame.png"
+    if not frame.exists():
+        # image-only uploads keep the media as their own frame
+        frame = next((p for p in d.glob("media.*")), frame)
+    topic = str(body.get("topic", "") or "").strip()
+    try:
+        fields = cap.generate_reel_text_from_media(frame, topic=topic or None) or {}
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"error": f"generation failed: {e}"}, status_code=500)
+    return JSONResponse({"ok": True, "title": fields.get("title", ""),
+                         "body": fields.get("body", "")})
+
+
+@app.get("/api/reel-studio/caption")
+def api_reel_studio_caption(id: str) -> JSONResponse:
+    """Return the SEO caption written next to a rendered studio reel."""
+    d = _safe_studio_dir(id)
+    if not d or not d.exists():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    cap_file = d / "reel.caption.md"
+    return JSONResponse({"caption": cap_file.read_text(encoding="utf-8") if cap_file.exists() else ""})
+```
+
+- [ ] **Step 4: Run tests to verify they pass**
+
+Run: `.venv/bin/python -m pytest tests/test_reel_studio.py -k "regenerate or caption_endpoint" -q`
+Expected: PASS (2 passed).
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add scripts/dashboard/server.py tests/test_reel_studio.py
+git commit -m "feat(reel-studio): regenerate + caption endpoints"
+```
+
+---
+
+## Task 6: Render endpoint
+
+`POST /api/reel-studio/render` spawns `make_reel.py` on the saved media into the same folder, streamed via the existing run registry.
+
+**Files:**
+- Modify: `scripts/dashboard/server.py`
+- Test: `tests/test_reel_studio.py`
+
+- [ ] **Step 1: Write the failing test**
+
+Append to `tests/test_reel_studio.py`:
+
+```python
+def test_render_endpoint_builds_argv(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    import scripts.dashboard.server as srv
+    monkeypatch.setattr(srv, "REEL_STUDIO_DIR", tmp_path / "reel-studio")
+    d = tmp_path / "reel-studio" / "sid"; d.mkdir(parents=True)
+    (d / "media.mp4").write_bytes(b"x")
+
+    captured = {}
+    async def fake_spawn(argv, cwd, label, branch, target_dir=None):
+        from fastapi.responses import JSONResponse as JR
+        captured["argv"] = argv
+        return JR({"run_id": "run-1", "cmd": " ".join(argv), "label": label, "branch": branch})
+    monkeypatch.setattr(srv, "_spawn", fake_spawn)
+
+    client = TestClient(srv.app)
+    r = client.post("/api/reel-studio/render",
+                    json={"id": "sid", "title": "T", "body": "B", "duration": 8})
+    assert r.status_code == 200
+    argv = captured["argv"]
+    assert "scripts/make_reel.py" in argv
+    assert "--title" in argv and "T" in argv
+    assert "--duration" in argv and "8" in argv
+    assert str(d / "reel.mp4") in argv
+```
+
+- [ ] **Step 2: Run tests to verify it fails**
+
+Run: `.venv/bin/python -m pytest tests/test_reel_studio.py -k render_endpoint -q`
+Expected: FAIL — 404 (route not defined).
+
+- [ ] **Step 3: Implement the endpoint**
+
+In `scripts/dashboard/server.py`, after `api_reel_studio_regenerate`:
+
+```python
+@app.post("/api/reel-studio/render")
+async def api_reel_studio_render(request: Request) -> JSONResponse:
+    """Render the uploaded media into a 9:16 reel via make_reel.py. Body:
+    {id, title, body, duration?}. Writes reel.mp4 + reel.caption.md into the
+    studio dir; streamed via the run registry like other renders."""
+    body = await request.json()
+    d = _safe_studio_dir(body.get("id", ""))
+    if not d or not d.exists():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    media = next((p for p in sorted(d.glob("media.*"))), None)
+    if not media:
+        return JSONResponse({"error": "no uploaded media"}, status_code=400)
+
+    out_path = d / "reel.mp4"
+    target_key = str(out_path.resolve())
+    for rec in RUNS.values():
+        if not rec.get("done") and rec.get("target_dir") == target_key:
+            return JSONResponse(
+                {"error": "this reel is already rendering; wait for it to finish"},
+                status_code=409)
+
+    title = str(body.get("title") or media.stem).strip()
+    reel_body = str(body.get("body") or "").strip()
+    duration = body.get("duration")
+    dur_arg = None
+    if duration not in (None, "", 0, "0"):
+        try:
+            dur_arg = max(2, min(900, int(round(float(duration)))))
+        except (TypeError, ValueError):
+            return JSONResponse({"error": "duration must be a number of seconds"}, status_code=400)
+
+    argv = [PY, "scripts/make_reel.py",
+            "--media", str(media), "--title", title, "--body", reel_body,
+            "--output", str(out_path)]
+    if dur_arg:
+        argv += ["--duration", str(dur_arg)]
+    return await _spawn(argv, str(FEAT_ROOT), label=f"Reel Studio · {d.name}",
+                        branch="feat/autopilot-tui", target_dir=target_key)
+```
+
+- [ ] **Step 4: Run tests to verify it passes**
+
+Run: `.venv/bin/python -m pytest tests/test_reel_studio.py -k render_endpoint -q`
+Expected: PASS (1 passed).
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add scripts/dashboard/server.py tests/test_reel_studio.py
+git commit -m "feat(reel-studio): render endpoint"
+```
+
+---
+
+## Task 7: Serve the page + nav link
+
+Add the `GET /reel-studio` route and a nav link to every dashboard page.
+
+**Files:**
+- Modify: `scripts/dashboard/server.py`
+- Modify: all `scripts/dashboard/*.html` nav bars
+- Create: `scripts/dashboard/reel_studio.html` (full page in Task 8; a stub here so the route works)
+
+- [ ] **Step 1: Add the route + HTML path constant**
+
+In `scripts/dashboard/server.py`, next to the other `*_HTML = HERE / "..."` constants (~line 45-53), add:
+
+```python
+REEL_STUDIO_HTML = HERE / "reel_studio.html"
+```
+
+And next to the other page routes (after `produce_page`, ~line 359):
+
+```python
+@app.get("/reel-studio", response_class=HTMLResponse)
+def reel_studio_page() -> HTMLResponse:
+    return HTMLResponse(REEL_STUDIO_HTML.read_text(encoding="utf-8"))
+```
+
+- [ ] **Step 2: Create a stub page so the route resolves**
+
+Create `scripts/dashboard/reel_studio.html`:
+
+```html
+<!doctype html><html><head><meta charset="utf-8"><title>Reel Studio</title></head>
+<body><p>Reel Studio — coming in Task 8.</p></body></html>
+```
+
+- [ ] **Step 3: Add the nav link to every dashboard page**
+
+In each file below, insert `<a href="/reel-studio">Reel Studio</a>` immediately AFTER the `<a href="/produce"...>` link in the `<nav>`:
+
+- `scripts/dashboard/produce.html:88`
+- `scripts/dashboard/index.html:97`
+- `scripts/dashboard/pipeline.html:95`
+- `scripts/dashboard/discovery.html:67`
+- `scripts/dashboard/scrape.html:57`
+- `scripts/dashboard/enrich.html:49`
+- `scripts/dashboard/summary.html:42`
+- `scripts/dashboard/history.html:40`
+
+Example for `produce.html` (the active page keeps `class="active"` on produce):
+
+```html
+    <a href="/enrich">Enrich</a><a href="/produce" class="active">Produce</a><a href="/reel-studio">Reel Studio</a><a href="/summary">Summary</a>
+```
+
+- [ ] **Step 4: Verify the route serves**
+
+Run:
+```bash
+.venv/bin/python -c "
+import sys; sys.path.insert(0,'.')
+from fastapi.testclient import TestClient
+from scripts.dashboard.server import app
+r = TestClient(app).get('/reel-studio')
+print(r.status_code, 'Reel Studio' in r.text)
+"
+```
+Expected: `200 True`
+
+- [ ] **Step 5: Commit**
+
+```bash
+git add scripts/dashboard/server.py scripts/dashboard/reel_studio.html scripts/dashboard/*.html
+git commit -m "feat(reel-studio): serve page route + nav link"
+```
+
+---
+
+## Task 8: Reel Studio page UI
+
+Replace the stub with the full page: dropzone upload, auto-filled heading/subheading, optional topic + regenerate, duration, render with streamed progress, and an editable caption box with Copy.
+
+**Files:**
+- Modify (replace): `scripts/dashboard/reel_studio.html`
+
+- [ ] **Step 1: Write the page**
+
+Replace the entire contents of `scripts/dashboard/reel_studio.html` with:
+
+```html
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1" />
+<title>Binary Feed — Reel Studio</title>
+<style>
+  :root { --bg:#0b0f1a; --panel:#121826; --panel2:#0e1422; --line:#1f2a3d;
+    --ink:#e7edf6; --dim:#8aa0bd; --accent:#22d3ee; --ok:#34d399; --bad:#f87171; }
+  * { box-sizing:border-box; }
+  body { margin:0; background:var(--bg); color:var(--ink);
+         font:14px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI",Roboto,sans-serif; }
+  header { padding:12px 20px; border-bottom:1px solid var(--line); display:flex; gap:14px;
+           align-items:center; background:var(--panel2); position:sticky; top:0; z-index:5; }
+  header h1 { font-size:15px; margin:0; }
+  nav a { color:var(--dim); text-decoration:none; padding:6px 10px; border-radius:8px; font-size:13px; }
+  nav a.active { background:var(--accent); color:#04222b; font-weight:700; }
+  .spacer{ flex:1; }
+  .main{ padding:18px 22px; max-width:820px; }
+  .drop{ border:2px dashed var(--line); border-radius:12px; padding:38px; text-align:center;
+    color:var(--dim); cursor:pointer; background:var(--panel2); }
+  .drop.over{ border-color:var(--accent); color:var(--ink); }
+  .card{ background:var(--panel); border:1px solid var(--line); border-radius:12px; padding:16px; margin-top:16px; }
+  .alabel{ font-size:11px; color:var(--dim); text-transform:uppercase; letter-spacing:.5px; margin:10px 0 5px; }
+  input[type=text], textarea, input[type=number]{ width:100%; background:var(--bg); color:var(--ink);
+    border:1px solid var(--line); border-radius:6px; padding:8px; font-size:13px; }
+  textarea{ min-height:56px; resize:vertical; line-height:1.5; }
+  .row{ display:flex; gap:8px; align-items:stretch; }
+  .btn{ background:var(--panel2); border:1px solid var(--line); color:var(--ink); border-radius:7px;
+    padding:8px 14px; cursor:pointer; font-size:13px; white-space:nowrap; }
+  .btn:hover{ border-color:var(--accent); }
+  .btn.primary{ background:var(--accent); color:#04222b; font-weight:700; border:none; }
+  .btn:disabled{ opacity:.5; cursor:default; }
+  video, img.prev{ width:100%; max-height:340px; object-fit:contain; background:#05080f; border-radius:8px; }
+  .status{ font-size:12px; color:var(--dim); margin-top:8px; }
+  .log{ display:none; margin-top:10px; background:var(--bg); border:1px solid var(--line); border-radius:8px;
+    padding:10px; max-height:220px; overflow-y:auto; font-family:ui-monospace,Menlo,monospace; font-size:11px;
+    color:var(--dim); white-space:pre; line-height:1.6; }
+  .hidden{ display:none; }
+</style>
+</head>
+<body>
+<header>
+  <h1>⬡ Binary Feed</h1>
+  <nav>
+    <a href="/">Layers</a><a href="/pipeline">Pipeline</a>
+    <a href="/scrape">Scrape</a><a href="/discovery">Filter+Rank</a>
+    <a href="/enrich">Enrich</a><a href="/produce">Produce</a>
+    <a href="/reel-studio" class="active">Reel Studio</a><a href="/summary">Summary</a>
+  </nav>
+  <span class="spacer"></span>
+</header>
+<div class="main">
+  <h2 style="margin:0 0 4px;">🎬 Reel Studio</h2>
+  <p style="color:var(--dim); margin:0 0 14px;">Upload your own video or image and turn it into a branded 9:16 reel with an SEO caption. Heading and subheading auto-generate from the media.</p>
+
+  <div class="drop" id="drop" onclick="document.getElementById('file').click()">
+    <div>Drag a video or image here, or <b>click to choose</b></div>
+    <div style="font-size:11px; margin-top:6px;">mp4 / mov / webm · png / jpg / webp</div>
+    <input type="file" id="file" accept="video/*,image/*" class="hidden" onchange="onPick(this)">
+  </div>
+
+  <div id="editor" class="card hidden">
+    <div id="preview"></div>
+    <div class="alabel">Topic line (optional — grounds the auto-generated text)</div>
+    <div class="row">
+      <input type="text" id="topic" placeholder="e.g. Higgsfield ships Explainer"
+        onkeydown="if(event.key==='Enter'){event.preventDefault();regen();}">
+      <button class="btn" id="regenBtn" onclick="regen()">↻ Regenerate</button>
+    </div>
+    <div class="alabel">Heading</div>
+    <input type="text" id="title" placeholder="Reel heading">
+    <div class="alabel">Subheading</div>
+    <textarea id="body" placeholder="One short punchy line"></textarea>
+    <div class="alabel">Length (optional — blank = full clip)</div>
+    <input type="number" id="dur" min="2" max="900" placeholder="seconds" style="width:120px;">
+    <div style="margin-top:14px; display:flex; align-items:center; gap:10px;">
+      <button class="btn primary" id="renderBtn" onclick="render()">🎬 Render reel</button>
+      <span class="status" id="status"></span>
+    </div>
+    <div class="log" id="log"></div>
+  </div>
+
+  <div id="capWrap" class="card hidden">
+    <div style="display:flex; align-items:center; gap:8px;">
+      <span class="alabel" style="margin:0;">📝 Reel caption (paste as the reel's description)</span>
+      <span class="spacer"></span>
+      <button class="btn" onclick="copyCap()">📋 Copy</button>
+    </div>
+    <textarea id="cap" style="min-height:150px; margin-top:8px;"></textarea>
+    <span class="status" id="capStatus"></span>
+  </div>
+</div>
+
+<script>
+let SID=null, reelFile=null, es=null;
+const $=id=>document.getElementById(id);
+
+const drop=$("drop");
+["dragover","dragenter"].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add("over");}));
+["dragleave","drop"].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.remove("over");}));
+drop.addEventListener("drop",ev=>{ if(ev.dataTransfer.files[0]) upload(ev.dataTransfer.files[0]); });
+function onPick(inp){ if(inp.files[0]) upload(inp.files[0]); }
+
+async function upload(f){
+  drop.innerHTML="uploading + analyzing…";
+  const fd=new FormData(); fd.append("file",f);
+  let j;
+  try{ j=await (await fetch("/api/reel-studio/upload",{method:"POST",body:fd})).json(); }
+  catch(e){ drop.innerHTML="✗ upload failed: "+e; return; }
+  if(j.error){ drop.innerHTML="✗ "+j.error; return; }
+  SID=j.id;
+  drop.innerHTML="Drop another to start over, or <b>click to choose</b>";
+  $("preview").innerHTML = j.is_video
+    ? `<video src="${j.media_url}" controls muted></video>`
+    : `<img class="prev" src="${j.media_url}">`;
+  $("title").value=j.title||""; $("body").value=j.body||"";
+  $("editor").classList.remove("hidden");
+  $("status").textContent = (j.title||j.body) ? "auto-filled from the media — edit if you like"
+    : "add a topic line and Regenerate, or type the text yourself";
+}
+
+async function regen(){
+  if(!SID) return;
+  const btn=$("regenBtn"); btn.disabled=true; btn.textContent="…";
+  try{
+    const r=await (await fetch("/api/reel-studio/regenerate",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({id:SID, topic:$("topic").value})})).json();
+    if(r.ok){ if(r.title)$("title").value=r.title; if(r.body)$("body").value=r.body;
+      $("status").textContent="regenerated — edit if you like"; }
+    else $("status").textContent="✗ "+(r.error||"failed");
+  }catch(e){ $("status").textContent="✗ "+e; }
+  btn.disabled=false; btn.textContent="↻ Regenerate";
+}
+
+async function render(){
+  if(!SID) return;
+  const btn=$("renderBtn"), s=$("status"), log=$("log");
+  btn.disabled=true; btn.textContent="⏳ rendering…"; s.textContent="rendering reel…";
+  log.style.display="block"; log.textContent="";
+  const durRaw=$("dur").value;
+  let j;
+  try{
+    j=await (await fetch("/api/reel-studio/render",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({id:SID, title:$("title").value, body:$("body").value,
+        duration: durRaw!=="" ? Number(durRaw) : undefined})})).json();
+  }catch(e){ s.textContent="✗ "+e; btn.disabled=false; btn.textContent="🎬 Render reel"; return; }
+  if(j.error){ s.textContent="✗ "+j.error; btn.disabled=false; btn.textContent="🎬 Render reel"; return; }
+  if(es) es.close();
+  reelFile=null;
+  es=new EventSource("/api/runs/"+j.run_id+"/stream");
+  es.onmessage=ev=>{ const d=JSON.parse(ev.data);
+    if(d.line!==undefined){
+      log.textContent+=d.line+"\n"; log.scrollTop=log.scrollHeight;
+      const mf=d.line.match(/\[reel\]\s+→?\s*(reel[^\s]*\.mp4)/); if(mf) reelFile=mf[1];
+      const mp=d.line.match(/\[composite\]\s+(\d+)%/);
+      const mc=d.line.match(/generating SEO caption/);
+      if(mc) s.textContent="writing SEO caption…";
+      else if(mp) s.textContent="compositing… "+mp[1]+"%";
+    }
+    if(d.done){
+      es.close(); btn.disabled=false; btn.textContent="🎬 Render reel";
+      if(d.returncode===0){ s.textContent="✓ reel exported"; loadCaption(); }
+      else s.textContent="✗ render failed (exit "+d.returncode+")";
+    }
+  };
+}
+
+async function loadCaption(){
+  try{
+    const r=await (await fetch("/api/reel-studio/caption?id="+encodeURIComponent(SID))).json();
+    if(r.caption){ $("cap").value=r.caption; $("capWrap").classList.remove("hidden");
+      $("capStatus").textContent="edit if you like, then Copy for the reel's description"; }
+  }catch(e){}
+}
+function copyCap(){
+  navigator.clipboard.writeText($("cap").value).then(()=>{
+    $("capStatus").textContent="✓ copied — paste as the reel's description";
+    setTimeout(()=>{$("capStatus").textContent="";},2500);
+  });
+}
+</script>
+</body>
+</html>
+```
+
+- [ ] **Step 2: Verify the page serves with the real content**
+
+Run:
+```bash
+.venv/bin/python -c "
+from fastapi.testclient import TestClient
+from scripts.dashboard.server import app
+r = TestClient(app).get('/reel-studio')
+print(r.status_code, 'Drag a video' in r.text, 'reel-studio/upload' in r.text)
+"
+```
+Expected: `200 True True`
+
+- [ ] **Step 3: Commit**
+
+```bash
+git add scripts/dashboard/reel_studio.html
+git commit -m "feat(reel-studio): dashboard page UI"
+```
+
+---
+
+## Task 9: Full suite + manual smoke test
+
+**Files:** none (verification only)
+
+- [ ] **Step 1: Run the full test suite**
+
+Run: `.venv/bin/python -m pytest tests/ -q`
+Expected: all pass (existing 285 + the new reel-studio tests).
+
+- [ ] **Step 2: Manual smoke test (image path, no API key needed)**
+
+Render a reel directly through the studio dir to confirm the end-to-end wiring (uses an existing batch media file as a stand-in upload):
+
+```bash
+mkdir -p output/reel-studio/smoke
+cp output/batch/2026-07-04-103117/media/s4_science.png output/reel-studio/smoke/media.png
+.venv/bin/python scripts/make_reel.py \
+  --media output/reel-studio/smoke/media.png \
+  --title "Claude proposes new drugs" \
+  --body "It suggests real drug candidates to test." \
+  --duration 6 \
+  --output output/reel-studio/smoke/reel.mp4
+ls output/reel-studio/smoke/
+```
+Expected: `reel.mp4` and `reel.caption.md` present. Clean up: `rm -rf output/reel-studio/smoke`.
+
+- [ ] **Step 3: Commit any doc touch-ups (if needed)**
+
+If TEMPLATES.md or other docs need a Reel Studio mention, add it and commit:
+```bash
+git add -A && git commit -m "docs(reel-studio): note the bring-your-own-media page"
+```
+
+---
+
+## Notes for the implementer
+
+- **Vision requires `ANTHROPIC_API_KEY`.** Without it, upload auto-gen returns blank fields and the UI prompts for a topic line / manual entry — this is expected, not a bug. The tests mock the client so they pass with or without a key.
+- `make_reel.py` already writes `<output-stem>.caption.md`, so rendering to `reel.mp4` produces `reel.caption.md` with no extra work.
+- Do NOT modify `make_reel.py` or the `carousel-reel` template — Reel Studio only feeds them.
+- Follow the existing dashboard conventions: `_spawn` + `/api/runs/<id>/stream` for streamed renders, `_rel_to_served` for media URLs.
