@@ -579,6 +579,23 @@ def _safe_post_dir(rel_dir: str) -> Path | None:
     return None
 
 
+REEL_STUDIO_DIR = FEAT_ROOT / "output" / "reel-studio"
+
+
+def _safe_studio_dir(studio_id: str) -> Path | None:
+    """Resolve output/reel-studio/<id>/. `id` must be a single path segment (no
+    separators, no traversal). Returns the resolved dir or None."""
+    sid = str(studio_id or "").strip()
+    if not sid or "/" in sid or "\\" in sid or sid in (".", ".."):
+        return None
+    d = (REEL_STUDIO_DIR / sid).resolve()
+    try:
+        d.relative_to(REEL_STUDIO_DIR.resolve())
+        return d
+    except ValueError:
+        return None
+
+
 @app.get("/api/post-detail")
 def api_post_detail(dir: str) -> JSONResponse:
     """Source URL + the replaceable assets (screenshot + downloaded media) for one post.

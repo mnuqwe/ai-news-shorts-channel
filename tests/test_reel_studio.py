@@ -135,3 +135,16 @@ def test_extract_frame_video_missing_returns_none(tmp_path):
     # a non-existent / invalid video → ffmpeg fails → None (never raises)
     out = _extract_frame(tmp_path / "nope.mp4", tmp_path / "frame.png")
     assert out is None
+
+
+def test_safe_studio_dir_rejects_traversal():
+    from scripts.dashboard.server import _safe_studio_dir
+    assert _safe_studio_dir("../../etc") is None
+    assert _safe_studio_dir("a/b") is None          # id is one segment only
+
+
+def test_safe_studio_dir_accepts_plain_id():
+    from scripts.dashboard.server import _safe_studio_dir, FEAT_ROOT
+    d = _safe_studio_dir("2026-07-05-1430")
+    assert d is not None
+    assert str(d).startswith(str((FEAT_ROOT / "output" / "reel-studio").resolve()))
