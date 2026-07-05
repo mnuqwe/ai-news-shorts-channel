@@ -253,7 +253,7 @@ def _scan_dir_for_posts(base: Path, branch_tag: str, kind: str) -> list[dict]:
         # A finished post has a final artifact: a render manifest, a final video,
         # or a carousel cover/slide.
         final_markers = {"manifest.json", "group_config.yaml", "final.mp4",
-                         "cover.mp4", "cover.png"}
+                         "cover.mp4", "cover.png", "reel.mp4"}
         has_final = bool(final_markers & fileset) or any(
             f.startswith(("slide_", "reel_")) and Path(f).suffix.lower() in MEDIA_EXTS
             for f in files

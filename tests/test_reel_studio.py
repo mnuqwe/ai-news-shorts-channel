@@ -228,3 +228,16 @@ def test_render_endpoint_builds_argv(tmp_path, monkeypatch):
     assert "--title" in argv and "T" in argv
     assert "--duration" in argv and "8" in argv
     assert str(d / "reel.mp4") in argv
+
+
+def test_reel_studio_reel_appears_in_gallery(tmp_path, monkeypatch):
+    # A reel-studio dir with reel.mp4 must be picked up as a produced post
+    # (reel.mp4 has no underscore, so it relies on the "reel.mp4" final-marker).
+    import scripts.dashboard.server as srv
+    studio = tmp_path / "output" / "reel-studio" / "sid"
+    studio.mkdir(parents=True)
+    (studio / "media.png").write_bytes(b"x")
+    (studio / "reel.mp4").write_bytes(b"x")
+    posts = srv._scan_dir_for_posts(tmp_path / "output", "feat", "output")
+    dirs = [p["rel"] for p in posts]
+    assert "reel-studio/sid" in dirs
