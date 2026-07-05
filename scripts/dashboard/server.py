@@ -586,6 +586,7 @@ def _safe_post_dir(rel_dir: str) -> Path | None:
 
 
 REEL_STUDIO_DIR = FEAT_ROOT / "output" / "reel-studio"
+MAX_UPLOAD_BYTES = 300 * 1024 * 1024   # 300 MB cap on Reel Studio uploads
 
 import sys as _sys_rs
 if str(FEAT_ROOT / "scripts") not in _sys_rs.path:
@@ -594,8 +595,10 @@ from pipeline import caption as cap
 
 
 def _new_studio_id() -> str:
-    """A timestamped id for a new reel-studio folder (YYYY-MM-DD-HHMMSS)."""
-    return time.strftime("%Y-%m-%d-%H%M%S")
+    """A unique timestamped id for a new reel-studio folder
+    (YYYY-MM-DD-HHMMSS-mmm — the millisecond suffix avoids same-second collisions)."""
+    now = time.time()
+    return time.strftime("%Y-%m-%d-%H%M%S", time.localtime(now)) + f"-{int(now * 1000) % 1000:03d}"
 
 
 def _safe_studio_dir(studio_id: str) -> Path | None:
@@ -1046,6 +1049,12 @@ async def api_reel_studio_upload(file: UploadFile = File(...)) -> JSONResponse:
     d.mkdir(parents=True, exist_ok=True)
     media = d / f"media{ext}"
     data = await file.read()
+    if len(data) > MAX_UPLOAD_BYTES:
+        import shutil as _shutil
+        _shutil.rmtree(d, ignore_errors=True)
+        return JSONResponse(
+            {"error": f"file too large (max {MAX_UPLOAD_BYTES // (1024*1024)} MB)"},
+            status_code=413)
     media.write_bytes(data)
 
     frame = _extract_frame(media, d / "frame.png")

@@ -241,3 +241,18 @@ def test_reel_studio_reel_appears_in_gallery(tmp_path, monkeypatch):
     posts = srv._scan_dir_for_posts(tmp_path / "output", "feat", "output")
     dirs = [p["rel"] for p in posts]
     assert "reel-studio/sid" in dirs
+
+
+def test_upload_rejects_oversized_file(tmp_path, monkeypatch):
+    import io
+    from fastapi.testclient import TestClient
+    import scripts.dashboard.server as srv
+    monkeypatch.setattr(srv, "REEL_STUDIO_DIR", tmp_path / "reel-studio")
+    monkeypatch.setattr(srv, "_new_studio_id", lambda: "big")
+    monkeypatch.setattr(srv, "MAX_UPLOAD_BYTES", 10)   # tiny cap for the test
+    client = TestClient(srv.app)
+    r = client.post("/api/reel-studio/upload",
+                    files={"file": ("clip.png", io.BytesIO(b"x" * 100), "image/png")})
+    assert r.status_code == 413
+    # rejected upload leaves no folder behind
+    assert not (tmp_path / "reel-studio" / "big").exists()
