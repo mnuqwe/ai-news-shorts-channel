@@ -172,3 +172,34 @@ def test_upload_endpoint_saves_media_and_autogens(tmp_path, monkeypatch):
     j = r.json()
     assert j["id"] == "testid" and j["title"] == "T" and j["body"] == "B"
     assert (tmp_path / "reel-studio" / "testid" / "media.png").exists()
+
+
+def test_regenerate_uses_topic(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    import scripts.dashboard.server as srv
+    monkeypatch.setattr(srv, "REEL_STUDIO_DIR", tmp_path / "reel-studio")
+    d = tmp_path / "reel-studio" / "sid"; d.mkdir(parents=True)
+    _write_png(d / "frame.png")
+    seen = {}
+    def fake(frame, topic=None):
+        seen["topic"] = topic
+        return {"title": "GROUNDED", "body": "Better."}
+    monkeypatch.setattr(srv.cap, "generate_reel_text_from_media", fake)
+
+    client = TestClient(srv.app)
+    r = client.post("/api/reel-studio/regenerate", json={"id": "sid", "topic": "Higgsfield"})
+    assert r.status_code == 200
+    assert r.json()["title"] == "GROUNDED"
+    assert seen["topic"] == "Higgsfield"
+
+
+def test_caption_endpoint_reads_file(tmp_path, monkeypatch):
+    from fastapi.testclient import TestClient
+    import scripts.dashboard.server as srv
+    monkeypatch.setattr(srv, "REEL_STUDIO_DIR", tmp_path / "reel-studio")
+    d = tmp_path / "reel-studio" / "sid"; d.mkdir(parents=True)
+    (d / "reel.caption.md").write_text("MY CAPTION", encoding="utf-8")
+
+    client = TestClient(srv.app)
+    r = client.get("/api/reel-studio/caption", params={"id": "sid"})
+    assert r.status_code == 200 and r.json()["caption"] == "MY CAPTION"

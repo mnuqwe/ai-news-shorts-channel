@@ -1059,6 +1059,37 @@ async def api_reel_studio_upload(file: UploadFile = File(...)) -> JSONResponse:
     })
 
 
+@app.post("/api/reel-studio/regenerate")
+async def api_reel_studio_regenerate(request: Request) -> JSONResponse:
+    """Re-generate the reel heading + subheading from the saved frame, grounded by
+    a topic line. Body: {id, topic}. Returns {title, body} (does not save)."""
+    body = await request.json()
+    d = _safe_studio_dir(body.get("id", ""))
+    if not d or not d.exists():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    frame = d / "frame.png"
+    if not frame.exists():
+        # image-only uploads keep the media as their own frame
+        frame = next((p for p in d.glob("media.*")), frame)
+    topic = str(body.get("topic", "") or "").strip()
+    try:
+        fields = cap.generate_reel_text_from_media(frame, topic=topic or None) or {}
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"error": f"generation failed: {e}"}, status_code=500)
+    return JSONResponse({"ok": True, "title": fields.get("title", ""),
+                         "body": fields.get("body", "")})
+
+
+@app.get("/api/reel-studio/caption")
+def api_reel_studio_caption(id: str) -> JSONResponse:
+    """Return the SEO caption written next to a rendered studio reel."""
+    d = _safe_studio_dir(id)
+    if not d or not d.exists():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    cap_file = d / "reel.caption.md"
+    return JSONResponse({"caption": cap_file.read_text(encoding="utf-8") if cap_file.exists() else ""})
+
+
 @app.get("/api/reel-caption")
 def api_reel_caption(dir: str, file: str) -> JSONResponse:
     """Return the SEO caption generated alongside a reel. `dir` is the batch dir,
