@@ -179,19 +179,43 @@ def _build_reel_caption_prompt(title: str, body: str) -> str:
     ])
 
 
+_PREAMBLE_OPENERS = (
+    "the caption", "caption:", "here's the caption", "here is the caption",
+    "here's your caption", "here's a caption", "sure, here's the caption",
+    "i'll write", "i will write", "i'll craft", "let me write", "since i have",
+    "i have all", "here you go", "here's your reel", "here's the reel caption",
+)
+
+
 def _strip_caption_preamble(text: str) -> str:
-    """Drop a leading meta line the model sometimes adds despite 'output ONLY the
-    caption' (e.g. 'The caption:', 'Here's the caption:', 'Caption:'). Only strips
-    a SHORT first line that ends in a colon / has no real caption content."""
-    t = (text or "").lstrip()
+    """Drop a leading META line/sentence the model sometimes adds despite 'output
+    ONLY the caption' — e.g. 'The caption:', 'Here's the caption:', or a whole
+    chatty sentence like "I'll write the caption directly since I have all the
+    story details I need."
+
+    Strategy: if the first block (up to the first blank line) looks like meta
+    rather than caption content, drop it. A first block is treated as meta when
+    it starts with a known preamble opener, OR is a single short line that ends
+    in a colon. Never removes real caption content (the hook)."""
+    t = (text or "").strip()
+    if not t:
+        return t
+    # split off the first paragraph (up to the first blank line)
+    parts = t.split("\n\n", 1)
+    first_block = parts[0].strip()
+    rest = parts[1].lstrip() if len(parts) == 2 else ""
+    low = first_block.lower()
+    looks_meta = (
+        any(low.startswith(op) for op in _PREAMBLE_OPENERS)
+        or (len(first_block) <= 60 and first_block.endswith(":") and "\n" not in first_block)
+    )
+    # only strip if there IS real caption content after it
+    if looks_meta and rest:
+        return rest
+    # single-line colon label with the caption on the next line (no blank line)
     lines = t.split("\n", 1)
-    if len(lines) == 2:
-        first = lines[0].strip().rstrip(":").strip().lower()
-        if first in ("the caption", "caption", "here's the caption",
-                     "here is the caption", "here's your caption",
-                     "here's a caption", "sure, here's the caption") \
-                or (len(first) <= 40 and lines[0].strip().endswith(":")):
-            return lines[1].lstrip()
+    if len(lines) == 2 and len(lines[0]) <= 60 and lines[0].strip().endswith(":"):
+        return lines[1].lstrip()
     return t
 
 
