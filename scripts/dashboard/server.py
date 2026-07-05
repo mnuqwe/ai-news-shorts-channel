@@ -51,6 +51,7 @@ ENRICH_HTML = HERE / "enrich.html"
 PRODUCE_HTML = HERE / "produce.html"
 SUMMARY_HTML = HERE / "summary.html"
 HISTORY_HTML = HERE / "history.html"
+REEL_STUDIO_HTML = HERE / "reel_studio.html"
 
 # ---------------------------------------------------------------------------
 # Command catalog — what each branch can run NON-INTERACTIVELY.
@@ -379,6 +380,11 @@ def enrich_page() -> HTMLResponse:
 @app.get("/produce", response_class=HTMLResponse)
 def produce_page() -> HTMLResponse:
     return HTMLResponse(PRODUCE_HTML.read_text(encoding="utf-8"))
+
+
+@app.get("/reel-studio", response_class=HTMLResponse)
+def reel_studio_page() -> HTMLResponse:
+    return HTMLResponse(REEL_STUDIO_HTML.read_text(encoding="utf-8"))
 
 
 @app.get("/summary", response_class=HTMLResponse)
