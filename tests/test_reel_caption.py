@@ -14,6 +14,15 @@ def test_strip_preamble_variants():
         assert not low.startswith(("the caption", "caption:", "here", "sure")), out
 
 
+def test_strip_preamble_chatty_sentence():
+    # a whole chatty meta SENTENCE before a blank line must be dropped
+    t = ("I'll write the caption directly since I have all the story details I need.\n\n"
+         "Meta's new AI glasses can now see what you see 👓\n\n#AI #Reels")
+    out = cap._strip_caption_preamble(t)
+    assert out.startswith("Meta's new AI glasses")
+    assert "I'll write" not in out
+
+
 def test_strip_preamble_keeps_real_hook():
     # a real caption's first line is a hook, not a meta label — must be kept
     real = "Anthropic's Claude proposes new drugs 🧪\n\nMore details here."

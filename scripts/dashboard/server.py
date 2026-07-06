@@ -51,6 +51,7 @@ ENRICH_HTML = HERE / "enrich.html"
 PRODUCE_HTML = HERE / "produce.html"
 SUMMARY_HTML = HERE / "summary.html"
 HISTORY_HTML = HERE / "history.html"
+REEL_STUDIO_HTML = HERE / "reel_studio.html"
 
 # ---------------------------------------------------------------------------
 # Command catalog — what each branch can run NON-INTERACTIVELY.
@@ -193,6 +194,26 @@ PIPELINE = {
 # ---------------------------------------------------------------------------
 MEDIA_EXTS = {".mp4", ".png", ".jpg", ".jpeg", ".webp"}
 
+VIDEO_EXTS = {".mp4", ".mov", ".webm", ".m4v"}
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp"}
+
+
+def _extract_frame(media: Path, dest: Path) -> Path | None:
+    """Return a frame image for `media`: the image itself if it's an image, else
+    a PNG grabbed from the video via ffmpeg. None if extraction fails."""
+    if media.suffix.lower() in IMAGE_EXTS:
+        return media if media.exists() else None
+    for ss in (1.0, 0.0):
+        subprocess.run(
+            ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+             "-ss", f"{ss:.2f}", "-i", str(media),
+             "-frames:v", "1", "-q:v", "2", str(dest)],
+            capture_output=True, timeout=30,
+        )
+        if dest.exists() and dest.stat().st_size > 0:
+            return dest
+    return None
+
 
 def _rel_to_served(path: Path) -> str | None:
     """Map an absolute path under either worktree to a /media URL the server
@@ -232,7 +253,7 @@ def _scan_dir_for_posts(base: Path, branch_tag: str, kind: str) -> list[dict]:
         # A finished post has a final artifact: a render manifest, a final video,
         # or a carousel cover/slide.
         final_markers = {"manifest.json", "group_config.yaml", "final.mp4",
-                         "cover.mp4", "cover.png"}
+                         "cover.mp4", "cover.png", "reel.mp4"}
         has_final = bool(final_markers & fileset) or any(
             f.startswith(("slide_", "reel_")) and Path(f).suffix.lower() in MEDIA_EXTS
             for f in files
@@ -359,6 +380,11 @@ def enrich_page() -> HTMLResponse:
 @app.get("/produce", response_class=HTMLResponse)
 def produce_page() -> HTMLResponse:
     return HTMLResponse(PRODUCE_HTML.read_text(encoding="utf-8"))
+
+
+@app.get("/reel-studio", response_class=HTMLResponse)
+def reel_studio_page() -> HTMLResponse:
+    return HTMLResponse(REEL_STUDIO_HTML.read_text(encoding="utf-8"))
 
 
 @app.get("/summary", response_class=HTMLResponse)
@@ -557,6 +583,36 @@ def _safe_post_dir(rel_dir: str) -> Path | None:
         except ValueError:
             continue
     return None
+
+
+REEL_STUDIO_DIR = FEAT_ROOT / "output" / "reel-studio"
+MAX_UPLOAD_BYTES = 300 * 1024 * 1024   # 300 MB cap on Reel Studio uploads
+
+import sys as _sys_rs
+if str(FEAT_ROOT / "scripts") not in _sys_rs.path:
+    _sys_rs.path.insert(0, str(FEAT_ROOT / "scripts"))
+from pipeline import caption as cap
+
+
+def _new_studio_id() -> str:
+    """A unique timestamped id for a new reel-studio folder
+    (YYYY-MM-DD-HHMMSS-mmm — the millisecond suffix avoids same-second collisions)."""
+    now = time.time()
+    return time.strftime("%Y-%m-%d-%H%M%S", time.localtime(now)) + f"-{int(now * 1000) % 1000:03d}"
+
+
+def _safe_studio_dir(studio_id: str) -> Path | None:
+    """Resolve output/reel-studio/<id>/. `id` must be a single path segment (no
+    separators, no traversal). Returns the resolved dir or None."""
+    sid = str(studio_id or "").strip()
+    if not sid or "/" in sid or "\\" in sid or sid in (".", ".."):
+        return None
+    d = (REEL_STUDIO_DIR / sid).resolve()
+    try:
+        d.relative_to(REEL_STUDIO_DIR.resolve())
+        return d
+    except ValueError:
+        return None
 
 
 @app.get("/api/post-detail")
@@ -978,6 +1034,114 @@ async def api_export_reel(request: Request) -> JSONResponse:
     if music and music.exists():
         argv += ["--music", str(music)]
     return await _spawn(argv, str(FEAT_ROOT), label=f"Export reel · slide {slide_n}",
+                        branch="feat/autopilot-tui", target_dir=target_key)
+
+
+@app.post("/api/reel-studio/upload")
+async def api_reel_studio_upload(file: UploadFile = File(...)) -> JSONResponse:
+    """Save an uploaded video/image to output/reel-studio/<id>/media.<ext>,
+    extract a frame, and auto-generate a reel heading + subheading from it."""
+    ext = Path(file.filename or "").suffix.lower()
+    if ext not in (VIDEO_EXTS | IMAGE_EXTS):
+        return JSONResponse({"error": f"unsupported file type: {ext or '?'}"}, status_code=400)
+    sid = _new_studio_id()
+    d = REEL_STUDIO_DIR / sid
+    d.mkdir(parents=True, exist_ok=True)
+    media = d / f"media{ext}"
+    data = await file.read()
+    if len(data) > MAX_UPLOAD_BYTES:
+        import shutil as _shutil
+        _shutil.rmtree(d, ignore_errors=True)
+        return JSONResponse(
+            {"error": f"file too large (max {MAX_UPLOAD_BYTES // (1024*1024)} MB)"},
+            status_code=413)
+    media.write_bytes(data)
+
+    frame = _extract_frame(media, d / "frame.png")
+    fields = {}
+    try:
+        if frame:
+            fields = cap.generate_reel_text_from_media(frame, topic=None) or {}
+    except Exception:  # noqa: BLE001 — auto-gen is best-effort
+        fields = {}
+
+    return JSONResponse({
+        "id": sid,
+        "media_url": _rel_to_served(media),
+        "is_video": ext in VIDEO_EXTS,
+        "title": fields.get("title", ""),
+        "body": fields.get("body", ""),
+    })
+
+
+@app.post("/api/reel-studio/regenerate")
+async def api_reel_studio_regenerate(request: Request) -> JSONResponse:
+    """Re-generate the reel heading + subheading from the saved frame, grounded by
+    a topic line. Body: {id, topic}. Returns {title, body} (does not save)."""
+    body = await request.json()
+    d = _safe_studio_dir(body.get("id", ""))
+    if not d or not d.exists():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    frame = d / "frame.png"
+    if not frame.exists():
+        # image-only uploads keep the media as their own frame
+        frame = next((p for p in d.glob("media.*")), frame)
+    topic = str(body.get("topic", "") or "").strip()
+    try:
+        fields = cap.generate_reel_text_from_media(frame, topic=topic or None) or {}
+    except Exception as e:  # noqa: BLE001
+        return JSONResponse({"error": f"generation failed: {e}"}, status_code=500)
+    return JSONResponse({"ok": True, "title": fields.get("title", ""),
+                         "body": fields.get("body", "")})
+
+
+@app.get("/api/reel-studio/caption")
+def api_reel_studio_caption(id: str) -> JSONResponse:
+    """Return the SEO caption written next to a rendered studio reel."""
+    d = _safe_studio_dir(id)
+    if not d or not d.exists():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    cap_file = d / "reel.caption.md"
+    return JSONResponse({"caption": cap_file.read_text(encoding="utf-8") if cap_file.exists() else ""})
+
+
+@app.post("/api/reel-studio/render")
+async def api_reel_studio_render(request: Request) -> JSONResponse:
+    """Render the uploaded media into a 9:16 reel via make_reel.py. Body:
+    {id, title, body, duration?}. Writes reel.mp4 + reel.caption.md into the
+    studio dir; streamed via the run registry like other renders."""
+    body = await request.json()
+    d = _safe_studio_dir(body.get("id", ""))
+    if not d or not d.exists():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    media = next((p for p in sorted(d.glob("media.*"))), None)
+    if not media:
+        return JSONResponse({"error": "no uploaded media"}, status_code=400)
+
+    out_path = d / "reel.mp4"
+    target_key = str(out_path.resolve())
+    for rec in RUNS.values():
+        if not rec.get("done") and rec.get("target_dir") == target_key:
+            return JSONResponse(
+                {"error": "this reel is already rendering; wait for it to finish"},
+                status_code=409)
+
+    title = str(body.get("title") or media.stem).strip()
+    reel_body = str(body.get("body") or "").strip()
+    duration = body.get("duration")
+    dur_arg = None
+    if duration not in (None, "", 0, "0"):
+        try:
+            dur_arg = max(2, min(900, int(round(float(duration)))))
+        except (TypeError, ValueError):
+            return JSONResponse({"error": "duration must be a number of seconds"}, status_code=400)
+
+    argv = [PY, "scripts/make_reel.py",
+            "--media", str(media), "--title", title, "--body", reel_body,
+            "--output", str(out_path)]
+    if dur_arg:
+        argv += ["--duration", str(dur_arg)]
+    return await _spawn(argv, str(FEAT_ROOT), label=f"Reel Studio · {d.name}",
                         branch="feat/autopilot-tui", target_dir=target_key)
 
 
