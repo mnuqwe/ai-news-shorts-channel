@@ -160,10 +160,19 @@ async function render(){
     }
     if(d.done){
       es.close(); btn.disabled=false; btn.textContent="🎬 Render reel";
-      if(d.returncode===0){ s.textContent="✓ reel exported"; loadCaption(); }
+      if(d.returncode===0){ s.textContent="✓ reel exported — opening folder…"; loadCaption(); openFolder(); }
       else s.textContent="✗ render failed (exit "+d.returncode+")";
     }
   };
+}
+
+// Reveal the reel's output folder (output/reel-studio/<id>) in Finder.
+async function openFolder(){
+  if(!SID) return;
+  try{
+    await fetch("/api/open-folder",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({dir:"output/reel-studio/"+SID})});
+  }catch(e){}
 }
 
 async function loadCaption(){
