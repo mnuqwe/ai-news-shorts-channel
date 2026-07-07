@@ -37,6 +37,19 @@
     padding:10px; max-height:220px; overflow-y:auto; font-family:ui-monospace,Menlo,monospace; font-size:11px;
     color:var(--dim); white-space:pre; line-height:1.6; }
   .hidden{ display:none; }
+  /* crop overlay: a dim scrim with a clear draggable rectangle over the media */
+  .cropstage{ position:relative; display:inline-block; line-height:0; max-width:100%; }
+  .cropstage.cropping video, .cropstage.cropping img.prev{ pointer-events:none; }
+  .crop-ov{ position:absolute; inset:0; cursor:crosshair; display:none; }
+  .cropstage.cropping .crop-ov{ display:block; }
+  .crop-scrim{ position:absolute; inset:0; background:rgba(2,5,12,.6); }
+  .crop-rect{ position:absolute; border:2px solid var(--accent); box-shadow:0 0 0 9999px rgba(2,5,12,.6);
+    display:none; }
+  .crop-rect.on{ display:block; }
+  .crop-tools{ display:flex; gap:8px; align-items:center; margin-top:8px; flex-wrap:wrap; }
+  .crop-hint{ font-size:11px; color:var(--dim); }
+  .chip{ font-size:10px; font-weight:700; padding:2px 8px; border-radius:99px;
+    background:rgba(34,211,238,.15); color:var(--accent); }
 </style>
 </head>
 <body>
@@ -52,7 +65,7 @@
 </header>
 <div class="main">
   <h2 style="margin:0 0 4px;">🎬 Reel Studio</h2>
-  <p style="color:var(--dim); margin:0 0 14px;">Upload your own video or image and turn it into a branded 9:16 reel with an SEO caption. Heading and subheading auto-generate from the media.</p>
+  <p style="color:var(--dim); margin:0 0 14px;">Upload your own video or image and turn it into a branded 9:16 reel with an SEO caption. Heading and subheading auto-generate from the media. Use <b>✂️ Crop</b> to keep just the main content (e.g. cut out another source's branding) before rendering.</p>
 
   <div class="drop" id="drop" onclick="document.getElementById('file').click()">
     <div>Drag a video or image here, or <b>click to choose</b></div>
@@ -62,6 +75,14 @@
 
   <div id="editor" class="card hidden">
     <div id="preview"></div>
+    <div class="crop-tools" id="cropTools">
+      <button class="btn" id="cropToggle" onclick="toggleCrop()">✂️ Crop media</button>
+      <button class="btn hidden" id="cropApply" onclick="applyCrop()">✓ Apply crop</button>
+      <button class="btn hidden" id="cropCancel" onclick="cancelCrop()">Cancel</button>
+      <button class="btn hidden" id="cropReset" onclick="resetCrop()">↺ Reset to full</button>
+      <span class="chip hidden" id="cropChip">cropped</span>
+      <span class="crop-hint" id="cropHint"></span>
+    </div>
     <div class="alabel">Topic line (optional — grounds the auto-generated text)</div>
     <div class="row">
       <input type="text" id="topic" placeholder="e.g. Higgsfield ships Explainer"
@@ -109,15 +130,93 @@ async function upload(f){
   try{ j=await (await fetch("/api/reel-studio/upload",{method:"POST",body:fd})).json(); }
   catch(e){ drop.innerHTML="✗ upload failed: "+e; return; }
   if(j.error){ drop.innerHTML="✗ "+j.error; return; }
-  SID=j.id;
+  SID=j.id; IS_VIDEO=j.is_video; CROPPED=false;
   drop.innerHTML="Drop another to start over, or <b>click to choose</b>";
-  $("preview").innerHTML = j.is_video
-    ? `<video src="${j.media_url}" controls muted></video>`
-    : `<img class="prev" src="${j.media_url}">`;
+  setPreview(j.media_url, j.is_video);
   $("title").value=j.title||""; $("body").value=j.body||"";
   $("editor").classList.remove("hidden");
+  updateCropUI();
   $("status").textContent = (j.title||j.body) ? "auto-filled from the media — edit if you like"
     : "add a topic line and Regenerate, or type the text yourself";
+}
+
+// ---- crop --------------------------------------------------------------
+let IS_VIDEO=false, CROPPED=false, cropMode=false;
+let dragStart=null, rectFrac=null;   // rectFrac = {x,y,w,h} fractions of the media
+
+// (Re)build the preview wrapped in a crop stage + overlay. Busts the media cache
+// with a ?t= so an applied crop shows the new pixels immediately.
+function setPreview(url, isVideo){
+  const bust = url + (url.includes("?")?"&":"?") + "t=" + Date.now();
+  const inner = isVideo
+    ? `<video src="${bust}" controls muted></video>`
+    : `<img class="prev" src="${bust}">`;
+  $("preview").innerHTML =
+    `<div class="cropstage" id="cropstage">${inner}
+       <div class="crop-ov" id="cropov"><div class="crop-scrim"></div>
+         <div class="crop-rect" id="croprect"></div></div>
+     </div>`;
+  const ov=$("cropov");
+  ov.onmousedown=onCropDown;
+}
+function updateCropUI(){
+  $("cropChip").classList.toggle("hidden", !CROPPED);
+  $("cropReset").classList.toggle("hidden", !CROPPED || cropMode);
+  $("cropToggle").classList.toggle("hidden", cropMode);
+  $("cropApply").classList.toggle("hidden", !cropMode);
+  $("cropCancel").classList.toggle("hidden", !cropMode);
+  $("cropstage")?.classList.toggle("cropping", cropMode);
+  $("cropHint").textContent = cropMode
+    ? "drag a rectangle over the part you want to keep, then Apply"
+    : (CROPPED ? "using your cropped region" : "");
+}
+function toggleCrop(){ cropMode=true; rectFrac=null; $("croprect").classList.remove("on"); updateCropUI(); }
+function cancelCrop(){ cropMode=false; rectFrac=null; $("croprect")?.classList.remove("on"); updateCropUI(); }
+
+function onCropDown(e){
+  if(!cropMode) return;
+  const ov=$("cropov"), r=ov.getBoundingClientRect();
+  dragStart={x:e.clientX-r.left, y:e.clientY-r.top, W:r.width, H:r.height};
+  document.addEventListener("mousemove", onCropMove);
+  document.addEventListener("mouseup", onCropUp, {once:true});
+  e.preventDefault();
+}
+function onCropMove(e){
+  if(!dragStart) return;
+  const ov=$("cropov"), r=ov.getBoundingClientRect();
+  const cx=Math.min(Math.max(e.clientX-r.left,0), dragStart.W);
+  const cy=Math.min(Math.max(e.clientY-r.top,0), dragStart.H);
+  const x=Math.min(dragStart.x,cx), y=Math.min(dragStart.y,cy);
+  const w=Math.abs(cx-dragStart.x), h=Math.abs(cy-dragStart.y);
+  const rect=$("croprect");
+  rect.classList.add("on");
+  rect.style.left=x+"px"; rect.style.top=y+"px"; rect.style.width=w+"px"; rect.style.height=h+"px";
+  rectFrac={ x:x/dragStart.W, y:y/dragStart.H, w:w/dragStart.W, h:h/dragStart.H };
+}
+function onCropUp(){ dragStart=null; document.removeEventListener("mousemove", onCropMove); }
+
+async function applyCrop(){
+  if(!SID) return;
+  if(!rectFrac || rectFrac.w<0.02 || rectFrac.h<0.02){ $("cropHint").textContent="draw a rectangle first"; return; }
+  const btn=$("cropApply"); btn.disabled=true; btn.textContent="cropping…";
+  try{
+    const r=await (await fetch("/api/reel-studio/crop",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({id:SID, ...rectFrac})})).json();
+    if(r.ok){ CROPPED=!!r.cropped; cropMode=false; rectFrac=null;
+      setPreview(r.media_url, r.is_video); updateCropUI();
+      $("status").textContent = r.cropped ? ("✓ "+(r.note||"cropped")) : "crop cleared";
+    } else { $("cropHint").textContent="✗ "+(r.error||"crop failed"); }
+  }catch(e){ $("cropHint").textContent="✗ "+e; }
+  btn.disabled=false; btn.textContent="✓ Apply crop";
+}
+async function resetCrop(){
+  if(!SID) return;
+  try{
+    const r=await (await fetch("/api/reel-studio/crop",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({id:SID, x:0,y:0,w:0,h:0})})).json();
+    if(r.ok){ CROPPED=false; cropMode=false; setPreview(r.media_url, r.is_video); updateCropUI();
+      $("status").textContent="crop cleared — using the full media"; }
+  }catch(e){}
 }
 
 async function regen(){
