@@ -1074,6 +1074,99 @@ async def api_reel_studio_upload(file: UploadFile = File(...)) -> JSONResponse:
     })
 
 
+def _probe_wh(media: Path) -> tuple[int, int] | None:
+    """Pixel (width, height) of a media file via ffprobe; None if unknown."""
+    try:
+        out = subprocess.run(
+            ["ffprobe", "-v", "quiet", "-select_streams", "v:0",
+             "-show_entries", "stream=width,height", "-of", "csv=p=0:s=x", str(media)],
+            capture_output=True, text=True, timeout=15,
+        )
+        w, h = out.stdout.strip().split("x")
+        return int(w), int(h)
+    except Exception:  # noqa: BLE001
+        return None
+
+
+@app.post("/api/reel-studio/crop")
+async def api_reel_studio_crop(request: Request) -> JSONResponse:
+    """Crop the uploaded media to a rectangle and use the crop as the reel media.
+
+    Body: {id, x, y, w, h} where x/y/w/h are FRACTIONS (0..1) of the source
+    width/height (the rectangle the user drew in the browser). We ffmpeg-crop the
+    original `media.*` (never destroying it) into `media_cropped.<ext>`, refresh
+    the analysis frame, and return the new preview URL. `w<=0` (or a near-full
+    rect) resets the crop by removing the cropped file. The render endpoint then
+    prefers `media_cropped.*` when present.
+    """
+    body = await request.json()
+    d = _safe_studio_dir(body.get("id", ""))
+    if not d or not d.exists():
+        return JSONResponse({"error": "not found"}, status_code=404)
+    src = next((p for p in sorted(d.glob("media.*"))), None)
+    if not src:
+        return JSONResponse({"error": "no uploaded media"}, status_code=400)
+
+    # existing cropped output(s) for this studio (regardless of ext)
+    def _cropped_paths() -> list[Path]:
+        return [p for p in d.glob("media_cropped.*")]
+
+    try:
+        x = float(body.get("x", 0)); y = float(body.get("y", 0))
+        w = float(body.get("w", 0)); h = float(body.get("h", 0))
+    except (TypeError, ValueError):
+        return JSONResponse({"error": "x/y/w/h must be numbers (0..1 fractions)"}, status_code=400)
+
+    # Reset: no/empty rect, or a rect that covers ~the whole frame → drop the crop.
+    if w <= 0.01 or h <= 0.01 or (w >= 0.99 and h >= 0.99 and x <= 0.01 and y <= 0.01):
+        for p in _cropped_paths():
+            p.unlink(missing_ok=True)
+        (d / "frame.png").unlink(missing_ok=True)
+        _extract_frame(src, d / "frame.png")
+        return JSONResponse({"ok": True, "cropped": False,
+                             "media_url": _rel_to_served(src),
+                             "is_video": src.suffix.lower() in VIDEO_EXTS,
+                             "note": "crop cleared — using the full media"})
+
+    dims = _probe_wh(src)
+    if not dims:
+        return JSONResponse({"error": "could not read media dimensions"}, status_code=500)
+    W, H = dims
+    # clamp the fractional rect into [0,1] and convert to even pixel geometry
+    x = min(max(x, 0.0), 1.0); y = min(max(y, 0.0), 1.0)
+    w = min(w, 1.0 - x); h = min(h, 1.0 - y)
+    cw = max(2, int(round(w * W)) & ~1)      # even dims for yuv420p
+    ch = max(2, int(round(h * H)) & ~1)
+    cx = min(int(round(x * W)) & ~1, W - cw)
+    cy = min(int(round(y * H)) & ~1, H - ch)
+
+    for p in _cropped_paths():               # clear any prior crop first
+        p.unlink(missing_ok=True)
+    out = d / f"media_cropped{src.suffix.lower()}"
+    is_video = src.suffix.lower() in VIDEO_EXTS
+    if is_video:
+        cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(src),
+               "-vf", f"crop={cw}:{ch}:{cx}:{cy}",
+               "-c:v", "libx264", "-preset", "medium", "-crf", "20", "-pix_fmt", "yuv420p",
+               "-c:a", "copy", str(out)]
+    else:
+        cmd = ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error", "-i", str(src),
+               "-vf", f"crop={cw}:{ch}:{cx}:{cy}", str(out)]
+    r = subprocess.run(cmd, capture_output=True, text=True, timeout=300)
+    if r.returncode != 0 or not out.exists() or out.stat().st_size == 0:
+        out.unlink(missing_ok=True)
+        return JSONResponse({"error": f"crop failed: {(r.stderr or '')[-300:]}"}, status_code=500)
+
+    # refresh the analysis frame from the cropped media
+    (d / "frame.png").unlink(missing_ok=True)
+    _extract_frame(out, d / "frame.png")
+    return JSONResponse({"ok": True, "cropped": True,
+                         "media_url": _rel_to_served(out),
+                         "is_video": is_video,
+                         "crop_px": {"x": cx, "y": cy, "w": cw, "h": ch},
+                         "note": f"cropped to {cw}x{ch}"})
+
+
 @app.post("/api/reel-studio/regenerate")
 async def api_reel_studio_regenerate(request: Request) -> JSONResponse:
     """Re-generate the reel heading + subheading from the saved frame, grounded by
@@ -1114,7 +1207,9 @@ async def api_reel_studio_render(request: Request) -> JSONResponse:
     d = _safe_studio_dir(body.get("id", ""))
     if not d or not d.exists():
         return JSONResponse({"error": "not found"}, status_code=404)
-    media = next((p for p in sorted(d.glob("media.*"))), None)
+    # Prefer a cropped version if the user cropped the media; else the original.
+    media = next((p for p in sorted(d.glob("media_cropped.*"))), None) \
+        or next((p for p in sorted(d.glob("media.*"))), None)
     if not media:
         return JSONResponse({"error": "no uploaded media"}, status_code=400)
 
