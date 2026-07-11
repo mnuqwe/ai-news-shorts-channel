@@ -1057,7 +1057,16 @@ async def api_reel_studio_upload(file: UploadFile = File(...)) -> JSONResponse:
             status_code=413)
     media.write_bytes(data)
 
-    frame = _extract_frame(media, d / "frame.png")
+    # frame_orig.png is the FULL, UNCROPPED frame — dedicated to the crop modal so
+    # a later re-crop always starts from the whole picture, never a prior crop.
+    # frame.png tracks the CURRENT active media (cropped or not) and feeds
+    # auto-text generation. Both start out identical.
+    frame_orig = _extract_frame(media, d / "frame_orig.png")
+    frame = None
+    if frame_orig:
+        import shutil as _shutil
+        frame = d / "frame.png"
+        _shutil.copyfile(frame_orig, frame)
     fields = {}
     try:
         if frame:
@@ -1068,6 +1077,7 @@ async def api_reel_studio_upload(file: UploadFile = File(...)) -> JSONResponse:
     return JSONResponse({
         "id": sid,
         "media_url": _rel_to_served(media),
+        "frame_url": _rel_to_served(frame_orig) if frame_orig else None,
         "is_video": ext in VIDEO_EXTS,
         "title": fields.get("title", ""),
         "body": fields.get("body", ""),
@@ -1125,6 +1135,7 @@ async def api_reel_studio_crop(request: Request) -> JSONResponse:
         _extract_frame(src, d / "frame.png")
         return JSONResponse({"ok": True, "cropped": False,
                              "media_url": _rel_to_served(src),
+                             "frame_url": _rel_to_served(d / "frame_orig.png"),
                              "is_video": src.suffix.lower() in VIDEO_EXTS,
                              "note": "crop cleared — using the full media"})
 
@@ -1157,11 +1168,14 @@ async def api_reel_studio_crop(request: Request) -> JSONResponse:
         out.unlink(missing_ok=True)
         return JSONResponse({"error": f"crop failed: {(r.stderr or '')[-300:]}"}, status_code=500)
 
-    # refresh the analysis frame from the cropped media
+    # refresh the CURRENT-media analysis frame (used for auto-text); frame_orig.png
+    # (the full uncropped frame, used by the crop modal) is untouched, so a later
+    # re-crop still starts from the whole picture.
     (d / "frame.png").unlink(missing_ok=True)
     _extract_frame(out, d / "frame.png")
     return JSONResponse({"ok": True, "cropped": True,
                          "media_url": _rel_to_served(out),
+                         "frame_url": _rel_to_served(d / "frame_orig.png"),
                          "is_video": is_video,
                          "crop_px": {"x": cx, "y": cy, "w": cw, "h": ch},
                          "note": f"cropped to {cw}x{ch}"})
