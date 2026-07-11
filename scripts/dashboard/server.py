@@ -708,7 +708,12 @@ async def api_replace_asset(dir: str = Form(...), asset: str = Form(...),
             slides = cfg.get("slides") or []
             if pos < 0 or pos >= len(slides):
                 return JSONResponse({"error": f"no slide at position {slide_n}"}, status_code=400)
-            new_media = d / f"slide_{slide_n}_media{Path(asset).suffix}"
+            # Save under media/ — NOT the batch root, where the renderer's
+            # stale-output sweep (slide_*.*) would delete it after the render.
+            media_dir = d / "media"
+            media_dir.mkdir(exist_ok=True)
+            up_suffix = Path(file.filename or "").suffix or Path(asset).suffix
+            new_media = media_dir / f"slide_{slide_n}_replacement{up_suffix}"
             new_media.write_bytes(data)
             slides[pos]["media"] = str(new_media)
             slides[pos].pop("rendered", None)   # drop any stale verbatim pin

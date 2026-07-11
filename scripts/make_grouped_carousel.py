@@ -73,6 +73,7 @@ import hashlib
 import json
 import logging
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -491,6 +492,7 @@ def _render_one_slide(
         suffix = Path(pinned).suffix or ".png"
         dest = output_dir / f"slide_{index}{suffix}"
         shutil.copy2(str(pinned), str(dest))
+        _prune_stem_siblings(output_dir, f"slide_{index}", dest)
         log.info("[slide %d/%d] using pinned rendered image: %s", index, total, Path(pinned).name)
         return {"index": index, "media": str(dest), "title": slide_title, "pinned": True}
 
@@ -558,6 +560,8 @@ def _render_one_slide(
             log.info("[slide %d/%d] → %s", index, total, dest.name)
 
     if dest is not None:
+        # drop any other-extension leftover for this slide (image↔video swap)
+        _prune_stem_siblings(output_dir, f"slide_{index}", dest)
         return {"index": index, "kind": "slide", "file": dest.name, "title": slide_title}
     log.error("[slide %d/%d] FAILED", index, total)
     return None
@@ -643,13 +647,29 @@ def _load_render_cache(output_dir: Path) -> dict[str, str]:
         return {}
 
 
+def _stem_outputs(output_dir: Path, stem: str) -> list[Path]:
+    """All rendered files for a slide/cover stem (e.g. 'cover', 'slide_3'),
+    any extension. More than one means a stale leftover from a media-type
+    change (image→video leaves slide_N.png beside slide_N.mp4)."""
+    return [p for p in sorted(output_dir.glob(f"{stem}.*"))
+            if p.is_file() and p.suffix.lower() != ".yaml"]
+
+
 def _existing_output(output_dir: Path, stem: str) -> Path | None:
     """Return the already-rendered file for a slide/cover stem (e.g. 'cover',
     'slide_3') regardless of extension, or None if none exists."""
-    for p in sorted(output_dir.glob(f"{stem}.*")):
-        if p.is_file() and p.suffix.lower() != ".yaml":
-            return p
-    return None
+    outputs = _stem_outputs(output_dir, stem)
+    return outputs[0] if outputs else None
+
+
+def _prune_stem_siblings(output_dir: Path, stem: str, keep: Path) -> None:
+    """Remove other-extension outputs for the same stem — e.g. the slide_4.png
+    left behind when the slide's media became a video and the fresh output is
+    slide_4.mp4. Exactly one file per stem may exist after a render."""
+    for p in _stem_outputs(output_dir, stem):
+        if p != keep:
+            log.info("[cleanup] removing superseded %s (kept %s)", p.name, keep.name)
+            p.unlink(missing_ok=True)
 
 
 def build_carousel(
@@ -774,7 +794,15 @@ def build_carousel(
         fp = _slide_fingerprint(index=index, total=total, slide=slide, ratio=ratio,
                                 brand=slide_brand, music=music, slow_render=slow_render)
         new_cache[f"slide_{index}"] = fp
-        existing = _existing_output(output_dir, f"slide_{index}")
+        # If BOTH slide_N.mp4 and slide_N.png survive from an image↔video swap,
+        # reuse the one matching the current media type and prune the other.
+        outputs = _stem_outputs(output_dir, f"slide_{index}")
+        want_video = _is_video(slide["media"])
+        matching = [p for p in outputs
+                    if (p.suffix.lower() == ".mp4") == want_video]
+        existing = matching[0] if matching else (outputs[0] if outputs else None)
+        if existing and len(outputs) > 1:
+            _prune_stem_siblings(output_dir, f"slide_{index}", existing)
         if reuse_unchanged and prev_cache.get(f"slide_{index}") == fp and existing:
             log.info("[slide %d/%d] unchanged — reusing %s", index, total, existing.name)
             slide_results[pos] = {"index": index, "kind": "slide",
@@ -810,11 +838,14 @@ def build_carousel(
     produced.extend(r for r in slide_results if r is not None)
 
     # Drop stale slide outputs from a previous, longer run (e.g. a slide was
-    # removed) so the gallery/UI doesn't show orphaned pages. Valid stems this
-    # run: cover + slide_2..slide_{total}.
-    valid_stems = {"cover"} | {f"slide_{i}" for i in range(2, total + 1)}
+    # removed) so the gallery/UI doesn't show orphaned pages. Only true render
+    # outputs (stem exactly slide_<N>) are candidates — anything else matching
+    # the glob (slide_5_media.png, a user-staged source file) is SOURCE media
+    # referenced by group_config.yaml and must never be collected.
+    valid_stems = {f"slide_{i}" for i in range(2, total + 1)}
     for p in output_dir.glob("slide_*.*"):
-        if p.is_file() and p.suffix.lower() != ".yaml" and p.stem not in valid_stems:
+        if (p.is_file() and re.fullmatch(r"slide_\d+", p.stem)
+                and p.stem not in valid_stems):
             log.info("[cleanup] removing stale %s", p.name)
             p.unlink(missing_ok=True)
 
@@ -848,18 +879,57 @@ def build_carousel(
     return manifest
 
 
-def _slides_from_manifest(cfg: dict[str, Any], base: Path) -> list[dict[str, Any]]:
-    """Parse the `slides:` list from a YAML manifest into resolved slide dicts."""
+def _localize_media(media: Path, batch_dir: Path) -> Path:
+    """Copy `media` into <batch_dir>/media/ so the batch is self-contained —
+    a batch must survive its source dirs (e.g. output/autopilot/<id>/) being
+    deleted. Returns the local copy (collision-safe name); `media` untouched.
+    Already-local files are returned as-is."""
+    try:
+        if media.is_relative_to(batch_dir):
+            return media
+    except (ValueError, OSError):
+        pass
+    media_dir = batch_dir / "media"
+    media_dir.mkdir(parents=True, exist_ok=True)
+    dest = media_dir / media.name
+    n = 1
+    while dest.exists() and not (dest.stat().st_size == media.stat().st_size
+                                 and dest.stat().st_mtime_ns == media.stat().st_mtime_ns):
+        dest = media_dir / f"{media.stem}_{n}{media.suffix}"
+        n += 1
+    if not dest.exists():
+        shutil.copy2(media, dest)
+    log.info("[localize] %s → %s", media, dest.relative_to(batch_dir))
+    return dest
+
+
+def _slides_from_manifest(cfg: dict[str, Any], base: Path,
+                          *, allow_missing: bool = False,
+                          localize_into: Path | None = None) -> list[dict[str, Any]]:
+    """Parse the `slides:` list from a YAML manifest into resolved slide dicts.
+
+    The manifest is the source of truth: a slide whose media is gone aborts the
+    render (listing every missing path) rather than silently producing a shorter
+    carousel. Pass allow_missing=True to skip broken slides with a warning.
+
+    When `localize_into` (the batch/output dir) is given, media living outside
+    it is copied into <dir>/media/ and the cfg entry is repointed at the copy —
+    the caller is expected to persist the updated cfg back to disk.
+    """
     raw_slides = cfg.get("slides") or []
     if not raw_slides:
         raise SystemExit("manifest 'slides:' is empty or missing")
     slides: list[dict[str, Any]] = []
-    for entry in raw_slides:
+    missing: list[str] = []
+    for n, entry in enumerate(raw_slides, start=2):  # slide 1 is the cover
         if not isinstance(entry, dict) or not entry.get("media"):
             raise SystemExit(f"each slide needs a 'media:' path — got {entry!r}")
         media = Path(entry["media"])
         if not media.is_absolute():
             media = (base / media).resolve()
+        if localize_into and media.exists():
+            media = _localize_media(media, localize_into)
+            entry["media"] = str(media)
         # optional pinned pre-rendered slide image (user-replaced via dashboard)
         rendered = entry.get("rendered")
         if rendered:
@@ -867,14 +937,15 @@ def _slides_from_manifest(cfg: dict[str, Any], base: Path) -> list[dict[str, Any
             if not rp.is_absolute():
                 rp = (base / rp).resolve()
             rendered = str(rp)
-        # Degrade gracefully when source media was deleted: a slide with a valid
-        # `rendered` pin can still render; otherwise drop it (warn) instead of
-        # aborting the whole carousel.
+        # A slide with a valid `rendered` pin can still render without its source.
         if not media.exists():
             if rendered and Path(rendered).exists():
                 log.warning("media missing (%s) — using pinned rendered image", media.name)
+            elif allow_missing:
+                log.warning("media not found, skipping slide %d: %s", n, media)
+                continue
             else:
-                log.warning("media not found, skipping slide: %s", media)
+                missing.append(f"  slide {n} ({entry.get('title', '?')!r}): {media}")
                 continue
         slides.append({
             "media": media,
@@ -885,6 +956,13 @@ def _slides_from_manifest(cfg: dict[str, Any], base: Path) -> list[dict[str, Any
             "duration": entry.get("duration"),
             "rendered": rendered,
         })
+    if missing:
+        raise SystemExit(
+            "aborting: manifest references media that no longer exists —\n"
+            + "\n".join(missing)
+            + "\nFix the media: paths in group_config.yaml (or stage the files "
+            "back), or pass --allow-missing to render without these slides."
+        )
     if not slides:
         raise SystemExit("no slides with usable media remain (all sources missing)")
     return slides
@@ -962,6 +1040,10 @@ def main() -> int:
                          "re-render reuses slides whose inputs (text, media, ratio, "
                          "brand) are identical to the previous run, so editing one "
                          "slide only re-renders that slide.")
+    ap.add_argument("--allow-missing", action="store_true",
+                    help="Skip slides whose media: file is missing instead of "
+                         "aborting. Without this flag the manifest is the source "
+                         "of truth and missing media is a hard error.")
     args = ap.parse_args()
 
     # ---- assemble inputs from either a manifest or CLI args --------------
@@ -978,14 +1060,34 @@ def main() -> int:
         title = args.title or cfg.get("title")
         hook = cfg.get("hook", args.hook)
         cover_category = args.category or cfg.get("category") or "AI NEWS"
+        ratio = args.ratio if args.ratio != "square" else cfg.get("ratio", "square")
+        out_ref = cfg.get("output")
+        output_dir = (args.output or (Path(out_ref) if out_ref else None)
+                      or REPO_ROOT / "output" / "grouped-carousel")
+        if not Path(output_dir).is_absolute():
+            output_dir = (base / output_dir).resolve()
+        else:
+            output_dir = Path(output_dir).resolve()
+        # Self-contained batches: copy any media living outside output_dir into
+        # <output_dir>/media/ and repoint the manifest, so deleting a source dir
+        # (e.g. output/autopilot/<id>/) can never break future re-renders.
+        cfg_before = yaml.dump(cfg, default_flow_style=False, allow_unicode=True)
         cover_media_ref = cfg.get("cover_media")
         cover_media = None
         if cover_media_ref:
             cover_media = Path(cover_media_ref)
             if not cover_media.is_absolute():
                 cover_media = (base / cover_media).resolve()
-        ratio = args.ratio if args.ratio != "square" else cfg.get("ratio", "square")
-        slides = _slides_from_manifest(cfg, base)
+            if cover_media.exists():
+                cover_media = _localize_media(cover_media, output_dir)
+                cfg["cover_media"] = str(cover_media)
+        slides = _slides_from_manifest(cfg, base, allow_missing=args.allow_missing,
+                                       localize_into=output_dir)
+        cfg_after = yaml.dump(cfg, default_flow_style=False, allow_unicode=True)
+        if cfg_after != cfg_before:
+            config_path.write_text(cfg_after, encoding="utf-8")
+            log.info("[localize] repointed %s at batch-local media copies",
+                     config_path.name)
         brand = {**DEFAULT_BRAND, **(cfg.get("brand") or {})}
         music_ref = cfg.get("music")
         music = None
@@ -995,13 +1097,6 @@ def main() -> int:
             music = Path(music_ref)
             if not music.is_absolute():
                 music = (base / music).resolve()
-        out_ref = cfg.get("output")
-        output_dir = (args.output or (Path(out_ref) if out_ref else None)
-                      or REPO_ROOT / "output" / "grouped-carousel")
-        if not Path(output_dir).is_absolute():
-            output_dir = (base / output_dir).resolve()
-        else:
-            output_dir = Path(output_dir).resolve()
     else:
         if not args.title or not args.media:
             log.error("provide either --config, or both --title and --media")
