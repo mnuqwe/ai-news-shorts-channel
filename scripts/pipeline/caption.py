@@ -374,17 +374,24 @@ def _build_cover_prompt(slides: list[dict], guidance: str | None = None) -> str:
         lines.append(f"{i}. {s.get('title','')} — {body or ''}".strip())
     lines += [
         "",
-        "Write the cover's TITLE and SUBHEADING. The TITLE is the single most "
-        "important line for Instagram search — Instagram indexes it and people "
-        "find the post by typing keywords + brand/company names. So:",
-        "- TITLE: 3-7 words, ALL CAPS. LEAD WITH KEYWORDS people search ('AI', "
-        "  plus the biggest named entity — a company, lab, product, or person — "
-        "  when one stands out). Good shapes: 'AI BREAKTHROUGHS THIS WEEK', "
-        "  'META, GOOGLE & OPENAI THIS WEEK', 'THIS WEEK IN AI'. Do NOT write a "
-        "  poetic/abstract line ('HUMANITY DECODES AND BUILDS') — zero search value.",
-        "- SUBHEADING: one short sentence (<=12 words) naming the concrete stories "
-        "  inside, sentence case. e.g. 'Meta brain typing, the open-source debate, "
-        "  and atom-scale science.'",
+        "Write the cover's TITLE and SUBHEADING. They do DIFFERENT jobs — the "
+        "title stops the scroll, the subheading delivers the information:",
+        "- TITLE: 3-7 words, ALL CAPS. Job #1 is MAXIMUM ENGAGEMENT: bold, "
+        "  clickbaity, curiosity-spiking — make a smart non-expert stop scrolling "
+        "  and tap. Big claims, tension, stakes, FOMO are all fair game as long "
+        "  as the slides inside actually back the claim (never promise what the "
+        "  stories can't deliver). Good shapes: 'AI IS OUT OF CONTROL THIS WEEK', "
+        "  'OPENAI JUST CHANGED EVERYTHING', 'ROBOTS ARE DOING SURGERY NOW'. "
+        "  Work a searchable keyword in when it fits naturally ('AI', or the "
+        "  biggest company/product name in the stories) — Instagram indexes the "
+        "  title — but engagement beats SEO when they conflict. Do NOT write a "
+        "  poetic/abstract line ('HUMANITY DECODES AND BUILDS') — vague isn't "
+        "  clickable either.",
+        "- SUBHEADING: the INFORMATIVE layer — one short sentence (<=12 words), "
+        "  sentence case, naming the concrete stories inside so the reader knows "
+        "  the click pays off. e.g. 'Meta brain typing, the open-source debate, "
+        "  and atom-scale science.' No hype here; this line delivers what the "
+        "  title promised.",
     ]
     if guidance and guidance.strip():
         lines += [
@@ -458,8 +465,9 @@ def _build_slide_prompt(slide: dict, *, cover_title: str = "",
     lines = [
         "You are rewriting ONE slide of an Instagram carousel for BinaryFeed — a "
         "channel posting share-worthy AI & tech news for a smart but "
-        "NON-TECHNICAL audience. Informative and genuinely interested, never "
-        "hypey (no 'insane', 'mind-blowing', 'game-changing').",
+        "NON-TECHNICAL audience. The channel's formula: HEADINGS grab (bold, "
+        "curiosity-spiking, engagement-first), BODIES deliver (concrete, "
+        "informative, a real fact the reader can repeat to a friend).",
         "",
     ]
     if cover_title:
@@ -475,11 +483,16 @@ def _build_slide_prompt(slide: dict, *, cover_title: str = "",
         "",
         "Rewrite it to be clearer and more scroll-stopping while staying TRUE to "
         "the same story (do not invent facts not implied by the current text):",
-        "- HEADING: punchy, <=8 words. Lead with the concrete subject (the named "
-        "  company/product/person or the specific thing that happened). Title case "
-        "  or all-caps is fine; match the energy of the cover.",
-        "- BODY: 1-2 short plain-language sentences explaining WHAT it is and WHY a "
-        "  normal person should care. Name the real entity. Concrete over vague.",
+        "- HEADING: <=8 words, engagement-first. Make them NEED to read the body: "
+        "  stakes, surprise, a bold claim the body backs up ('GPT-4 BEATS REAL "
+        "  POLITICIANS', 'ROBOTS PERFORMED SURGERY ALONE'). Use the named "
+        "  company/product/person when it adds punch. Title case or all-caps; "
+        "  match the energy of the cover. Never promise what the body can't back.",
+        "- BODY: the INFORMATIVE payoff — 1-2 short plain-language sentences "
+        "  explaining WHAT actually happened and WHY a normal person should care. "
+        "  Name the real entity, give the concrete fact (the number, the result, "
+        "  the thing that changed). No hype words here; the heading already did "
+        "  that job.",
     ]
     if guidance and guidance.strip():
         lines += [

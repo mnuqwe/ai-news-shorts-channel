@@ -41,7 +41,16 @@ out_of_scope:
   - Stale rehashes of week-old news with nothing new to add
 
 tone_fit: |
-  Cool, punchy, and share-worthy — substance with a wow-factor. A post should give
-  us something genuinely interesting to SAY and SHOW in a few carousel slides.
-  Prefer fresh, visual, surprising stories that a smart non-expert would screenshot
-  and send to a friend. Skip the dry, the incremental, and the hype-with-no-payoff.
+  The end goal is MAXIMUM Instagram engagement, achieved by a two-part structure:
+  a scroll-stopping, clickable TITLE on top, and an informative payload underneath.
+  So a good story must pass BOTH tests:
+  1. TITLE POTENTIAL: can this story carry a bold, clickbaity, curiosity-spiking
+     headline that makes a smart non-expert stop scrolling? (Visual, surprising,
+     big-name, "wait, what?" stories score high; dry/incremental/insider stories
+     score low no matter how technically solid.)
+  2. PAYLOAD: once they stop, does the story give us something concrete and
+     genuinely interesting to SAY in the body — a real fact the reader can repeat
+     to a friend? (Ragebait, vague hype, and doom takes with nothing underneath
+     score low no matter how clickable.)
+  Score a story by the WEAKER of the two. The title sells the click; the body
+  must deliver on it.

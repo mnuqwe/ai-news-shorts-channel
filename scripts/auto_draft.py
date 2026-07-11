@@ -63,7 +63,7 @@ EMIT_VIDEO_DRAFT_TOOL = {
             },
             "headline": {
                 "type": "string",
-                "description": "2-6 word headline. SEO-FIRST: Instagram indexes it for search, so LEAD WITH THE NAMED ENTITY a person would type (company/lab/product/person), e.g. 'META: TYPE WITH YOUR BRAIN', 'GOOGLE GEMINI GOES FREE'. Generic/poetic/entity-free headlines have no search value and are wrong. No hype words. NEVER use em dashes or en dashes (— or –); use a comma, period, or 'and'.",
+                "description": "2-6 word headline. ENGAGEMENT-FIRST: the bold hook that stops the scroll. Spike curiosity with stakes, surprise, or a big claim the body backs up, e.g. 'GPT-4 BEATS REAL POLITICIANS', 'META: TYPE WITH YOUR BRAIN', 'ROBOTS DID SURGERY ALONE'. Never promise what the body can't deliver. Include the named entity (company/lab/product/person) when it adds punch or search value (Instagram indexes this), but clickable beats keyword-stuffed. Vague/poetic headlines are wrong: vague isn't clickable. NEVER use em dashes or en dashes (— or –); use a comma, period, or 'and'.",
             },
             "body_bullets": {
                 "type": "array",
