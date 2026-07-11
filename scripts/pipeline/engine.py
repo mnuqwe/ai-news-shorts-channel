@@ -102,15 +102,22 @@ def enrich(candidate: dict, fmt: str, report: Report) -> dict:
         full_post, out_dir, report, warnings=candidate["warnings"]
     )
 
-    # Fallback: if media download failed but we have a screenshot, ensure
-    # has_screenshot is set so templates that need media can still use this post.
+    # Deep enrichment: scrape comments + read EVERY linked article (content_href
+    # + links inside the selftext) for richer AI drafts. Also collects media
+    # candidates (og:image / og:video / YouTube) from those linked pages.
+    candidate["_deep_context"] = _deep_enrich(candidate, full_post, report)
+
+    # Media fallback chain for posts with no native image/video:
+    #   1. media from the post's outbound links (article og:image, linked video)
+    #   2. only then the page screenshot placeholder.
+    if not candidate["media_path"]:
+        candidate["media_path"] = _download_link_media(
+            candidate, out_dir, report, warnings=candidate["warnings"]
+        )
     if not candidate["media_path"] and candidate["screenshot"]:
         candidate["has_screenshot"] = True
         if candidate.get("media_type") == "none":
             candidate["media_type"] = "image"
-
-    # Deep enrichment: scrape comments + fetch linked articles for richer AI drafts
-    candidate["_deep_context"] = _deep_enrich(candidate, full_post, report)
 
     candidate["draft"] = _draft(candidate, full_post, report)
 
@@ -271,45 +278,97 @@ def _scrape_comments(url: str, max_comments: int = 5) -> list[str]:
         return []
 
 
-def _fetch_linked_article(content_href: str) -> str:
-    """If the post links to an external article, fetch its text content.
-    Returns up to 3000 chars of article text. Never raises."""
-    if not content_href:
-        return ""
-    # Skip reddit-internal links, image hosts, video hosts
-    skip_domains = ("reddit.com", "redd.it", "imgur.com", "v.redd.it",
-                    "youtube.com", "youtu.be", "twitter.com", "x.com")
-    if any(d in content_href for d in skip_domains):
-        return ""
+# Links we never treat as readable articles: reddit-internal plumbing, raw
+# image/video hosts (they're media, handled elsewhere), and login-walled socials.
+_NON_ARTICLE_DOMAINS = ("reddit.com", "redd.it", "imgur.com", "v.redd.it",
+                        "twitter.com", "x.com", "instagram.com", "tiktok.com",
+                        "discord.gg", "discord.com")
+_VIDEO_DOMAINS = ("youtube.com", "youtu.be")
+_URL_RE = re.compile(r"https?://[^\s<>\)\]\"']+")
+MAX_LINKED_ARTICLES = 3   # playwright fetches are ~2-5s each; cap the crawl
+
+
+def _post_links(full_post: dict) -> list[str]:
+    """Every outbound URL a post carries: the content_href (link posts) PLUS
+    any links written inside the selftext (text posts routinely bury the real
+    source there). Deduped, order-preserving, trailing punctuation stripped."""
+    links: list[str] = []
+    href = (full_post.get("content_href") or "").strip()
+    if href:
+        links.append(href)
+    body = full_post.get("selftext") or ""
+    links.extend(_URL_RE.findall(body))
+    out, seen = [], set()
+    for u in links:
+        u = u.rstrip(".,;:!?")
+        key = u.rstrip("/")
+        if key and key not in seen:
+            seen.add(key)
+            out.append(u)
+    return out
+
+
+def _is_article_link(url: str) -> bool:
+    return not any(d in url for d in _NON_ARTICLE_DOMAINS + _VIDEO_DOMAINS)
+
+
+def _fetch_article(url: str) -> dict:
+    """Fetch an external article: main text, og:image URL, and og:video URL.
+    Returns {"text": str, "og_image": str|None, "og_video": str|None};
+    never raises. The og:image is the same picture the operator would grab by
+    hand for a slide, so it doubles as the media fallback for text-only posts."""
+    empty = {"text": "", "og_image": None, "og_video": None}
+    if not url or not _is_article_link(url):
+        return empty
     try:
         from playwright.sync_api import sync_playwright
         with sync_playwright() as p:
             browser = p.chromium.launch(headless=True)
             page = browser.new_page()
-            page.goto(content_href, wait_until="domcontentloaded", timeout=15000)
+            page.goto(url, wait_until="domcontentloaded", timeout=15000)
             page.wait_for_timeout(2000)
-            # Extract main article text — try common article selectors
-            for selector in ("article", "main", "[role='main']", ".post-content", ".entry-content"):
+
+            def meta(prop: str) -> str | None:
+                el = page.locator(f'meta[property="{prop}"], meta[name="{prop}"]').first
+                try:
+                    if el.count() > 0:
+                        val = (el.get_attribute("content", timeout=2000) or "").strip()
+                        return val or None
+                except Exception:
+                    pass
+                return None
+
+            og_image = meta("og:image")
+            og_video = meta("og:video") or meta("og:video:url")
+
+            text = ""
+            for selector in ("article", "main", "[role='main']",
+                             ".post-content", ".entry-content"):
                 el = page.locator(selector).first
                 if el.count() > 0:
                     try:
                         text = el.inner_text(timeout=3000)
-                        browser.close()
-                        return text[:3000]
+                        break
                     except Exception:
                         continue
-            # Fallback: body text
-            text = page.locator("body").inner_text(timeout=3000)
+            if not text:
+                try:
+                    text = page.locator("body").inner_text(timeout=3000)
+                except Exception:
+                    text = ""
             browser.close()
-            return text[:3000]
+            return {"text": text[:3000], "og_image": og_image, "og_video": og_video}
     except Exception as e:  # noqa: BLE001
-        log.warning("article fetch failed for %s: %s", content_href, e)
-        return ""
+        log.warning("article fetch failed for %s: %s", url, e)
+        return empty
 
 
 def _deep_enrich(candidate: dict, full_post: dict, report: Report) -> str:
-    """Gather additional context: top comments + linked article text.
-    Returns a combined context string to feed to the AI draft."""
+    """Gather additional context: top comments + EVERY linked article's text
+    (content_href + links inside the selftext, capped). Returns a combined
+    context string for the AI draft, and stashes any media found on the linked
+    pages in candidate["_link_media"] so enrich() can use it as a media
+    fallback for posts with no native image/video."""
     report("enrich", "gathering context (comments + links)…", 0.6)
     extra_parts: list[str] = []
 
@@ -321,14 +380,71 @@ def _deep_enrich(candidate: dict, full_post: dict, report: Report) -> str:
         for i, c in enumerate(comments, 1):
             extra_parts.append(f"  {i}. {c[:300]}")
 
-    # Linked article — deeper source material
-    content_href = full_post.get("content_href", "")
-    article_text = _fetch_linked_article(content_href)
-    if article_text:
-        extra_parts.append(f"\nLinked article ({content_href[:80]}):")
-        extra_parts.append(article_text[:2000])
+    # Linked articles — deeper source material. Text posts often carry the real
+    # story behind a link in the selftext, so read those too, not just content_href.
+    links = _post_links(full_post)
+    video_links = [u for u in links if any(d in u for d in _VIDEO_DOMAINS)]
+    article_links = [u for u in links if _is_article_link(u)][:MAX_LINKED_ARTICLES]
+    link_images: list[str] = []
+    link_videos: list[str] = list(video_links)
+    for href in article_links:
+        art = _fetch_article(href)
+        if art["text"]:
+            extra_parts.append(f"\nLinked article ({href[:80]}):")
+            extra_parts.append(art["text"][:2000])
+        if art["og_image"]:
+            link_images.append(art["og_image"])
+        if art["og_video"]:
+            link_videos.append(art["og_video"])
+    candidate["_link_media"] = {"images": link_images, "videos": link_videos}
+    if article_links or video_links:
+        log.info("deep enrich: %d article link(s) read, %d image / %d video "
+                 "candidates from links", len(article_links),
+                 len(link_images), len(link_videos))
 
     return "\n".join(extra_parts)
+
+
+def _download_link_media(candidate: dict, out_dir: Path, report: Report,
+                         warnings: list[str] | None = None) -> str | None:
+    """Media fallback for posts with no native image/video: pull media from the
+    post's OUTBOUND links instead of settling for a page screenshot.
+    Priority: a linked video (YouTube / og:video via yt-dlp) beats a linked
+    article's og:image. Returns the local path or None; sets media_type."""
+    lm = candidate.get("_link_media") or {}
+    videos = lm.get("videos") or []
+    images = lm.get("images") or []
+    if not videos and not images:
+        return None
+    report("enrich", "fetching media from linked pages…", 0.7)
+    media_dir = out_dir / "media"
+    media_dir.mkdir(parents=True, exist_ok=True)
+
+    for vurl in videos[:2]:
+        result = download_video_ytdlp(vurl, media_dir)
+        if result is not None:
+            candidate["media_type"] = "video"
+            log.info("link media: downloaded video from %s", vurl[:80])
+            return str(result)
+        log.warning("link video download failed: %s", vurl[:80])
+
+    for iurl in images[:3]:
+        ext = Path(iurl.split("?")[0]).suffix.lower()
+        if ext not in (".jpg", ".jpeg", ".png", ".webp", ".gif"):
+            ext = ".jpg"
+        dest = media_dir / f"01{ext}"
+        try:
+            download_file(iurl, dest)
+            if dest.exists() and dest.stat().st_size > 1024:   # not an error stub
+                candidate["media_type"] = "image"
+                log.info("link media: downloaded og:image from %s", iurl[:80])
+                return str(dest)
+        except Exception as e:  # noqa: BLE001 — try the next candidate
+            log.warning("link image download failed: %s", e)
+
+    if warnings is not None:
+        warnings.append("no native media; linked-page media also failed — used screenshot")
+    return None
 
 
 def _draft(candidate: dict, full_post: dict, report: Report) -> dict:
