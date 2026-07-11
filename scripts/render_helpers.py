@@ -429,7 +429,7 @@ def render_video(work_dir: Path, out_silent: Path, *, renderer_dir: Path | None 
     log.info("[%s] hyperframes render -> %s", stage, out_silent)
     argv = [
         "npx", "hyperframes", "render",
-        "--input", str(work_dir),
+        str(work_dir),
         "--output", str(out_silent),
         "--fps", str(VIDEO_FPS),
         "--quality", "standard",
