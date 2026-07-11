@@ -19,6 +19,7 @@ from __future__ import annotations
 import asyncio
 import json
 import os
+import re
 import shlex
 import subprocess
 import sys
@@ -179,11 +180,14 @@ PIPELINE = {
          "desc": "Live-scrape subreddits into the raw candidate pool (no filtering yet)."},
         {"key": "rank", "title": "2 · Filter + Rank",
          "desc": "LLM niche-relevance: drop off-niche posts, rank survivors, pick top N."},
-        {"key": "enrich", "title": "3 · Enrich",
+        {"key": "review", "title": "3 · Review",
+         "desc": "Checkpoint: drop repeats / swap in alternates before any rendering. "
+                 "Skipped unless enabled."},
+        {"key": "enrich", "title": "4 · Enrich",
          "desc": "Per item: capture screenshot, download media, AI-draft the copy."},
-        {"key": "produce", "title": "4 · Produce",
+        {"key": "produce", "title": "5 · Produce",
          "desc": "Per item: render a 9:16 video or 1:1 carousel."},
-        {"key": "done", "title": "5 · Done",
+        {"key": "done", "title": "6 · Done",
          "desc": "Summary — all produced posts appear in the gallery."},
     ],
 }
@@ -440,9 +444,20 @@ async def api_pipeline_run(request: Request) -> JSONResponse:
         ratio = ""  # let the script's own default apply
 
     rss = bool(body.get("rss")) or str(p.get("rss", "")).lower() in ("1", "true", "on", "yes")
+    review = bool(body.get("review")) or str(p.get("review", "")).lower() in ("1", "true", "on", "yes")
+    links_raw = body.get("links") or p.get("links", "")
+    link_urls: list[str] = []
+    if isinstance(links_raw, list):
+        link_urls = [u.strip() for u in links_raw if u.strip()]
+    elif isinstance(links_raw, str) and links_raw.strip():
+        link_urls = [u.strip() for u in links_raw.replace(",", "\n").splitlines() if u.strip()]
 
     argv = [PY, "scripts/run_pipeline.py", "--top", top,
             "--subreddits", subs, "--formats", formats]
+    if review:
+        argv.append("--review")
+    if link_urls:
+        argv += ["--links"] + link_urls
     if ratio:
         argv += ["--ratio", ratio]
     if from_disc:
@@ -455,10 +470,14 @@ async def api_pipeline_run(request: Request) -> JSONResponse:
         argv.append("--rss")
 
     label = f"Pipeline ({formats})"
+    if review:
+        label += " · review"
+    if link_urls:
+        label += f" · +{len(link_urls)} link(s)"
     if theme:
-        label += f" · theme “{theme[:40]}”"
+        label += f" · theme \"{theme[:40]}\""
     if title:
-        label += f" · title “{title[:40]}”"
+        label += f" · title \"{title[:40]}\""
     if ratio:
         label += f" · {ratio}"
     if rss:
@@ -467,6 +486,61 @@ async def api_pipeline_run(request: Request) -> JSONResponse:
         label += f" · resume {from_disc}"
     return await _spawn(argv, PIPELINE["command"]["cwd"], label=label,
                         branch="feat/autopilot-tui")
+
+
+# ---------------------------------------------------------------------------
+# Review checkpoint — the paused run_pipeline.py writes
+# output/checkpoints/<batch>.review.json and polls for <batch>.decision.json.
+# These endpoints let the Pipeline page show the picks and answer.
+# ---------------------------------------------------------------------------
+CHECKPOINT_DIR = FEAT_ROOT / "output" / "checkpoints"
+
+
+@app.get("/api/pipeline/review")
+def api_pipeline_review(batch: str) -> JSONResponse:
+    """The pending review checkpoint for a batch (404 once answered/consumed)."""
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", batch or ""):
+        return JSONResponse({"error": "bad batch id"}, status_code=400)
+    p = CHECKPOINT_DIR / f"{batch}.review.json"
+    if not p.exists():
+        return JSONResponse({"error": "no pending review"}, status_code=404)
+    try:
+        return JSONResponse(json.loads(p.read_text(encoding="utf-8")))
+    except (OSError, ValueError) as e:
+        return JSONResponse({"error": f"unreadable checkpoint: {e}"}, status_code=500)
+
+
+@app.post("/api/pipeline/review")
+async def api_pipeline_review_answer(request: Request) -> JSONResponse:
+    """Answer a review checkpoint. Body: {batch, picks:[pool indices]} to set
+    the final story list, {batch, proceed:true} to keep the original picks, or
+    {batch, cancel:true} to abort the run. Written atomically so the polling
+    pipeline never reads a half-written file."""
+    body = await request.json()
+    batch = str(body.get("batch", "") or "")
+    if not re.fullmatch(r"[A-Za-z0-9_-]+", batch):
+        return JSONResponse({"error": "bad batch id"}, status_code=400)
+    if not (CHECKPOINT_DIR / f"{batch}.review.json").exists():
+        return JSONResponse({"error": "no pending review for this batch"}, status_code=404)
+    decision: dict = {}
+    if body.get("cancel"):
+        decision = {"cancel": True}
+    elif isinstance(body.get("picks"), list):
+        picks = [i for i in body["picks"] if isinstance(i, int) and i >= 0]
+        if not picks:
+            return JSONResponse({"error": "picks must be a non-empty list of "
+                                          "pool indices"}, status_code=400)
+        decision = {"picks": picks}
+    else:
+        decision = {"proceed": True}
+    try:
+        CHECKPOINT_DIR.mkdir(parents=True, exist_ok=True)
+        tmp = CHECKPOINT_DIR / f"{batch}.decision.json.tmp"
+        tmp.write_text(json.dumps(decision), encoding="utf-8")
+        os.replace(str(tmp), str(CHECKPOINT_DIR / f"{batch}.decision.json"))
+    except OSError as e:
+        return JSONResponse({"error": f"could not write decision: {e}"}, status_code=500)
+    return JSONResponse({"ok": True, "decision": decision})
 
 
 @app.get("/api/outputs")

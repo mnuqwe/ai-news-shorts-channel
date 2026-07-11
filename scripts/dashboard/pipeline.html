@@ -113,6 +113,19 @@
     <span class="hint" style="color:var(--dim)">↳ pulls the latest items from <code>data/raw/*.jsonl</code>.
       Run <code>./scripts/ingest.sh</code> first to refresh it (X/Twitter needs the RSSHub container running).</span>
   </div>
+  <div class="linksbox box" style="padding:12px 14px;">
+    <label class="cb" style="display:block; margin-bottom:6px;">🔗 Also scrape these links <span style="color:var(--dim); font-weight:400;">(one URL per line — articles, blog posts, announcements)</span></label>
+    <textarea id="linksInput" rows="3" placeholder="https://techcrunch.com/2026/07/story&#10;https://theverge.com/2026/07/x"
+      style="width:100%; background:var(--panel2); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:7px 9px; font-size:12px; font-family:ui-monospace,Menlo,monospace; resize:vertical;"></textarea>
+    <span class="hint" style="color:var(--dim); display:block; margin:4px 2px 0;">↳ each page's title + description + og:image enter the pool alongside Reddit/RSS posts; ranked the same way.
+      Great for TechCrunch, The Verge, blog announcements, etc. that don't appear on Reddit fast enough.</span>
+  </div>
+  <div class="reviewbox box" style="padding:12px 14px;">
+    <label class="cb"><input type="checkbox" id="reviewToggle" checked> ✋ Pause to review stories before rendering</label>
+    <span class="hint" style="color:var(--dim)">↳ after Filter+Rank, the run pauses so you can drop repeats
+      (marked <b style="color:var(--bad)">seen before</b>) or swap in alternates — before Enrich/Produce spend any time.
+      Auto-continues with the original picks after 30 min.</span>
+  </div>
   <div class="ratiobox box" id="ratiobox" style="padding:12px 14px;">
     <label class="cb" style="display:block; margin-bottom:6px;">📐 Aspect ratio
       <span style="color:var(--dim); font-weight:400;">(carousel + grouped posts — reels are always 9:16)</span></label>
@@ -131,6 +144,22 @@
     <b>Click any completed (green) stage to jump to its output.</b> Run it daily for a fresh batch.</div>
 
   <div class="stages" id="stages"></div>
+
+  <div class="box" id="reviewpanel" style="display:none; border-color:var(--run);">
+    <h3>✋ Review stories <span class="hint" id="revcount" style="font-weight:400;"></span></h3>
+    <div class="hint" style="margin-bottom:8px;">Untick a story to drop it (repeats are flagged
+      <b style="color:var(--bad)">seen before</b>); tick an alternate below to swap one in.
+      The run is paused — nothing renders until you decide (auto-continues after the timeout).</div>
+    <div id="revpicks"></div>
+    <h3 style="margin-top:12px;">Alternates <span class="hint" style="font-weight:400;">(next-ranked from this scrape)</span></h3>
+    <div id="revalts" style="max-height:260px; overflow-y:auto;"></div>
+    <div style="display:flex; gap:10px; margin-top:12px;">
+      <button class="go" onclick="answerReview('picks')">✓ Continue with selected</button>
+      <button class="go" style="background:var(--panel2);" onclick="answerReview('proceed')">Keep original picks</button>
+      <button class="go" style="background:var(--panel2); color:var(--bad);" onclick="answerReview('cancel')">✗ Cancel run</button>
+    </div>
+  </div>
+
   <div class="substages box" id="substages" style="display:none;">
     <h3>Items</h3><div id="subrows"></div>
   </div>
@@ -234,12 +263,16 @@ async function runPipeline(){
 
   const rssToggle=document.getElementById("rssToggle");
   const rss = (rssToggle && rssToggle.checked) || undefined;
+  const reviewToggle=document.getElementById("reviewToggle");
+  const review = (reviewToggle && reviewToggle.checked) || undefined;
+  const linksInput=document.getElementById("linksInput");
+  const links = (linksInput && linksInput.value.trim()) || undefined;
   const themeInput=document.getElementById("themeInput");
   const theme = (themeInput && themeInput.value.trim()) || undefined;
   const ratioInput=document.getElementById("ratioInput");
   const ratio = (ratioInput && ratioInput.value) || undefined;
   const j = await (await fetch("/api/pipeline/run",{method:"POST",headers:{"Content-Type":"application/json"},
-    body:JSON.stringify({params, from_discovery: fromDisc||undefined, rss, theme, ratio})})).json();
+    body:JSON.stringify({params, from_discovery: fromDisc||undefined, rss, review, links, theme, ratio})})).json();
   localStorage.setItem(LS_KEY, j.run_id);   // remember so a returning tab can rejoin
   addLog("$ "+j.cmd,"logmeta");
   attachStream(j.run_id, 0, 0);
@@ -292,18 +325,80 @@ function handleEvent(e){
   else if(e.status==="picked"){            // rank emits the chosen top-N item list
     if(e.items) showItems(e.items);
   }
+  else if(e.status==="waiting" && key==="review"){   // paused for story review
+    setStage(key,"run","✋ waiting for your review");
+    openReview(e.batch);
+  }
   else if(e.status==="done"){
     let label="done";
     if(key==="scrape")  label=`✓ ${e.scraped} scraped → ${e.deduped} deduped`;
     if(key==="rank")    label=`✓ kept ${e.kept}/${e.scraped} (${e.rejected} dropped)`;
+    if(key==="review"){ label = e.timed_out ? "✓ timed out — kept picks"
+                          : `✓ ${e.kept} kept · ${e.swapped_in||0} swapped · ${e.dropped||0} dropped`;
+      if(e.items) showItems(e.items);   // Items panel = the FINAL post-review list
+    }
     if(key==="enrich")  label=`✓ ${e.enriched}/${e.n} enriched`;
     if(key==="produce") label=`✓ ${e.produced}/${e.n} produced`;
     if(key==="done")    label=`✓ ${e.produced}/${e.total} posts · click for summary`;
-    setStage(key,"done",label+" · view →");
+    setStage(key,"done",(key==="review"?label:label+" · view →"));
+    if(key==="review") closeReview();
     if(key==="done") setTimeout(loadRunOuts,600);
   }
-  else if(e.status==="error"){ setStage(key,"err","error: "+(e.error||"failed")); }
+  else if(e.status==="error"){ setStage(key,"err","error: "+(e.error||"failed"));
+    if(key==="review") closeReview(); }
   else if(e.status==="item"){ updateItem(e); }
+}
+
+// ---- review checkpoint panel --------------------------------------------
+// The paused run wrote output/checkpoints/<batch>.review.json; render the
+// picks (with seen-before badges) + alternates, let the user toggle a final
+// set, and POST the decision. The run resumes the moment the file lands.
+let REVIEW=null, REVIEW_SEL=null;   // checkpoint payload + Set of pool indices
+
+async function openReview(batch){
+  const r=await fetch("/api/pipeline/review?batch="+encodeURIComponent(batch||CUR_BATCH||""));
+  if(!r.ok) return;               // already answered (e.g. rejoined late)
+  REVIEW=await r.json();
+  REVIEW_SEL=new Set(REVIEW.chosen.map(c=>c.pool_index));
+  renderReview();
+  document.getElementById("reviewpanel").style.display="";
+}
+function closeReview(){ const p=document.getElementById("reviewpanel");
+  if(p) p.style.display="none"; REVIEW=null; REVIEW_SEL=null; }
+
+function reviewRow(it){
+  const on=REVIEW_SEL.has(it.pool_index);
+  const seen=it.seen_before?`<span class="tag" style="color:var(--bad); border-color:var(--bad)">seen before</span>`:"";
+  return `<div class="row" style="opacity:${on?1:.45}">
+    <label class="cb" style="flex:1; display:flex; gap:8px; align-items:center;">
+      <input type="checkbox" ${on?"checked":""} onchange="toggleReview(${it.pool_index},this.checked)">
+      <span class="ttl">${esc(it.title)}</span></label>
+    ${seen}<span class="tag">${esc(it.source||"")}</span>
+    ${it.url?`<a href="${esc(it.url)}" target="_blank" class="tag">open ↗</a>`:""}
+  </div>`;
+}
+function renderReview(){
+  const want=REVIEW.chosen.length;
+  document.getElementById("revcount").textContent=`${REVIEW_SEL.size} selected (run picked ${want})`;
+  document.getElementById("revpicks").innerHTML=REVIEW.chosen.map(reviewRow).join("");
+  document.getElementById("revalts").innerHTML=REVIEW.alternates.length
+    ? REVIEW.alternates.map(reviewRow).join("")
+    : `<div class="empty">no lower-ranked alternates available</div>`;
+}
+function toggleReview(i,on){ if(on) REVIEW_SEL.add(i); else REVIEW_SEL.delete(i); renderReview(); }
+
+async function answerReview(kind){
+  const batch=REVIEW?REVIEW.batch_id:(CUR_BATCH||"");
+  let body={batch};
+  if(kind==="cancel") body.cancel=true;
+  else if(kind==="picks"){
+    if(!REVIEW_SEL.size){ alert("Select at least one story (or Cancel the run)."); return; }
+    body.picks=[...REVIEW_SEL].sort((a,b)=>a-b);
+  } else body.proceed=true;
+  const r=await (await fetch("/api/pipeline/review",{method:"POST",
+    headers:{"Content-Type":"application/json"}, body:JSON.stringify(body)})).json();
+  if(r.error){ alert("✗ "+r.error); return; }
+  closeReview();   // the run's own review:done/error event updates the stage card
 }
 
 function showItems(items){
@@ -312,7 +407,8 @@ function showItems(items){
     `<div class="row" id="item-${it.i}">
        <span class="ic" id="ic-${it.i}">○</span>
        <span class="ttl">${esc(it.title)}</span>
-       <span class="tag">${it.fmt}</span>
+       ${it.seen_before?'<span class="tag" style="color:var(--bad); border-color:var(--bad)">seen before</span>':''}
+       <span class="tag">${it.fmt||""}</span>
      </div>`).join("");
 }
 function updateItem(e){

@@ -45,6 +45,7 @@ import json
 import os
 import subprocess
 import sys
+import time
 import traceback
 from pathlib import Path
 
@@ -144,6 +145,125 @@ def _generate_title(post_titles: list[str]) -> str:
     return fallback
 
 
+def _past_story_urls() -> set[str]:
+    """URLs of every story that reached Enrich in ANY previous run — used to
+    badge repeats at the review checkpoint (and in the picked-items marker)."""
+    urls: set[str] = set()
+    from scripts.pipeline.discovery_log import ENRICH_DIR
+    try:
+        for f in ENRICH_DIR.glob("*.json"):
+            try:
+                for it in json.loads(f.read_text(encoding="utf-8")).get("items", []):
+                    u = (it.get("url") or "").strip()
+                    if u:
+                        urls.add(u)
+            except (OSError, ValueError):
+                continue
+    except OSError:
+        pass
+    return urls
+
+
+CHECKPOINT_DIR = REPO / "output" / "checkpoints"
+
+
+def _review_checkpoint(pool: list[dict], chosen: list[dict], batch_id: str,
+                       seen_urls: set[str], timeout_sec: int) -> list[dict] | None:
+    """Pause between Filter+Rank and Enrich so the operator can drop or replace
+    picked stories (e.g. repeats from a past run) BEFORE any expensive work.
+
+    Protocol (file-based, so the dashboard or a terminal can both answer):
+      1. write  output/checkpoints/<batch>.review.json   (picks + alternates)
+      2. emit   @@STAGE {"stage":"review","status":"waiting",...}
+      3. poll   output/checkpoints/<batch>.decision.json every 2s:
+           {"picks": [pool indices]}  -> continue with exactly those stories
+           {"proceed": true}          -> continue with the original picks
+           {"cancel": true}           -> abort the run
+      4. timeout (default 30 min)    -> continue with the original picks
+
+    Returns the final chosen list, or None if the run was cancelled.
+    """
+    CHECKPOINT_DIR.mkdir(parents=True, exist_ok=True)
+    review_path = CHECKPOINT_DIR / f"{batch_id}.review.json"
+    decision_path = CHECKPOINT_DIR / f"{batch_id}.decision.json"
+    decision_path.unlink(missing_ok=True)
+
+    def view(i: int, c: dict) -> dict:
+        url = (c.get("url") or "").strip()
+        return {"pool_index": i, "title": (c.get("title") or "")[:140], "url": url,
+                "source": c.get("subreddit") or c.get("source") or "",
+                "seen_before": bool(url and url in seen_urls)}
+
+    n = len(chosen)
+    payload = {
+        "batch_id": batch_id,
+        "chosen": [view(i, c) for i, c in enumerate(pool[:n])],
+        "alternates": [view(n + j, c) for j, c in enumerate(pool[n:n + 40])],
+    }
+    review_path.write_text(json.dumps(payload, indent=2, ensure_ascii=False),
+                           encoding="utf-8")
+    marker(stage="review", status="waiting", n=n, batch=batch_id,
+           checkpoint=str(review_path), timeout_sec=timeout_sec)
+    log("REVIEW CHECKPOINT: drop/replace stories on the dashboard Pipeline page, or:")
+    log(f'  echo \'{{"proceed": true}}\' > {decision_path}')
+
+    decision: dict | None = None
+    waited = 0.0
+    while timeout_sec <= 0 or waited < timeout_sec:
+        if decision_path.exists():
+            try:
+                parsed = json.loads(decision_path.read_text(encoding="utf-8") or "null")
+            except (OSError, ValueError):
+                parsed = None   # mid-write; retry next tick
+            if isinstance(parsed, dict):
+                decision = parsed
+                break
+        time.sleep(2)
+        waited += 2
+        if waited % 60 < 2:
+            log(f"waiting for review decision… ({int(waited)}s)")
+
+    review_path.unlink(missing_ok=True)
+    decision_path.unlink(missing_ok=True)
+
+    # The done marker carries the FINAL item list (same shape as rank's
+    # "picked" marker) so the UI's Items panel re-renders to the post-review
+    # stories — swapped-in picks must show up before Enrich starts ticking.
+    def final_items(cands: list[dict]) -> list[dict]:
+        return [{"i": i + 1, "title": (c.get("title") or "")[:80],
+                 "url": c.get("url", ""),
+                 "seen_before": bool((c.get("url") or "").strip() in seen_urls)}
+                for i, c in enumerate(cands)]
+
+    if decision is None:
+        marker(stage="review", status="done", kept=n, swapped_in=0, dropped=0,
+               timed_out=True, items=final_items(chosen))
+        log("review timed out; continuing with the original picks")
+        return chosen
+    if decision.get("cancel"):
+        marker(stage="review", status="error", error="run cancelled at review checkpoint")
+        log("run cancelled at review checkpoint")
+        return None
+    picks = decision.get("picks")
+    final: list[dict] = []
+    if isinstance(picks, list):
+        for i in picks:
+            if isinstance(i, int) and 0 <= i < len(pool) and pool[i] not in final:
+                final.append(pool[i])
+    if not final:   # proceed:true, empty, or malformed picks -> keep originals
+        marker(stage="review", status="done", kept=n, swapped_in=0, dropped=0,
+               items=final_items(chosen))
+        return chosen
+    orig_ids = {id(c) for c in chosen}
+    final_ids = {id(c) for c in final}
+    swapped_in = sum(1 for c in final if id(c) not in orig_ids)
+    dropped = sum(1 for c in chosen if id(c) not in final_ids)
+    marker(stage="review", status="done", kept=len(final),
+           swapped_in=swapped_in, dropped=dropped, items=final_items(final))
+    log(f"review applied: {len(final)} stories ({swapped_in} swapped in, {dropped} dropped)")
+    return final
+
+
 def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__,
                                  formatter_class=argparse.RawDescriptionHelpFormatter)
@@ -170,6 +290,12 @@ def main() -> int:
     ap.add_argument("--rss", action="store_true",
                     help="Also include the latest X/Twitter + arXiv + HF items from "
                          "data/raw/*.jsonl (run ./scripts/ingest.sh first to refresh it).")
+    ap.add_argument("--links", nargs="*", default=None, metavar="URL",
+                    help="Scrape these URLs as additional source candidates. Each "
+                         "page's title, description, and og:image enter the pool "
+                         "alongside Reddit/RSS posts. Example: "
+                         "--links https://techcrunch.com/2026/07/story "
+                         "https://theverge.com/2026/07/x")
     ap.add_argument("--no-reddit", action="store_true",
                     help="Skip the Reddit scrape (use with --rss for an X-only batch).")
     ap.add_argument("--title", default=None,
@@ -179,6 +305,16 @@ def main() -> int:
                     help="Output dir for the grouped roundup (default: "
                          "output/batch/<batch_id>). Per-item reel/carousel outputs are "
                          "unaffected.")
+    ap.add_argument("--review", action="store_true",
+                    help="Pause after Filter+Rank for a story review checkpoint: "
+                         "drop or replace picked stories (e.g. repeats from a past "
+                         "run) before Enrich/Produce spend any time on them. Answer "
+                         "from the dashboard Pipeline page or by writing "
+                         "output/checkpoints/<batch>.decision.json.")
+    ap.add_argument("--review-timeout", type=int, default=1800, metavar="SEC",
+                    help="Seconds to wait at the review checkpoint before "
+                         "auto-continuing with the original picks (default 1800; "
+                         "0 = wait forever).")
     ap.add_argument("-v", "--verbose", action="store_true",
                     help="Accepted for backward compat; currently unused.")
     args = ap.parse_args()
@@ -228,12 +364,16 @@ def main() -> int:
             return 1
     else:
         # ---------- Stage 1a: SCRAPE (raw pool, before filter/rank) ----------
+        link_urls = args.links or []
         src_desc = []
         if subs:
             src_desc.append(f"{len(subs)} subreddits")
         if args.rss:
             src_desc.append("X/arXiv/HF feed (data/raw)")
-        marker(stage="scrape", status="start", subreddits=subs, rss=bool(args.rss))
+        if link_urls:
+            src_desc.append(f"{len(link_urls)} link(s)")
+        marker(stage="scrape", status="start", subreddits=subs, rss=bool(args.rss),
+               links=link_urls or None)
         log(f"Scraping: {', '.join(src_desc) or 'no sources'}")
         try:
             raw = []
@@ -241,6 +381,8 @@ def main() -> int:
                 raw.extend(_sources.read_reddit([s.replace("r/", "") for s in subs], _report))
             if args.rss:
                 raw.extend(_sources.read_rss(_report))
+            if link_urls:
+                raw.extend(_sources.read_links(link_urls, _report))
             scraped = _sources._merge_dedup_sort(raw)
             # Cap before the judge — the RSS archive can hold thousands of rows
             # (mirrors sources.discover()).
@@ -299,8 +441,11 @@ def main() -> int:
         log(f"Ranked: kept {len(pool)} / {len(scraped)}.")
 
     chosen = pool[: args.top]
+    seen_urls = _past_story_urls()
     items = [{"i": i + 1, "title": (c.get("title") or "")[:80],
-              "url": c.get("url", "")} for i, c in enumerate(chosen)]
+              "url": c.get("url", ""),
+              "seen_before": bool((c.get("url") or "").strip() in seen_urls)}
+             for i, c in enumerate(chosen)]
     marker(stage="rank", status="picked", count=len(pool),
            top=len(chosen), items=items, formats=formats)
     log(f"Selected top {len(chosen)} of {len(pool)}. Formats: {', '.join(formats)}.")
@@ -308,6 +453,19 @@ def main() -> int:
     # A single batch id ties this run's scrape/rank/enrich/produce records together.
     batch_id = Path(saved).parent.name + "-" + Path(saved).stem  # e.g. 2026-06-20-201340
     from scripts.pipeline.discovery_log import save_batch, save_enrich
+
+    # ---------- Stage 2.5: REVIEW (optional human checkpoint) ----------
+    # Repeats from past runs only become visible once the picks exist; this is
+    # the last moment a bad pick is still free to fix (enrich/produce haven't
+    # spent anything yet). Marker-driven: the dashboard shows the picks with
+    # "seen before" badges and writes the decision file; a terminal user can
+    # write it by hand (the log prints the exact command).
+    if args.review:
+        reviewed = _review_checkpoint(pool, chosen, batch_id, seen_urls,
+                                      timeout_sec=args.review_timeout)
+        if reviewed is None:
+            return 1
+        chosen = reviewed
 
     # ---------- Stage 3: ENRICH (format-agnostic: screenshot + media + draft) ----------
     marker(stage="enrich", status="start", n=len(chosen), batch=batch_id)

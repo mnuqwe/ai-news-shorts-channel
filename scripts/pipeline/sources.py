@@ -177,6 +177,100 @@ def _newest_jsonl(raw_dir: Path) -> Path | None:
     return files[-1] if files else None
 
 
+def read_links(urls: list[str], report: Report) -> list[dict]:
+    """Scrape arbitrary web page URLs as source candidates (discovery-time).
+
+    Unlike `read_url` (which Playwright-fetches as if it's a Reddit post), this
+    is purpose-built for article/blog pages: it extracts the og:title (or <title>),
+    og:description, og:image, and first ~2000 chars of article text — enough for
+    the LLM relevance judge and then enrich to draft from.
+
+    Each scraped page becomes one candidate in the pool, scoring 0 engagement (so
+    they rank by relevance, not social signals). Use `--links` on the CLI or the
+    dashboard's "Scrape these links too" field.
+    """
+    if not urls:
+        return []
+    report("discover", f"scraping {len(urls)} link(s)…", None)
+    out: list[dict] = []
+    try:
+        from playwright.sync_api import sync_playwright
+        with sync_playwright() as p:
+            browser = p.chromium.launch(headless=True)
+            ctx = browser.new_context(user_agent=(
+                "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) "
+                "AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+            ))
+            for url in urls:
+                url = url.strip()
+                if not url:
+                    continue
+                report("discover", f"scraping {url[:60]}…", None)
+                try:
+                    page = ctx.new_page()
+                    page.goto(url, wait_until="domcontentloaded", timeout=15000)
+                    page.wait_for_timeout(2000)
+
+                    def meta(prop: str) -> str:
+                        el = page.locator(
+                            f'meta[property="{prop}"], meta[name="{prop}"]').first
+                        try:
+                            if el.count() > 0:
+                                return (el.get_attribute("content", timeout=2000) or "").strip()
+                        except Exception:
+                            pass
+                        return ""
+
+                    title = meta("og:title") or page.title() or ""
+                    desc = meta("og:description") or meta("description") or ""
+                    og_image = meta("og:image") or None
+
+                    text = ""
+                    for sel in ("article", "main", "[role='main']",
+                                ".post-content", ".entry-content"):
+                        el = page.locator(sel).first
+                        if el.count() > 0:
+                            try:
+                                text = el.inner_text(timeout=3000)
+                                break
+                            except Exception:
+                                continue
+                    if not text:
+                        try:
+                            text = page.locator("body").inner_text(timeout=3000)
+                        except Exception:
+                            text = ""
+                    page.close()
+
+                    out.append({
+                        "id": fallback_id(url),
+                        "source": "link",
+                        "source_handle": url.split("/")[2] if "/" in url else "link",
+                        "url": url,
+                        "title": title[:200],
+                        "body": (desc or text[:500]).strip(),
+                        "author": "",
+                        "posted_at": "",
+                        "score": 0,
+                        "num_comments": 0,
+                        "media_type": "image" if og_image else "none",
+                        "media_url": og_image,
+                        "has_screenshot": False,
+                        "text_length": bucket_text_length(title + text[:2000]),
+                        "tags": [],
+                        "raw": {"text": text[:2000], "og_image": og_image,
+                                "og_description": desc},
+                    })
+                    log.info("link scraped: %s → %r", url[:60], title[:60])
+                except Exception as e:  # noqa: BLE001 — one link failing never kills the batch
+                    log.warning("link scrape failed for %s: %s", url[:60], e)
+            browser.close()
+    except Exception as e:  # noqa: BLE001
+        log.warning("link scrape session failed: %s", e)
+    report("discover", f"scraped {len(out)} link candidates", None)
+    return out
+
+
 def read_rss(report: Report) -> list[dict]:
     """Read the NEWEST existing data/raw/<YYYY-MM-DD>.jsonl (one JSON object per
     line) and normalize each row to a candidate. Does NOT run ingest.py. Returns
@@ -471,6 +565,7 @@ def discover(sources: dict, report: Report) -> list[dict]:
           "reddit_subs": list[str],   # e.g. ["r/LocalLLaMA"]; [] = skip
           "rss_feeds":   bool,        # True = read latest data/raw/*.jsonl
           "pasted_url":  str | None,  # single URL to fetch, or None
+          "link_urls":   list[str],   # arbitrary page URLs to scrape as candidates
           "theme":       str | None,  # one-off roundup topic; dominates ranking
         }
 
@@ -490,6 +585,9 @@ def discover(sources: dict, report: Report) -> list[dict]:
         pool.extend(read_url(pasted_url, report))
     for url in (sources.get("pasted_urls") or []):
         pool.extend(read_url(url, report))
+    link_urls = sources.get("link_urls") or []
+    if link_urls:
+        pool.extend(read_links(link_urls, report))
     pool = _merge_dedup_sort(pool)
 
     # Cap the pool BEFORE the LLM relevance judge. The RSS archive (data/raw/*.jsonl)
