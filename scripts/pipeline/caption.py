@@ -631,9 +631,111 @@ def generate_reel(slide: dict, guidance: str | None = None) -> dict:
     return {"title": "", "body": ""}
 
 
-def write_caption_md(out_dir: Path, title: str, slides: list[dict]) -> Path:
-    """Generate the caption and write it to out_dir/caption.md. Returns the path."""
-    caption = generate_caption(title, slides)
-    p = out_dir / "caption.md"
+def _build_linkedin_prompt(title: str, slides: list[dict]) -> str:
+    """Prompt for the LinkedIn post copy that accompanies the PDF document post.
+
+    LinkedIn is the OPPOSITE of the Instagram playbook: its feed ranker
+    semantically penalizes engagement bait, hashtags are nearly dead as a
+    ranking signal, and document posts reach best with a SHORT caption (the
+    slides carry the content). The post is published from a personal profile,
+    so the voice is a first-person analyst, not a branded channel."""
+    lines = [
+        "You are writing the LinkedIn post text that accompanies a PDF document "
+        "post (a swipeable carousel of AI & tech news slides). It is published "
+        "from a PERSONAL profile, so write as a sharp, curious individual "
+        "analyst sharing news they find genuinely interesting. Never sound "
+        "like a brand account.",
+        "",
+        f"Carousel title: {title}",
+        "",
+        "Stories in the carousel:",
+    ]
+    for i, s in enumerate(slides, 1):
+        body = s.get("body")
+        if isinstance(body, list):
+            body = " ".join(body)
+        lines.append(f"{i}. {s.get('title','')} — {body or ''}".strip())
+    lines += [
+        "",
+        "LinkedIn's ranking PENALIZES engagement bait, so the rules are the "
+        "opposite of Instagram clickbait. Follow ALL of these:",
+        "",
+        "1. HOOK (line 1): a literally-true, specific, value-first claim from "
+        "   the strongest story — lead with a hard number or named entity when "
+        "   possible ('OpenAI just cut inference costs 80%.'). Under ~60 chars "
+        "   ideally; everything important within the first 140 chars (the "
+        "   mobile fold). NO all-caps, NO 'you won't believe', NO hype words.",
+        "2. KEEP IT SHORT: the slides carry the content. 1-3 short lines total "
+        "   after the hook, max. Plain sentences, one per line, no walls of text.",
+        "3. QUESTION CTA (last text line): exactly ONE specific, low-effort "
+        "   question inviting a comment ('Which of these actually matters for "
+        "   your work?'). Never 'follow for more', never 'link in bio'.",
+        "4. HASHTAGS: at most 3, on the final line, generic labels only "
+        "   (e.g. #AI #TechNews #ArtificialIntelligence). No hashtag walls.",
+        "5. NO LINKS anywhere in the post text. If a source matters, plain "
+        "   text like 'Source: The Verge' is fine.",
+        "6. Emojis: at most 1, only if it genuinely helps. Default to none.",
+        "",
+        "Output ONLY the post text, no preamble, no explanation, no markdown "
+        "headers.",
+        "",
+        NO_EM_DASH_RULE,
+    ]
+    return "\n".join(lines)
+
+
+def _fallback_linkedin(title: str, slides: list[dict]) -> str:
+    heads = [s.get("title", "").strip() for s in slides if s.get("title")]
+    first = heads[0] if heads else title
+    return (
+        f"{first}\n\n"
+        f"Full breakdown in the slides.\n\n"
+        f"Which of these matters most to you?\n\n"
+        f"#AI #TechNews"
+    )
+
+
+def generate_linkedin_caption(title: str, slides: list[dict]) -> str:
+    """Return the LinkedIn post copy for a carousel published as a PDF document
+    post. Falls back to a simple template on any failure (never raises)."""
+    prompt = _build_linkedin_prompt(title, slides)
+    try:
+        api_key = os.environ.get("ANTHROPIC_API_KEY")
+        if api_key:
+            import anthropic
+            client = anthropic.Anthropic(api_key=api_key)
+            resp = client.messages.create(
+                model="claude-sonnet-4-5",
+                max_tokens=400,
+                messages=[{"role": "user", "content": prompt}],
+            )
+            text = "".join(b.text for b in resp.content
+                           if getattr(b, "type", "") == "text").strip()
+            return (strip_em_dashes(_strip_caption_preamble(text))
+                    or _fallback_linkedin(title, slides))
+        result = subprocess.run(
+            ["claude", "-p", prompt], capture_output=True, text=True, timeout=60,
+        )
+        if result.returncode == 0 and result.stdout.strip():
+            return strip_em_dashes(_strip_caption_preamble(result.stdout.strip()))
+    except Exception:  # noqa: BLE001 — never kill the caller
+        pass
+    return _fallback_linkedin(title, slides)
+
+
+def write_caption_md(out_dir: Path, title: str, slides: list[dict],
+                     platform: str = "instagram") -> Path:
+    """Generate the platform's caption and write it out. Returns the path.
+
+    instagram → out_dir/caption.md (unchanged legacy behavior)
+    linkedin  → out_dir/linkedin/post.md (the PDF document post's copy)
+    """
+    if platform == "linkedin":
+        caption = generate_linkedin_caption(title, slides)
+        p = out_dir / "linkedin" / "post.md"
+        p.parent.mkdir(parents=True, exist_ok=True)
+    else:
+        caption = generate_caption(title, slides)
+        p = out_dir / "caption.md"
     p.write_text(caption, encoding="utf-8")
     return p

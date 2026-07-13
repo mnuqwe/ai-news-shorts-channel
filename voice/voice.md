@@ -59,7 +59,8 @@ These are hard limits. The judge gate rejects drafts that exceed them.
 | `cta` | ≤15 words | Pulled from the CTA library below. |
 | `caption_ig` | ≤1,500 chars (incl. hashtags) | IG cuts off hashtags around 2,200 but readability tanks past 1,500. |
 | `caption_yt` | ≤1,000 chars | YT description can be longer but viewers don't read past ~1,000 on Shorts. |
-| `hashtags[]` | 10–15 items | Mix from the bank below. |
+| `caption_linkedin` | hook ≤140 chars; total ≤400 chars; ≤3 hashtags | LinkedIn document posts reach best with SHORT copy (the slides carry the content). Hook = a literally-true, specific, number-led claim ("OpenAI just cut inference costs 80%.") that survives the ~140-char mobile fold. NEVER Instagram clickbait: no all-caps, no hype, no "you won't believe" — LinkedIn's ranker semantically penalizes engagement bait. First-person analyst voice (posted from a personal profile, not a brand account). End with ONE specific, low-effort question (comments weigh ~2x likes). No links in the post text; "Source: <outlet>" as plain text is fine. |
+| `hashtags[]` | 10–15 items (IG/YT); ≤3 for LinkedIn | Mix from the bank below. LinkedIn treats hashtags as labels, not reach levers. |
 
 If a draft would exceed any budget, the LLM should iterate before emitting. The judge gate's `length_pass` enforces a subset of these (50–160 voiceover, ≤2,200 caption_ig, 10–15 hashtags) and will fail-then-retry once.
 

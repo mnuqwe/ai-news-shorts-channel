@@ -247,7 +247,8 @@ def _scan_dir_for_posts(base: Path, branch_tag: str, kind: str) -> list[dict]:
     for dirpath, _dirs, files in os.walk(base):
         d = Path(dirpath)
         # skip intermediate/hyperframes scaffolding as standalone posts
-        if d.name in ("_intermediates", "hyperframes", "slides", "media"):
+        # (linkedin/ holds the batch's PDF + post copy, not a post of its own)
+        if d.name in ("_intermediates", "hyperframes", "slides", "media", "linkedin"):
             continue
         fileset = set(files)
         media = [f for f in files if Path(f).suffix.lower() in MEDIA_EXTS]
@@ -292,6 +293,10 @@ def _scan_dir_for_posts(base: Path, branch_tag: str, kind: str) -> list[dict]:
                 except Exception:
                     pass
 
+        # LinkedIn variant sidecar (PDF document post assembled from the slides)
+        li_pdf = next(iter(sorted((d / "linkedin").glob("*.pdf"))), None) \
+            if (d / "linkedin").is_dir() else None
+
         posts.append({
             "id": f"{branch_tag}:{kind}:{d.relative_to(base).as_posix()}",
             "branch_tag": branch_tag,
@@ -303,6 +308,7 @@ def _scan_dir_for_posts(base: Path, branch_tag: str, kind: str) -> list[dict]:
             "videos": [{"name": v, "url": url(v)} for v in videos],
             "images": [{"name": i, "url": url(i)} for i in images],
             "sidecars": sidecars,
+            "linkedin_pdf": _rel_to_served(li_pdf) if li_pdf else None,
         })
     return posts
 
@@ -865,24 +871,32 @@ async def api_rerender(request: Request) -> JSONResponse:
                         branch="feat/autopilot-tui", target_dir=target_key)
 
 
+def _caption_file(d: Path, platform: str) -> Path:
+    """Where a platform's post copy lives inside a batch dir."""
+    return (d / "linkedin" / "post.md") if platform == "linkedin" else (d / "caption.md")
+
+
 @app.get("/api/caption")
-def api_get_caption(dir: str) -> JSONResponse:
-    """Return the current caption.md text for a post (empty string if none)."""
+def api_get_caption(dir: str, platform: str = "instagram") -> JSONResponse:
+    """Return the current caption text for a post (empty string if none).
+    platform=linkedin reads linkedin/post.md instead of caption.md."""
     d = _safe_post_dir(dir)
     if not d or not d.exists():
         return JSONResponse({"error": "not found"}, status_code=404)
-    cap = d / "caption.md"
+    cap = _caption_file(d, platform)
     return JSONResponse({"caption": cap.read_text(encoding="utf-8") if cap.exists() else ""})
 
 
 @app.post("/api/generate-caption")
 async def api_generate_caption(request: Request) -> JSONResponse:
-    """(Re)generate the Instagram caption for a grouped batch from its
-    group_config.yaml slides, write caption.md, and return the text."""
+    """(Re)generate a platform's caption for a grouped batch from its
+    group_config.yaml slides, write the file, and return the text.
+    platform=linkedin also assembles the slides into the LinkedIn PDF."""
     import sys as _sys
     if str(FEAT_ROOT / "scripts") not in _sys.path:
         _sys.path.insert(0, str(FEAT_ROOT / "scripts"))
     body = await request.json()
+    platform = body.get("platform", "instagram")
     d = _safe_post_dir(body.get("dir", ""))
     if not d or not d.exists():
         return JSONResponse({"error": "not found"}, status_code=404)
@@ -896,8 +910,19 @@ async def api_generate_caption(request: Request) -> JSONResponse:
         title = cfg.get("title", "Top AI News")
         slides = [{"title": s.get("title", ""), "body": s.get("body")}
                   for s in (cfg.get("slides") or [])]
-        cap_path = write_caption_md(d, title, slides)
-        return JSONResponse({"ok": True, "caption": cap_path.read_text(encoding="utf-8")})
+        cap_path = write_caption_md(d, title, slides, platform=platform)
+        pdf_url = None
+        if platform == "linkedin":
+            import asyncio
+            from pipeline.linkedin_pdf import build_linkedin_pdf
+            # Playwright's sync API can't run on the event-loop thread —
+            # dispatch the PDF build to a worker thread.
+            pdf = await asyncio.to_thread(build_linkedin_pdf, d, title)
+            if pdf:
+                pdf_url = _rel_to_served(pdf)
+        return JSONResponse({"ok": True,
+                             "caption": cap_path.read_text(encoding="utf-8"),
+                             "pdf": pdf_url})
     except Exception as e:  # noqa: BLE001
         return JSONResponse({"error": f"caption generation failed: {e}"}, status_code=500)
 

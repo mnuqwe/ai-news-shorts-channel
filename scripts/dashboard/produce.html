@@ -216,12 +216,14 @@ async function openLb(i){
         <div class="lbtabs" id="lbtabs">
           <button class="tabbtn" id="tab-slides" data-tab="slides" onclick="lbTab('slides')" ${isGrouped?'':'hidden'}>🎨 Slides</button>
           <button class="tabbtn" id="tab-caption" data-tab="caption" onclick="lbTab('caption')" ${isGrouped?'':'hidden'}>📝 Caption</button>
+          <button class="tabbtn" id="tab-linkedin" data-tab="linkedin" onclick="lbTab('linkedin')" ${isGrouped?'':'hidden'}>💼 LinkedIn</button>
           <button class="tabbtn" id="tab-assets" data-tab="assets" onclick="lbTab('assets')" ${isGrouped?'hidden':''}>🧩 Assets</button>
           <button class="tabbtn" id="tab-details" data-tab="details" onclick="lbTab('details')" ${side?'':'hidden'}>📄 Details</button>
         </div>
         <div class="lbpanels">
           <div class="tabpanel" id="panel-slides"><div id="lbtextedit"><div class="lbloading">loading slides…</div></div></div>
           <div class="tabpanel" id="panel-caption"><div id="lbcaption"></div></div>
+          <div class="tabpanel" id="panel-linkedin"><div id="lblinkedin"></div></div>
           <div class="tabpanel" id="panel-assets"><div id="lbtools"><div class="lbloading">loading source + assets…</div></div></div>
           <div class="tabpanel" id="panel-details">${side||'<div class="lbloading">no extra details</div>'}</div>
         </div>
@@ -233,6 +235,7 @@ async function openLb(i){
   loadTools(p);
   loadTextEditor(p);
   loadCaption(p);
+  loadLinkedIn(p);
 }
 
 // switch the right-pane tab; ignores tabs whose button is hidden (empty panel)
@@ -753,6 +756,59 @@ async function genCaption(reldir){
     if(r.ok){
       document.getElementById("capText").value=r.caption;
       document.getElementById("capCopy").disabled=false;
+      if(s) s.textContent="✓ generated";
+    } else { if(s) s.textContent="✗ "+(r.error||"failed"); }
+  }catch(e){ if(s) s.textContent="✗ "+e; }
+  if(btn){ btn.disabled=false; btn.textContent="↻ Regenerate"; }
+}
+
+// LinkedIn panel — the PDF document post (slides as a swipeable flipbook) plus
+// its post copy. Manual publish: download the PDF, copy the text, upload via
+// LinkedIn's "Add a document".
+async function loadLinkedIn(p){
+  const reldir=serveDirToRel(p);
+  const box=document.getElementById("lblinkedin");
+  if(!box) return;
+  if(!reldir){ box.innerHTML=""; return; }
+  const isGrouped = /(^|\/)batch\//.test(p.rel);
+  if(!isGrouped){ box.innerHTML='<div style="color:var(--dim); padding:12px;">LinkedIn variants are generated for grouped carousels.</div>'; return; }
+  let cap="";
+  try{ cap=(await (await fetch("/api/caption?dir="+encodeURIComponent(reldir)+"&platform=linkedin")).json()).caption||""; }catch(e){}
+  const pdfUrl = p.linkedin_pdf || null;
+  const genLabel = (cap||pdfUrl) ? "↻ Regenerate" : "✨ Generate LinkedIn post";
+  box.innerHTML=`
+    <div style="margin:12px 0; padding:12px; background:var(--panel2); border:1px solid var(--line); border-radius:8px;">
+      <div style="display:flex; align-items:center; gap:8px; margin-bottom:8px;">
+        <span class="alabel" style="margin:0;">💼 LinkedIn post (PDF document + copy)</span>
+        <span style="flex:1;"></span>
+        <button class="upbtn" id="liCopy" onclick="copyLinkedIn()" ${cap?'':'disabled'}>📋 Copy text</button>
+        <button class="upbtn" id="liGen" onclick="genLinkedIn('${reldir}')">${genLabel}</button>
+      </div>
+      <div id="liPdfRow" style="margin-bottom:8px; font-size:12px;">
+        ${pdfUrl?`📄 <a href="${pdfUrl}" target="_blank" download>Download the PDF</a> then upload it on LinkedIn via <b>Add a document</b>.`:'<span style="color:var(--dim)">No PDF yet — click Generate.</span>'}
+      </div>
+      <textarea id="liText" style="width:100%; min-height:120px; background:var(--bg); color:var(--ink); border:1px solid var(--line); border-radius:6px; padding:8px; font-size:12px; line-height:1.5; resize:vertical;" placeholder="No LinkedIn copy yet — click Generate.">${esc(cap)}</textarea>
+      <span id="liStatus" style="font-size:11px; color:var(--dim);"></span>
+    </div>`;
+}
+function copyLinkedIn(){
+  const t=document.getElementById("liText"); if(!t) return;
+  navigator.clipboard.writeText(t.value).then(()=>{
+    const s=document.getElementById("liStatus"); if(s){ s.textContent="✓ copied — paste as the post text"; setTimeout(()=>s.textContent="",2500); }
+  });
+}
+async function genLinkedIn(reldir){
+  const btn=document.getElementById("liGen"); const s=document.getElementById("liStatus");
+  if(btn){ btn.disabled=true; btn.textContent="generating…"; }
+  if(s) s.textContent="writing LinkedIn copy + assembling the PDF…";
+  try{
+    const r=await (await fetch("/api/generate-caption",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({dir:reldir, platform:"linkedin"})})).json();
+    if(r.ok){
+      document.getElementById("liText").value=r.caption;
+      document.getElementById("liCopy").disabled=false;
+      const row=document.getElementById("liPdfRow");
+      if(row && r.pdf) row.innerHTML=`📄 <a href="${r.pdf}" target="_blank" download>Download the PDF</a> then upload it on LinkedIn via <b>Add a document</b>.`;
       if(s) s.textContent="✓ generated";
     } else { if(s) s.textContent="✗ "+(r.error||"failed"); }
   }catch(e){ if(s) s.textContent="✗ "+e; }
