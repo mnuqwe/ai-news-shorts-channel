@@ -476,6 +476,7 @@ platform: both
 | `ratio` | make_carousel | Aspect ratio: `portrait`/`4:5` (design default), `square`/`1:1`, `vertical`/`9:16`/`story`/`reel`. CLI `--ratio` overrides |
 | `total_slides` | make_carousel | Total pages in the carousel → the `N / total` page pill |
 | `category` | make_grouped_carousel | Cover gradient kicker label (`AI NEWS`, `RESEARCH`, …); per-slide via `slides[].category` |
+| `cover_video` | make_grouped_carousel | `true` + video cover media → autoplaying `cover.mp4` (frozen overlays, playing media, batch music bed) instead of freezing a frame to `cover.png`. CLI: `--cover-video` |
 | `voice` | make_video | Kokoro TTS voice id (default `af_alloy`) |
 | `music_mood` | make_video | `chill \| hype \| serious \| neutral` |
 | `platform` | make_video | `ig \| yt \| both` |

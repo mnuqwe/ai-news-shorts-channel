@@ -105,6 +105,8 @@ CHROMA_HEX = "0x00FF00"
 CARD_BG = "0x161619"           # carousel-slide media-wrap background (letterbox bars)
 PAGE_BG = "0x0a0a0b"           # carousel-slide page background
 
+COVER_VIDEO_SECONDS = 10       # a video cover plays the clip's first N seconds
+
 RATIO_DIMS: dict[str, tuple[int, int]] = {
     "square": (1080, 1080), "1:1": (1080, 1080),
     "portrait": (1080, 1350), "4:5": (1080, 1350),
@@ -221,6 +223,19 @@ def _extract_thumbnail(video: Path, dest: Path, at_sec: float = 3.0) -> bool:
     return False
 
 
+def _video_duration(video: Path) -> float:
+    """Duration in seconds via ffprobe (0.0 on failure)."""
+    try:
+        r = subprocess.run(
+            ["ffprobe", "-v", "error", "-show_entries", "format=duration",
+             "-of", "csv=p=0", str(video)],
+            capture_output=True, text=True, timeout=30,
+        )
+        return float(r.stdout.strip())
+    except (ValueError, subprocess.SubprocessError, OSError):
+        return 0.0
+
+
 def _resolve_cover_logo(thumbnail: Path) -> tuple[str, str]:
     """Reuse the autopilot pipeline's brightness-based dark/light logo picker."""
     try:
@@ -329,6 +344,54 @@ def _render_slide_plate(*, title: str, body: list[str], brand: dict[str, Any],
     plate_out = _run_make_carousel(cfg_path, work / f"plate_{slot}_out", kind_flag, ratio)
     if plate_out and plate_out.suffix == ".png":
         dest = work / f"plate_{slot}.png"
+        shutil.move(str(plate_out), str(dest))
+        return dest
+    return None
+
+
+def _render_cover_plate(*, title: str, hook: str, category: str,
+                        brand: dict[str, Any], total_slides: int, ratio: str,
+                        work: Path) -> Path | None:
+    """Render the static COVER overlay as a single PNG with the media card
+    filled chroma-green — the cover twin of _render_slide_plate. Returns the
+    plate path. Used by the video-cover fast path: the browser render can't
+    play a <video> during frame capture, so the real clip is composited into
+    the detected card rect with ffmpeg instead."""
+    width, height = RATIO_DIMS.get(ratio, (1080, 1080))
+    green_dir = work / "cover_plate_media"
+    if green_dir.exists():
+        shutil.rmtree(green_dir)
+    green_dir.mkdir(parents=True, exist_ok=True)
+    green_png = green_dir / "01.png"
+    run = subprocess.run(
+        ["ffmpeg", "-y", "-hide_banner", "-loglevel", "error",
+         "-f", "lavfi", "-i", f"color=c={CHROMA_HEX}:s={width}x{height}",
+         "-frames:v", "1", str(green_png)],
+        capture_output=True, timeout=30,
+    )
+    if run.returncode != 0 or not green_png.exists():
+        return None
+    cfg = {
+        "slides_dir": str(green_dir.resolve()),
+        "duration": 3,
+        "ratio": ratio,
+        "total_slides": total_slides,
+        "brand": dict(brand),
+        # fit:crop → the green stand-in COVERS the card, so the detected rect is
+        # the full media zone (same trick as the slide plate).
+        "cover": {
+            "headline": title.upper(),
+            "body": hook,
+            "category": category,
+            "page_index": 1,
+            "fit": "crop",
+        },
+    }
+    cfg_path = work / "cover_plate_cfg.yaml"
+    cfg_path.write_text(yaml.dump(cfg, default_flow_style=False), encoding="utf-8")
+    plate_out = _run_make_carousel(cfg_path, work / "cover_plate_out", "--static", ratio)
+    if plate_out and plate_out.suffix == ".png":
+        dest = work / "cover_plate.png"
         shutil.move(str(plate_out), str(dest))
         return dest
     return None
@@ -627,7 +690,7 @@ def _slide_fingerprint(*, index: int, total: int, slide: dict[str, Any],
 
 def _cover_fingerprint(*, title: str, hook: str, cover_category: str, ratio: str,
                        total: int, brand: dict[str, Any], first_media: Path,
-                       cover_media: Path | None) -> str:
+                       cover_media: Path | None, cover_video: bool = False) -> str:
     """Fingerprint everything that affects the cover slide's rendered output."""
     return _fingerprint({
         "kind": "cover", "title": title, "hook": hook,
@@ -635,6 +698,7 @@ def _cover_fingerprint(*, title: str, hook: str, cover_category: str, ratio: str
         "first_media": str(first_media), "first_media_stamp": _media_stamp(first_media),
         "cover_media": str(cover_media) if cover_media else None,
         "cover_media_stamp": _media_stamp(cover_media) if cover_media else None,
+        "cover_video": cover_video,
     })
 
 
@@ -683,6 +747,8 @@ def build_carousel(
     music: Path | None,
     cover_category: str = "AI NEWS",  # gradient kicker on the cover slide
     cover_media: Path | None = None,  # explicit cover image; else derive from slides[0]
+    cover_video: bool = False,      # video cover media → cover.mp4 (autoplaying
+                                    # first slide) instead of a frozen still
     slow_render: bool = False,      # force full browser render (skip ffmpeg fast path)
     reuse_unchanged: bool = True,   # skip re-rendering slides whose inputs are unchanged
 ) -> dict[str, Any]:
@@ -724,6 +790,7 @@ def build_carousel(
     cover_fp = _cover_fingerprint(
         title=title, hook=hook, cover_category=cover_category, ratio=ratio,
         total=total, brand=cover_brand, first_media=first_media, cover_media=cover_media,
+        cover_video=cover_video,
     )
     new_cache["cover"] = cover_fp
     existing_cover = _existing_output(output_dir, "cover")
@@ -735,34 +802,65 @@ def build_carousel(
     else:
         if cover_media and Path(cover_media).exists():
             log.info("[cover] using explicit cover_media: %s", Path(cover_media).name)
-        cover_thumb = work / "cover_thumb.png"
-        if _is_video(first_media):
-            if not _extract_thumbnail(first_media, cover_thumb):
-                log.warning("couldn't extract cover thumbnail; using media directly")
+        cover_out = None
+        if cover_video and _is_video(first_media):
+            # ---- VIDEO COVER: ffmpeg fast path (same as video slides). The
+            # headless browser render can't PLAY a <video> during frame capture
+            # (media would render frozen), so instead: render the cover overlay
+            # once as a chroma-green plate, then composite the actual moving
+            # clip into the detected card rect. The cover shows the clip's
+            # FIRST 10 seconds (shorter clips play out in full), keeping the
+            # clip's own audio unless the batch has a music bed.
+            clip_dur = _video_duration(first_media)
+            duration = int(min(COVER_VIDEO_SECONDS, clip_dur)) or COVER_VIDEO_SECONDS
+            log.info("[cover] video cover — compositing first %ds of clip",
+                     duration)
+            plate = _render_cover_plate(
+                title=title, hook=hook, category=cover_category,
+                brand=cover_brand, total_slides=total, ratio=ratio, work=work,
+            )
+            card = _detect_card_rect(plate) if plate else None
+            if plate and card:
+                clip_w, clip_h = _probe_dimensions(first_media)
+                mode = decide_fit(clip_w, clip_h, card[2], card[3])
+                out_mp4 = work / "cover_video_out.mp4"
+                if _composite_video_slide(video=first_media, plate=plate,
+                                          card=card, duration=duration,
+                                          ratio=ratio, music=music,
+                                          mode=mode, out_path=out_mp4):
+                    cover_out = out_mp4
+            if cover_out is None:
+                log.warning("[cover] video composite failed — falling back to a still")
+
+        if cover_out is None:
+            cover_thumb = work / "cover_thumb.png"
+            if _is_video(first_media):
+                if not _extract_thumbnail(first_media, cover_thumb):
+                    log.warning("couldn't extract cover thumbnail; using media directly")
+                    cover_thumb = first_media
+            else:
                 cover_thumb = first_media
-        else:
-            cover_thumb = first_media
 
-        cover_slides_dir = work / "cover_slides"
-        _stage_single_media(cover_thumb, cover_slides_dir)
+            cover_slides_dir = work / "cover_slides"
+            _stage_single_media(cover_thumb, cover_slides_dir)
 
-        cover_cfg = {
-            "slides_dir": str(cover_slides_dir.resolve()),
-            "duration": 5,
-            "ratio": ratio,
-            "total_slides": total,
-            "brand": cover_brand,
-            "cover": {
-                "headline": title.upper(),
-                "body": hook,
-                "category": cover_category,
-                "page_index": 1,
-            },
-        }
-        cover_cfg_path = work / "cover_cfg.yaml"
-        cover_cfg_path.write_text(yaml.dump(cover_cfg, default_flow_style=False), encoding="utf-8")
+            cover_cfg = {
+                "slides_dir": str(cover_slides_dir.resolve()),
+                "duration": 5,
+                "ratio": ratio,
+                "total_slides": total,
+                "brand": cover_brand,
+                "cover": {
+                    "headline": title.upper(),
+                    "body": hook,
+                    "category": cover_category,
+                    "page_index": 1,
+                },
+            }
+            cover_cfg_path = work / "cover_cfg.yaml"
+            cover_cfg_path.write_text(yaml.dump(cover_cfg, default_flow_style=False), encoding="utf-8")
+            cover_out = _run_make_carousel(cover_cfg_path, work / "cover_out", "--static", ratio)
 
-        cover_out = _run_make_carousel(cover_cfg_path, work / "cover_out", "--static", ratio)
         if cover_out:
             dest = output_dir / f"cover{cover_out.suffix}"
             # remove a stale cover of a different extension (e.g. cover.mp4 → cover.png)
@@ -1044,6 +1142,15 @@ def main() -> int:
                     help="Skip slides whose media: file is missing instead of "
                          "aborting. Without this flag the manifest is the source "
                          "of truth and missing media is a hard error.")
+    ap.add_argument("--linkedin", action="store_true",
+                    help="Also emit the LinkedIn variant under linkedin/: the "
+                         "slides assembled into a PDF document post plus its "
+                         "post copy (post.md).")
+    ap.add_argument("--cover-video", action="store_true",
+                    help="When the cover media is a video, render an autoplaying "
+                         "cover.mp4 (frozen overlays, playing media) instead of "
+                         "freezing a frame to cover.png. Also enabled by "
+                         "`cover_video: true` in the YAML manifest.")
     args = ap.parse_args()
 
     # ---- assemble inputs from either a manifest or CLI args --------------
@@ -1089,6 +1196,7 @@ def main() -> int:
             log.info("[localize] repointed %s at batch-local media copies",
                      config_path.name)
         brand = {**DEFAULT_BRAND, **(cfg.get("brand") or {})}
+        cover_video = bool(cfg.get("cover_video", False)) or args.cover_video
         music_ref = cfg.get("music")
         music = None
         if args.music:
@@ -1109,6 +1217,7 @@ def main() -> int:
         brand = dict(DEFAULT_BRAND)
         music = args.music.resolve() if args.music else None
         cover_media = None
+        cover_video = args.cover_video
         output_dir = (args.output or REPO_ROOT / "output" / "grouped-carousel").resolve()
 
     if music and not music.exists():
@@ -1124,6 +1233,7 @@ def main() -> int:
         title=title, hook=hook, slides=slides, ratio=ratio,
         output_dir=output_dir, brand=brand, music=music,
         cover_category=cover_category, cover_media=cover_media,
+        cover_video=cover_video,
         slow_render=args.slow_render, reuse_unchanged=not args.force,
     )
 
@@ -1135,6 +1245,18 @@ def main() -> int:
         log.info("[caption] wrote %s", cap_path.name)
     except Exception as e:  # noqa: BLE001
         log.warning("[caption] generation failed: %s", e)
+
+    # LinkedIn variant: PDF document post (slides as a swipeable flipbook) +
+    # its post copy, under linkedin/ (best-effort; never fatal).
+    if getattr(args, "linkedin", False):
+        try:
+            from pipeline.caption import write_caption_md as _wcm
+            from pipeline.linkedin_pdf import build_linkedin_pdf
+            li_post = _wcm(output_dir, title, cap_slides, platform="linkedin")
+            log.info("[linkedin] wrote %s", li_post.relative_to(output_dir))
+            build_linkedin_pdf(output_dir, title)
+        except Exception as e:  # noqa: BLE001
+            log.warning("[linkedin] generation failed: %s", e)
 
     ok = manifest["count_produced"]
     expected = manifest["total_slides"]
