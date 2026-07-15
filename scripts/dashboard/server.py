@@ -1188,6 +1188,84 @@ async def api_reel_studio_upload(file: UploadFile = File(...)) -> JSONResponse:
     })
 
 
+@app.post("/api/reel-studio/download")
+async def api_reel_studio_download(request: Request) -> JSONResponse:
+    """Download a video from a URL (Instagram, YouTube, X, TikTok, etc.) via yt-dlp,
+    save it as media.mp4 in a new reel-studio folder, extract a frame, auto-generate
+    heading + subheading, and return the same shape as /upload. Uses Safari cookies
+    for Instagram access. Body: {url}."""
+    body = await request.json()
+    url = str(body.get("url", "") or "").strip()
+    if not url or not url.startswith("http"):
+        return JSONResponse({"error": "provide a valid URL"}, status_code=400)
+
+    sid = _new_studio_id()
+    d = REEL_STUDIO_DIR / sid
+    d.mkdir(parents=True, exist_ok=True)
+    media = d / "media.mp4"
+
+    # Download with yt-dlp: best video+audio merged to mp4, Safari cookies for IG.
+    cmd = [
+        "yt-dlp", "--no-update",
+        "--cookies-from-browser", "safari",
+        "-f", "bv*+ba/b",               # best video + best audio, fallback to best
+        "--merge-output-format", "mp4",
+        "-o", str(media),
+        "--no-playlist",                 # single video only
+        "--max-filesize", f"{MAX_UPLOAD_BYTES}",
+        url,
+    ]
+    try:
+        result = subprocess.run(cmd, capture_output=True, text=True, timeout=120)
+    except subprocess.TimeoutExpired:
+        import shutil as _shutil
+        _shutil.rmtree(d, ignore_errors=True)
+        return JSONResponse({"error": "download timed out (120s)"}, status_code=504)
+
+    if result.returncode != 0 or not media.exists():
+        err = (result.stderr or result.stdout or "")[-300:]
+        import shutil as _shutil
+        _shutil.rmtree(d, ignore_errors=True)
+        return JSONResponse({"error": f"download failed: {err}"}, status_code=502)
+
+    # Frame + auto-gen (same as upload)
+    frame_orig = _extract_frame(media, d / "frame_orig.png")
+    frame = None
+    if frame_orig:
+        import shutil as _shutil
+        frame = d / "frame.png"
+        _shutil.copyfile(frame_orig, frame)
+    fields = {}
+    try:
+        # Use the IG post description as a topic line if available (yt-dlp title)
+        topic = None
+        try:
+            import json as _json
+            info_cmd = ["yt-dlp", "--no-update", "--cookies-from-browser", "safari",
+                        "--dump-json", "--no-download", url]
+            info_r = subprocess.run(info_cmd, capture_output=True, text=True, timeout=30)
+            if info_r.returncode == 0:
+                info = _json.loads(info_r.stdout)
+                desc = info.get("description") or info.get("title") or ""
+                if desc and len(desc) > 10:
+                    topic = desc[:200]
+        except Exception:  # noqa: BLE001
+            pass
+        if frame:
+            fields = cap.generate_reel_text_from_media(frame, topic=topic) or {}
+    except Exception:  # noqa: BLE001
+        fields = {}
+
+    return JSONResponse({
+        "id": sid,
+        "media_url": _rel_to_served(media),
+        "frame_url": _rel_to_served(frame_orig) if frame_orig else None,
+        "is_video": True,
+        "title": fields.get("title", ""),
+        "body": fields.get("body", ""),
+    })
+
+
 def _probe_wh(media: Path) -> tuple[int, int] | None:
     """Pixel (width, height) of a media file via ffprobe; None if unknown."""
     try:

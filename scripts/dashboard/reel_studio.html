@@ -73,7 +73,21 @@
 </header>
 <div class="main">
   <h2 style="margin:0 0 4px;">🎬 Reel Studio</h2>
-  <p style="color:var(--dim); margin:0 0 14px;">Upload your own video or image and turn it into a branded 9:16 reel with an SEO caption. Heading and subheading auto-generate from the media. Use <b>✂️ Crop</b> to keep just the main content (e.g. cut out another source's branding) before rendering.</p>
+  <p style="color:var(--dim); margin:0 0 14px;">Paste a video link (Instagram, YouTube, X, TikTok) or upload your own media. Turn it into a branded 9:16 reel with an SEO caption. Heading and subheading auto-generate from the media.</p>
+
+  <div style="display:flex; gap:8px; align-items:stretch; margin-bottom:12px;">
+    <input type="text" id="urlInput" placeholder="Paste a video link (Instagram, YouTube, X, TikTok…)"
+      onkeydown="if(event.key==='Enter'){event.preventDefault();downloadUrl();}"
+      style="flex:1;">
+    <button class="btn primary" id="dlBtn" onclick="downloadUrl()">⬇ Download</button>
+  </div>
+  <span class="status" id="dlStatus"></span>
+
+  <div style="display:flex; align-items:center; gap:12px; margin:10px 0;">
+    <span style="flex:1; height:1px; background:var(--line);"></span>
+    <span style="color:var(--dim); font-size:12px;">or upload directly</span>
+    <span style="flex:1; height:1px; background:var(--line);"></span>
+  </div>
 
   <div class="drop" id="drop" onclick="document.getElementById('file').click()">
     <div>Drag a video or image here, or <b>click to choose</b></div>
@@ -144,6 +158,24 @@ const drop=$("drop");
 ["dragover","dragenter"].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.add("over");}));
 ["dragleave","drop"].forEach(e=>drop.addEventListener(e,ev=>{ev.preventDefault();drop.classList.remove("over");}));
 drop.addEventListener("drop",ev=>{ if(ev.dataTransfer.files[0]) upload(ev.dataTransfer.files[0]); });
+// Download a video from a pasted URL (Instagram, YouTube, X, TikTok, etc.)
+async function downloadUrl(){
+  const url=$("urlInput").value.trim();
+  if(!url){ $("dlStatus").textContent="paste a URL first"; return; }
+  const btn=$("dlBtn"), s=$("dlStatus");
+  btn.disabled=true; btn.textContent="⏳ downloading…";
+  s.style.color="var(--dim)"; s.textContent="downloading video (may take a moment)…";
+  let j;
+  try{
+    j=await (await fetch("/api/reel-studio/download",{method:"POST",headers:{"Content-Type":"application/json"},
+      body:JSON.stringify({url})})).json();
+  }catch(e){ s.style.color="var(--bad)"; s.textContent="✗ "+e; btn.disabled=false; btn.textContent="⬇ Download"; return; }
+  btn.disabled=false; btn.textContent="⬇ Download";
+  if(j.error){ s.style.color="var(--bad)"; s.textContent="✗ "+j.error; return; }
+  s.style.color="var(--accent)"; s.textContent="✓ downloaded — editing below";
+  showEditor(j);
+}
+
 function onPick(inp){ if(inp.files[0]) upload(inp.files[0]); }
 
 async function upload(f){
@@ -153,8 +185,12 @@ async function upload(f){
   try{ j=await (await fetch("/api/reel-studio/upload",{method:"POST",body:fd})).json(); }
   catch(e){ drop.innerHTML="✗ upload failed: "+e; return; }
   if(j.error){ drop.innerHTML="✗ "+j.error; return; }
-  SID=j.id; IS_VIDEO=j.is_video; CROPPED=false; FRAME_URL=j.frame_url;
   drop.innerHTML="Drop another to start over, or <b>click to choose</b>";
+  showEditor(j);
+}
+
+function showEditor(j){
+  SID=j.id; IS_VIDEO=j.is_video; CROPPED=false; FRAME_URL=j.frame_url;
   setPreview(j.media_url, j.is_video);
   $("title").value=j.title||""; $("body").value=j.body||"";
   $("editor").classList.remove("hidden");
