@@ -22,6 +22,7 @@ REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(REPO_ROOT / "scripts") not in sys.path:
     sys.path.insert(0, str(REPO_ROOT / "scripts"))
 from pipeline.style import NO_EM_DASH_RULE, strip_em_dashes
+from pipeline.llm import cli_model_args
 
 # The draft fields that hold generated PROSE (shown/spoken to the audience). Every
 # one is run through strip_em_dashes() before the draft is returned, so the channel's
@@ -236,7 +237,7 @@ def draft_from_cli(topic: str, text: str | None = None) -> dict[str, Any]:
 
     log.info("[auto_draft] falling back to claude CLI subprocess")
     proc = subprocess.run(
-        ["claude", "-p", "--model", "sonnet", full_prompt],
+        ["claude", "-p", *cli_model_args(), full_prompt],
         capture_output=True,
         text=True,
         check=False,

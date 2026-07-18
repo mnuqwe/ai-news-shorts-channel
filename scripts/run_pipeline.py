@@ -53,6 +53,7 @@ REPO = Path(__file__).resolve().parent.parent
 sys.path.insert(0, str(REPO))
 
 from scripts.pipeline import engine
+from scripts.pipeline.llm import cli_model_args
 from scripts.pipeline.registry import load_templates
 from scripts.pipeline.style import NO_EM_DASH_RULE, strip_em_dashes
 
@@ -137,7 +138,7 @@ def _generate_title(post_titles: list[str]) -> str:
             return _clean(resp.content[0].text) or fallback
         else:
             result = subprocess.run(
-                ["claude", "-p", "--model", "sonnet"], input=prompt,
+                ["claude", "-p", *cli_model_args()], input=prompt,
                 capture_output=True, text=True, timeout=30,
             )
             if result.returncode == 0 and result.stdout.strip():

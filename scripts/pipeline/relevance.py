@@ -24,6 +24,7 @@ import yaml  # type: ignore
 
 from . import Report
 from .ranking import RANK_MODEL  # single source of truth for the Sonnet model id
+from .llm import cli_model_args
 
 log = logging.getLogger("pipeline.relevance")
 
@@ -228,7 +229,7 @@ def _judge_via_cli(candidates: list[dict], profile: dict, theme: str | None = No
     # and skip niche filtering entirely. `claude -p` reads the prompt from stdin
     # when no positional prompt is given.
     proc = subprocess.run(
-        ["claude", "-p", "--model", "sonnet"], input=prompt,
+        ["claude", "-p", *cli_model_args()], input=prompt,
         capture_output=True, text=True, check=False
     )
     if proc.returncode != 0:

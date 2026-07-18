@@ -10,6 +10,7 @@ from typing import Any
 
 from . import Report
 from .registry import Template
+from .llm import cli_model_args
 
 log = logging.getLogger("pipeline.ranking")
 
@@ -234,7 +235,7 @@ def _rank_via_cli(candidate: dict, templates: list[Template], fmt: str) -> list[
         "Include one object per eligible template listed above."
     )
     proc = subprocess.run(
-        ["claude", "-p", "--model", "sonnet", prompt],
+        ["claude", "-p", *cli_model_args(), prompt],
         capture_output=True,
         text=True,
         check=False,

@@ -14,6 +14,7 @@ import os
 import subprocess
 
 from .style import NO_EM_DASH_RULE, strip_em_dashes
+from .llm import cli_model_args
 
 log = logging.getLogger("pipeline.grouping")
 
@@ -191,7 +192,7 @@ def _call_cli(prompt: str, tool: dict, extract_key: str | None):
         f"(no markdown, no explanation):\n{json.dumps(tool['input_schema'], indent=2)}"
     )
     result = subprocess.run(
-        ["claude", "-p", "--model", "sonnet", full_prompt],
+        ["claude", "-p", *cli_model_args(), full_prompt],
         capture_output=True, text=True, timeout=30,
     )
     if result.returncode != 0:

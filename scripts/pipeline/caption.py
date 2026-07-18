@@ -22,13 +22,13 @@ import mimetypes
 from pathlib import Path
 
 from .style import NO_EM_DASH_RULE, strip_em_dashes
+from .llm import cli_model_args
 
 # These are all LOW-EFFORT text tasks (captions, reel/cover/slide headings). Use
-# a small, fast, cheap model — never Opus/Fable. API calls pin the Sonnet id;
-# the `claude` CLI fallback passes `--model _CLI_MODEL` so it does NOT inherit the
-# (expensive) Claude Code session model, which defaults to Opus 4.8.
+# a small, fast, cheap model — never Opus/Fable. API calls pin the Sonnet id; the
+# `claude` CLI fallback splices cli_model_args() (see llm.py) so it does NOT
+# inherit the expensive session model (Opus 4.8).
 _API_MODEL = "claude-sonnet-4-5"
-_CLI_MODEL = "sonnet"
 
 # Shared HEADING/BODY instruction lines for reel copy. Kept as a single source of
 # truth so the reel text-only prompt (_build_reel_prompt) and the vision prompt
@@ -133,7 +133,7 @@ def generate_caption(title: str, slides: list[dict]) -> str:
             return strip_em_dashes(text) or _fallback(title, slides)
         # CLI fallback (uses the Claude Code subscription)
         result = subprocess.run(
-            ["claude", "-p", "--model", _CLI_MODEL, prompt], capture_output=True, text=True, timeout=60,
+            ["claude", "-p", *cli_model_args(), prompt], capture_output=True, text=True, timeout=60,
         )
         if result.returncode == 0 and result.stdout.strip():
             return strip_em_dashes(result.stdout.strip())
@@ -256,7 +256,7 @@ def generate_reel_caption(title: str, body: str) -> str:
                            if getattr(b, "type", "") == "text").strip()
             return strip_em_dashes(_strip_caption_preamble(text)) or _fallback_reel(title, body)
         result = subprocess.run(
-            ["claude", "-p", "--model", _CLI_MODEL, prompt], capture_output=True, text=True, timeout=60,
+            ["claude", "-p", *cli_model_args(), prompt], capture_output=True, text=True, timeout=60,
         )
         if result.returncode == 0 and result.stdout.strip():
             return strip_em_dashes(_strip_caption_preamble(result.stdout.strip()))
@@ -341,7 +341,7 @@ def generate_reel_text_from_media(frame_path, topic: str | None = None) -> dict:
             prompt = (f"Look at the image @{frame_path.resolve()}\n\n"
                       + _build_reel_vision_prompt(topic))
             result = subprocess.run(
-                ["claude", "-p", "--model", _CLI_MODEL, prompt], capture_output=True, text=True,
+                ["claude", "-p", *cli_model_args(), prompt], capture_output=True, text=True,
                 timeout=120, stdin=subprocess.DEVNULL,
             )
             if result.returncode == 0 and result.stdout.strip():
@@ -451,7 +451,7 @@ def generate_cover(slides: list[dict], guidance: str | None = None) -> dict:
                            if getattr(b, "type", "") == "text").strip()
             return _parse_cover(text)
         result = subprocess.run(
-            ["claude", "-p", "--model", _CLI_MODEL, prompt], capture_output=True, text=True, timeout=60,
+            ["claude", "-p", *cli_model_args(), prompt], capture_output=True, text=True, timeout=60,
         )
         if result.returncode == 0 and result.stdout.strip():
             return _parse_cover(result.stdout)
@@ -554,7 +554,7 @@ def generate_slide(slide: dict, *, cover_title: str = "",
                            if getattr(b, "type", "") == "text").strip()
             return _parse_slide(text)
         result = subprocess.run(
-            ["claude", "-p", "--model", _CLI_MODEL, prompt], capture_output=True, text=True, timeout=60,
+            ["claude", "-p", *cli_model_args(), prompt], capture_output=True, text=True, timeout=60,
         )
         if result.returncode == 0 and result.stdout.strip():
             return _parse_slide(result.stdout)
@@ -629,7 +629,7 @@ def generate_reel(slide: dict, guidance: str | None = None) -> dict:
                            if getattr(b, "type", "") == "text").strip()
             return _parse_slide(text)
         result = subprocess.run(
-            ["claude", "-p", "--model", _CLI_MODEL, prompt], capture_output=True, text=True, timeout=60,
+            ["claude", "-p", *cli_model_args(), prompt], capture_output=True, text=True, timeout=60,
         )
         if result.returncode == 0 and result.stdout.strip():
             return _parse_slide(result.stdout)
@@ -721,7 +721,7 @@ def generate_linkedin_caption(title: str, slides: list[dict]) -> str:
             return (strip_em_dashes(_strip_caption_preamble(text))
                     or _fallback_linkedin(title, slides))
         result = subprocess.run(
-            ["claude", "-p", "--model", _CLI_MODEL, prompt], capture_output=True, text=True, timeout=60,
+            ["claude", "-p", *cli_model_args(), prompt], capture_output=True, text=True, timeout=60,
         )
         if result.returncode == 0 and result.stdout.strip():
             return strip_em_dashes(_strip_caption_preamble(result.stdout.strip()))
