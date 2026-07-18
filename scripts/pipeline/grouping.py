@@ -191,7 +191,7 @@ def _call_cli(prompt: str, tool: dict, extract_key: str | None):
         f"(no markdown, no explanation):\n{json.dumps(tool['input_schema'], indent=2)}"
     )
     result = subprocess.run(
-        ["claude", "-p", full_prompt],
+        ["claude", "-p", "--model", "sonnet", full_prompt],
         capture_output=True, text=True, timeout=30,
     )
     if result.returncode != 0:

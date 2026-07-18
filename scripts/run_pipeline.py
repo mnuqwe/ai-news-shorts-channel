@@ -137,7 +137,7 @@ def _generate_title(post_titles: list[str]) -> str:
             return _clean(resp.content[0].text) or fallback
         else:
             result = subprocess.run(
-                ["claude", "-p"], input=prompt,
+                ["claude", "-p", "--model", "sonnet"], input=prompt,
                 capture_output=True, text=True, timeout=30,
             )
             if result.returncode == 0 and result.stdout.strip():

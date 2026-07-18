@@ -228,7 +228,8 @@ def _judge_via_cli(candidates: list[dict], profile: dict, theme: str | None = No
     # and skip niche filtering entirely. `claude -p` reads the prompt from stdin
     # when no positional prompt is given.
     proc = subprocess.run(
-        ["claude", "-p"], input=prompt, capture_output=True, text=True, check=False
+        ["claude", "-p", "--model", "sonnet"], input=prompt,
+        capture_output=True, text=True, check=False
     )
     if proc.returncode != 0:
         raise RuntimeError(f"claude CLI failed (exit {proc.returncode}): {proc.stderr[:300]}")

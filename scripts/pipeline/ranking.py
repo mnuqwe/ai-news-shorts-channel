@@ -234,7 +234,7 @@ def _rank_via_cli(candidate: dict, templates: list[Template], fmt: str) -> list[
         "Include one object per eligible template listed above."
     )
     proc = subprocess.run(
-        ["claude", "-p", prompt],
+        ["claude", "-p", "--model", "sonnet", prompt],
         capture_output=True,
         text=True,
         check=False,

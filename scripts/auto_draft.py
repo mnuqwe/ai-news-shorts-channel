@@ -236,7 +236,7 @@ def draft_from_cli(topic: str, text: str | None = None) -> dict[str, Any]:
 
     log.info("[auto_draft] falling back to claude CLI subprocess")
     proc = subprocess.run(
-        ["claude", "-p", full_prompt],
+        ["claude", "-p", "--model", "sonnet", full_prompt],
         capture_output=True,
         text=True,
         check=False,
