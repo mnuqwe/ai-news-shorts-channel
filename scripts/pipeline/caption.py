@@ -34,10 +34,18 @@ _API_MODEL = "claude-sonnet-4-5"
 # truth so the reel text-only prompt (_build_reel_prompt) and the vision prompt
 # (_build_reel_vision_prompt) can't drift.
 _REEL_HEADING_BODY_RULES = [
-    "- HEADING: a tight hook, <=6 words. Lead with the concrete subject (the "
-    "  named company/product/person or the specific thing that happened).",
-    "- BODY: exactly ONE short plain-language sentence, <=14 words, that makes "
-    "  a scroller want to stop. Name the real entity. Concrete over vague.",
+    "- HEADING: a tight hook, <=6 words. LEAD WITH THE NAMED ENTITY (the "
+    "  company/product/person) — it both stops the scroll and is what people "
+    "  search. Open a NARROW curiosity gap: name the subject and hint at the "
+    "  stakes, but hold back the resolution (the number, the result, the how). "
+    "  A bit of tension is good; over-promising is not. Must make sense on its "
+    "  own with no video. NO teaser shapes ('you won't believe', 'this one "
+    "  thing'), NO hype adjectives.",
+    "- BODY: exactly ONE short plain-language sentence, <=14 words, that CLOSES "
+    "  the gap the heading opened — deliver the concrete fact it held back (the "
+    "  number, the named result, what actually happened). Grounded and specific, "
+    "  never a restatement or amplification of the heading. If this sentence "
+    "  could sit under any other story, it's too vague — add the real detail.",
 ]
 
 REPO_ROOT = Path(__file__).resolve().parents[2]
@@ -381,24 +389,25 @@ def _build_cover_prompt(slides: list[dict], guidance: str | None = None) -> str:
         lines.append(f"{i}. {s.get('title','')} — {body or ''}".strip())
     lines += [
         "",
-        "Write the cover's TITLE and SUBHEADING. They do DIFFERENT jobs — the "
-        "title stops the scroll, the subheading delivers the information:",
-        "- TITLE: 3-7 words, ALL CAPS. Job #1 is MAXIMUM ENGAGEMENT: bold, "
-        "  clickbaity, curiosity-spiking — make a smart non-expert stop scrolling "
-        "  and tap. Big claims, tension, stakes, FOMO are all fair game as long "
-        "  as the slides inside actually back the claim (never promise what the "
-        "  stories can't deliver). Good shapes: 'AI IS OUT OF CONTROL THIS WEEK', "
-        "  'OPENAI JUST CHANGED EVERYTHING', 'ROBOTS ARE DOING SURGERY NOW'. "
-        "  Work a searchable keyword in when it fits naturally ('AI', or the "
-        "  biggest company/product name in the stories) — Instagram indexes the "
-        "  title — but engagement beats SEO when they conflict. Do NOT write a "
-        "  poetic/abstract line ('HUMANITY DECODES AND BUILDS') — vague isn't "
-        "  clickable either.",
-        "- SUBHEADING: the INFORMATIVE layer — one short sentence (<=12 words), "
+        "Write the cover's TITLE and SUBHEADING. They do OPPOSITE jobs — the "
+        "title raises a question that stops the scroll; the subheading answers it "
+        "with the facts:",
+        "- TITLE: 3-7 words, ALL CAPS. Hooky but CREDIBLE. Open a NARROW curiosity "
+        "  gap — name the real subject and the stakes, hold back only the "
+        "  resolution — and lead with a searchable keyword ('AI', or the biggest "
+        "  company/product/person in the stories) since Instagram indexes the "
+        "  title. Specificity is what makes it clickable AND trustworthy: prefer "
+        "  a concrete angle over a vague tease. Good: 'THE WEEK AI GOT PHYSICAL', "
+        "  'OPENAI, META & GOOGLE MADE MOVES', 'AI THAT PROPOSES NEW DRUGS'. "
+        "  BANNED: empty superlatives ('CHANGED EVERYTHING', 'OUT OF CONTROL', "
+        "  'INSANE'), teaser shapes ('YOU WON'T BELIEVE'), and poetic/abstract "
+        "  lines ('HUMANITY DECODES AND BUILDS'). Never promise what the slides "
+        "  can't back — one bait-and-switch costs future reach.",
+        "- SUBHEADING: the GROUNDED payoff — one short sentence (<=12 words), "
         "  sentence case, naming the concrete stories inside so the reader knows "
         "  the click pays off. e.g. 'Meta brain typing, the open-source debate, "
-        "  and atom-scale science.' No hype here; this line delivers what the "
-        "  title promised.",
+        "  and atom-scale science.' Zero hype: this line delivers the specifics "
+        "  (the names, the facts) the title deliberately held back.",
     ]
     if guidance and guidance.strip():
         lines += [
@@ -472,9 +481,9 @@ def _build_slide_prompt(slide: dict, *, cover_title: str = "",
     lines = [
         "You are rewriting ONE slide of an Instagram carousel for BinaryFeed — a "
         "channel posting share-worthy AI & tech news for a smart but "
-        "NON-TECHNICAL audience. The channel's formula: HEADINGS grab (bold, "
-        "curiosity-spiking, engagement-first), BODIES deliver (concrete, "
-        "informative, a real fact the reader can repeat to a friend).",
+        "NON-TECHNICAL audience. The channel's formula: the HEADING raises a "
+        "question (hooky but credible, entity-first), the BODY answers it with a "
+        "concrete fact the reader can repeat to a friend.",
         "",
     ]
     if cover_title:
@@ -490,16 +499,18 @@ def _build_slide_prompt(slide: dict, *, cover_title: str = "",
         "",
         "Rewrite it to be clearer and more scroll-stopping while staying TRUE to "
         "the same story (do not invent facts not implied by the current text):",
-        "- HEADING: <=8 words, engagement-first. Make them NEED to read the body: "
-        "  stakes, surprise, a bold claim the body backs up ('GPT-4 BEATS REAL "
-        "  POLITICIANS', 'ROBOTS PERFORMED SURGERY ALONE'). Use the named "
-        "  company/product/person when it adds punch. Title case or all-caps; "
-        "  match the energy of the cover. Never promise what the body can't back.",
-        "- BODY: the INFORMATIVE payoff — 1-2 short plain-language sentences "
-        "  explaining WHAT actually happened and WHY a normal person should care. "
-        "  Name the real entity, give the concrete fact (the number, the result, "
-        "  the thing that changed). No hype words here; the heading already did "
-        "  that job.",
+        "- HEADING: <=8 words, hooky but CREDIBLE. Lead with the named "
+        "  company/product/person and open a NARROW curiosity gap — hint at the "
+        "  stakes or the surprising angle, hold back the resolution. Specificity "
+        "  is the hook: a concrete claim the body proves beats a vague tease. "
+        "  Good: 'ANTHROPIC'S CLAUDE NOW USES YOUR COMPUTER', 'FIGURE'S ROBOT "
+        "  LEARNED TO FOLD LAUNDRY'. Title case or all-caps; match the cover's "
+        "  energy. No teaser shapes, no hype adjectives, never over-promise.",
+        "- BODY: the GROUNDED payoff — 1-2 short plain-language sentences that "
+        "  CLOSE the gap the heading opened: the concrete fact it held back (the "
+        "  number, the named result, the mechanism) and why a normal person "
+        "  should care. Name the real entity. No hype words; if the sentence "
+        "  could sit under any other story, it's too vague — add the real detail.",
     ]
     if guidance and guidance.strip():
         lines += [
